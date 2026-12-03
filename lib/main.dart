@@ -74,13 +74,39 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
     } catch (_) {}
   }
 
+  ThemeData _resolveLightTheme() {
+    try {
+      final dynamic themeRef = AppTheme.lightTheme;
+      if (themeRef is ThemeData Function(double)) {
+        return themeRef(_fontScale);
+      }
+      if (themeRef is ThemeData) {
+        return themeRef;
+      }
+    } catch (_) {}
+    return ThemeData.light();
+  }
+
+  ThemeData _resolveDarkTheme() {
+    try {
+      final dynamic themeRef = AppTheme.darkTheme;
+      if (themeRef is ThemeData Function(double)) {
+        return themeRef(_fontScale);
+      }
+      if (themeRef is ThemeData) {
+        return themeRef;
+      }
+    } catch (_) {}
+    return ThemeData.dark();
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'مسلم: أذكار وتسبيح',
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
+      theme: _resolveLightTheme(),
+      darkTheme: _resolveDarkTheme(),
       themeMode: _themeMode,
       builder: (context, child) {
         final mediaQuery = MediaQuery.of(context);
