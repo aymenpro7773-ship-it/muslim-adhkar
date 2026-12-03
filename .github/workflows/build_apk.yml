@@ -39,10 +39,15 @@ jobs:
       - name: Ensure Android project is supported
         run: flutter create --platforms=android --project-name muslim_adhkar .
 
-      - name: Install Android SDK 34 and patch build configs
+      - name: Patch Android SDK and Kotlin versions
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER_BIN="$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)"
+
+          if [ -n "$SDKMANAGER_BIN" ]; then
+            yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
 
           python3 - <<'EOF'
           import pathlib, re
