@@ -8,8 +8,12 @@ import 'theme/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await NotificationService.init();
-  await NotificationService.rescheduleAll();
+  try {
+    await NotificationService.init();
+    await NotificationService.rescheduleAll();
+  } catch (_) {
+    // لا نمنع فتح التطبيق إذا حدث خطأ في جدولة الإشعارات أثناء الإقلاع
+  }
 
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
@@ -30,6 +34,9 @@ class MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
   ThemeMode _themeMode = ThemeMode.system;
   double _fontScale = 1.0;
 
+  double get fontScale => _fontScale;
+  ThemeMode get themeMode => _themeMode;
+
   @override
   void initState() {
     super.initState();
@@ -47,18 +54,19 @@ class MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
 
     setState(() {
       _themeMode = safeThemeMode;
-      _fontScale = prefs.getDouble('fontScale') ?? 1.0;
+      _fontScale = (prefs.getDouble('fontScale') ?? 1.0).clamp(0.8, 1.5);
     });
   }
 
   Future<void> updateSettings(ThemeMode mode, double scale) async {
+    final double clampedScale = scale.clamp(0.8, 1.5);
     setState(() {
       _themeMode = mode;
-      _fontScale = scale;
+      _fontScale = clampedScale;
     });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('themeMode', mode.index);
-    await prefs.setDouble('fontScale', scale);
+    await prefs.setDouble('fontScale', clampedScale);
   }
 
   @override
@@ -71,6 +79,18 @@ class MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
       theme: AppTheme.lightTheme(_fontScale),
       darkTheme: AppTheme.darkTheme(_fontScale),
       themeMode: _themeMode,
+      builder: (context, child) {
+        final mediaQuery = MediaQuery.of(context);
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: MediaQuery(
+            data: mediaQuery.copyWith(
+              textScaler: TextScaler.linear(_fontScale),
+            ),
+            child: child ?? const SizedBox.shrink(),
+          ),
+        );
+      },
       home: const HomeScreen(),
     );
   }
