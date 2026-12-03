@@ -26,4 +26,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/data/adhkar.json
-    - assets/data/stories.json
+    
