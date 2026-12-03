@@ -1383,4 +1383,113 @@ class _NotificationsTabState extends State<NotificationsTab> {
           ListTile(
             title: const Text("وقت أذكار المساء"),
             subtitle: Text(_eveningTime.format(context)),
- 
+               (context),
+            ),
+            trailing: const Icon(Icons.access_time_rounded),
+            onTap: () => _selectTime(context, false),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class SettingsTab extends StatefulWidget {
+  const SettingsTab({super.key});
+
+  @override
+  State<SettingsTab> createState() => _SettingsTabState();
+}
+
+class _SettingsTabState extends State<SettingsTab> {
+  double _fontScale = 1.0;
+  ThemeMode _themeMode = ThemeMode.system;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _fontScale = (prefs.getDouble('fontScale') ?? 1.0).clamp(0.8, 1.5);
+      final int idx = prefs.getInt('themeMode') ?? 0;
+      _themeMode = (idx >= 0 && idx < ThemeMode.values.length)
+          ? ThemeMode.values[idx]
+          : ThemeMode.system;
+    });
+  }
+
+  Future<void> _shareApp(BuildContext context) async {
+    await Share.share(
+      'تطبيق مسلم: أذكار وتسبيح — رفيقك اليومي للأذكار، التسبيح، والقصص الإيمانية.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(20.0),
+        children: [
+          Text(
+            "المزيد",
+            style: Theme.of(context)
+                .textTheme
+                .headlineMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 24),
+          ListTile(
+            title: const Text("حجم الخط"),
+            subtitle: Slider(
+              value: _fontScale,
+              min: 0.8,
+              max: 1.5,
+              divisions: 7,
+              label: "${(_fontScale * 100).toInt()}%",
+              onChanged: (double value) {
+                setState(() => _fontScale = value);
+                MuslimAdhkarApp.of(context)?.updateSettings(_themeMode, value);
+              },
+            ),
+          ),
+          const Divider(),
+          ListTile(
+            title: const Text("الوضع الليلي"),
+            subtitle: DropdownButton<ThemeMode>(
+              value: _themeMode,
+              isExpanded: true,
+              onChanged: (ThemeMode? newValue) {
+                if (newValue != null) {
+                  setState(() => _themeMode = newValue);
+                  MuslimAdhkarApp.of(context)
+                      ?.updateSettings(newValue, _fontScale);
+                }
+              },
+              items: const [
+                DropdownMenuItem(
+                  value: ThemeMode.system,
+                  child: Text("نظام الهاتف"),
+                ),
+                DropdownMenuItem(value: ThemeMode.light, child: Text("فاتح")),
+                DropdownMenuItem(value: ThemeMode.dark, child: Text("داكن")),
+              ],
+            ),
+          ),
+          const Divider(),
+          ListTile(
+            title: const Text("مشاركة التطبيق للأجر"),
+            subtitle: const Text("انشر التطبيق والدال على الخير كفاعله"),
+            trailing: const Icon(Icons.share_rounded, color: Colors.green),
+            onTap: () => _shareApp(context),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
