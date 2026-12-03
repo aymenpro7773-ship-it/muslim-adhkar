@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
 import '../main.dart';
@@ -18,29 +20,64 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  int _initialLibraryTabIndex = 0;
 
-  final List<Widget> _widgetOptions = <Widget>[
-    const TodayTab(),
-    const AdhkarLibraryTab(),
-    const CounterTab(),
-    const NotificationsTab(),
-    const SettingsTab(),
-  ];
+  void _openLibraryAt(int tabIndex) {
+    setState(() {
+      _initialLibraryTabIndex = tabIndex;
+      _selectedIndex = 1;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final List<Widget> pages = <Widget>[
+      TodayTab(
+        onOpenMorningAdhkar: () => _openLibraryAt(0),
+        onOpenEveningAdhkar: () => _openLibraryAt(1),
+        onOpenTasbeeh: () => setState(() => _selectedIndex = 2),
+      ),
+      AdhkarLibraryTab(
+        key: ValueKey('library_tab_$_initialLibraryTabIndex'),
+        initialTabIndex: _initialLibraryTabIndex,
+      ),
+      const CounterTab(),
+      const NotificationsTab(),
+      const SettingsTab(),
+    ];
+
     return Scaffold(
-      body: _widgetOptions.elementAt(_selectedIndex),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _IslamicGeometricPatternPainter(
+                  color: colorScheme.primary.withOpacity(isDark ? 0.045 : 0.04),
+                ),
+              ),
+            ),
+          ),
+          pages[_selectedIndex],
+        ],
+      ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          border: Border(
+            top: BorderSide(
+              color: colorScheme.primary.withOpacity(0.10),
+              width: 1,
+            ),
+          ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -5),
+              color: Colors.black.withOpacity(isDark ? 0.25 : 0.06),
+              blurRadius: 14,
+              offset: const Offset(0, -4),
             ),
           ],
         ),
@@ -48,34 +85,34 @@ class _HomeScreenState extends State<HomeScreen> {
           items: const <BottomNavigationBarItem>[
             BottomNavigationBarItem(
               icon: Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home),
+              activeIcon: Icon(Icons.home_rounded),
               label: 'اليوم',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.book_outlined),
-              activeIcon: Icon(Icons.book),
+              icon: Icon(Icons.auto_stories_outlined),
+              activeIcon: Icon(Icons.auto_stories_rounded),
               label: 'الأذكار',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.calculate_outlined),
-              activeIcon: Icon(Icons.calculate),
+              icon: Icon(Icons.grain_outlined),
+              activeIcon: Icon(Icons.grain_rounded),
               label: 'الحسَّابة',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.notifications_outlined),
-              activeIcon: Icon(Icons.notifications),
+              icon: Icon(Icons.notifications_none_rounded),
+              activeIcon: Icon(Icons.notifications_rounded),
               label: 'التنبيهات',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.settings_outlined),
-              activeIcon: Icon(Icons.settings),
+              icon: Icon(Icons.tune_outlined),
+              activeIcon: Icon(Icons.tune_rounded),
               label: 'المزيد',
             ),
           ],
           currentIndex: _selectedIndex,
           selectedItemColor: colorScheme.primary,
-          unselectedItemColor: isDark ? Colors.grey : Colors.grey[600],
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          unselectedItemColor: isDark ? Colors.grey[400] : Colors.grey[600],
+          backgroundColor: Colors.transparent,
           type: BottomNavigationBarType.fixed,
           onTap: (int index) {
             setState(() {
@@ -85,63 +122,263 @@ class _HomeScreenState extends State<HomeScreen> {
           elevation: 0,
           selectedLabelStyle: GoogleFonts.ibmPlexSansArabic(
             fontSize: 12,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
           ),
-          unselectedLabelStyle: GoogleFonts.ibmPlexSansArabic(fontSize: 11),
+          unselectedLabelStyle: GoogleFonts.ibmPlexSansArabic(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ),
     );
   }
 }
 
+// --- نقش هندسي إسلامي ناعم في الخلفية والبطاقات ---
+class _IslamicGeometricPatternPainter extends CustomPainter {
+  final Color color;
+
+  _IslamicGeometricPatternPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+
+    const double step = 92.0;
+    for (double y = -step; y < size.height + step; y += step) {
+      for (double x = -step; x < size.width + step; x += step) {
+        _drawOctagramStar(canvas, Offset(x, y), 22.0, paint);
+      }
+    }
+  }
+
+  void _drawOctagramStar(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    Paint paint,
+  ) {
+    final square1 = Path();
+    final square2 = Path();
+
+    for (int i = 0; i < 4; i++) {
+      final angle1 = (i * math.pi / 2);
+      final pt1 = Offset(
+        center.dx + radius * math.cos(angle1),
+        center.dy + radius * math.sin(angle1),
+      );
+      if (i == 0) {
+        square1.moveTo(pt1.dx, pt1.dy);
+      } else {
+        square1.lineTo(pt1.dx, pt1.dy);
+      }
+
+      final angle2 = (i * math.pi / 2) + (math.pi / 4);
+      final pt2 = Offset(
+        center.dx + radius * math.cos(angle2),
+        center.dy + radius * math.sin(angle2),
+      );
+      if (i == 0) {
+        square2.moveTo(pt2.dx, pt2.dy);
+      } else {
+        square2.lineTo(pt2.dx, pt2.dy);
+      }
+    }
+    square1.close();
+    square2.close();
+
+    canvas.drawPath(square1, paint);
+    canvas.drawPath(square2, paint);
+    canvas.drawCircle(center, radius * 0.42, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _IslamicGeometricPatternPainter oldDelegate) {
+    return oldDelegate.color != color;
+  }
+}
+
+class _StoryItem {
+  final String title;
+  final String category;
+  final String summary;
+  final String fullText;
+  final String lesson;
+
+  const _StoryItem({
+    required this.title,
+    required this.category,
+    required this.summary,
+    required this.fullText,
+    required this.lesson,
+  });
+}
+
+const List<_StoryItem> _dailyStories = [
+  _StoryItem(
+    title: 'قصة الأمانة والبركة',
+    category: 'الأمانة والرزق',
+    summary:
+        'اشترى رجل صالح قطعة أرض من رجل آخر، وبينما هو يحفر فيها وجد إناءً مليئاً بالذهب، فأبى أن يأخذه لنفسه وردّه إلى صاحبه...',
+    fullText:
+        'اشترى رجل صالح قطعة أرض من رجل آخر، وبينما هو يحفر فيها وجد إناءً مليئاً بالذهب، فذهب إلى البائع وقال له: خذ ذهبك من أرضك، فإني إنما اشتريت منك الأرض ولم أشترِ منك الذهب.\n\nفقال البائع: إنما بعتك الأرض وما فيها، وهو لك.\n\nفتنازعا في ذلك حتى تحاكما إلى رجل حكيم، فسألهما: ألكما ولد؟ قال أحدهما: لي غلام. وقال الآخر: لي جارية. فقال: زوّجوا الغلام الجارية، وأنفقوا عليهما من هذا المال، وتصدّقا منه.\n\nفكانت بركة الأمانة وصلاح النية أن جمع الله بينهما في خير، وبارك في رزقهما وذريتهما.',
+    lesson: 'ما تُرك شيء لله إلا أبدله الله خيراً منه، والأمانة باب البركة في الرزق.',
+  ),
+  _StoryItem(
+    title: 'أثر الاستغفار في تفريج الكروب',
+    category: 'الاستغفار واليقين',
+    summary:
+        'مرّ رجل مهموم بحلقة علم، فسمع نصيحة بسيطة: الزم الاستغفار في كل وقت، فما إن داوم عليه حتى فتح الله عليه أبواب الطمأنينة...',
+    fullText:
+        'ضاقت على رجل سبل الرزق وتكاثرت عليه الهموم، فكان كلما همّ بأمر تعسّر عليه.\n\nفذكره أحد الصالحين بقول الله تعالى: (فَقُلْتُ اسْتَغْفِرُوا رَبَّكُمْ إِنَّهُ كَانَ غَفَّارًا * يُرْسِلِ السَّمَاءَ عَلَيْكُمْ مِدْرَارًا * وَيُمْدِدْكُمْ بِأَمْوَالٍ وَبَنِينَ).\n\nفجعل الاستغفار ورداً دائماً على لسانه في ذهابه وإيابه، وقبل نومه وبعد صلاته، فإذا بالسكينة تملأ قلبه أولاً، ثم تتيسر أموره وتُفتح له أبواب الفرج من حيث لا يحتسب.',
+    lesson: 'الاستغفار يجدد الأمل في القلب ويفتح مغاليق الرزق والسكينة.',
+  ),
+  _StoryItem(
+    title: 'حفظ الله لمن حفظ أذكاره',
+    category: 'الذكر والسكينة',
+    summary:
+        'كان لأحد الصالحين ورد ثابت من أذكار الصباح والمساء لا يتركه في سفر ولا حضر، فكان له حصناً وطمأنينة في أصعب المواقف...',
+    fullText:
+        'اعتاد رجل على أن يبدأ يومه بأذكار الصباح ويختمه بأذكار المساء بتدبر وحضور قلب، دون استعجال.\n\nوفي رحلة سفر طويلة تعرض فيها لموقف مقلق، ظل لسانه رطباً بالذكر والاستعاذة، فوجد في قلبه ثباتاً عجيباً وسكينة لم تفارقه حتى عاد سالماً إلى أهله.',
+    lesson: 'المداومة على الأذكار اليومية تبني حصناً إيمانياً وتمنح القلب طمأنينة دائمة.',
+  ),
+];
+
 // --- تبويب "اليوم" (الرئيسية) ---
 class TodayTab extends StatelessWidget {
-  const TodayTab({super.key});
+  final VoidCallback onOpenMorningAdhkar;
+  final VoidCallback onOpenEveningAdhkar;
+  final VoidCallback onOpenTasbeeh;
+
+  const TodayTab({
+    super.key,
+    required this.onOpenMorningAdhkar,
+    required this.onOpenEveningAdhkar,
+    required this.onOpenTasbeeh,
+  });
+
+  void _openStorySheet(BuildContext context, _StoryItem initialStory) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => _StoriesReaderSheet(initialStory: initialStory),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final hour = DateTime.now().hour;
-    final String greeting = hour < 12 ? "صباح الخير" : "مساء الخير";
-    final String mainAdhkar = hour < 12 ? "أذكار الصباح" : "أذكار المساء";
+    final int hour = DateTime.now().hour;
+    final bool isMorning = hour < 12;
+    final String greeting = isMorning ? "صباح الخير والبركة" : "مساء الخير والسكينة";
+    final String mainAdhkar = isMorning ? "أذكار الصباح" : "أذكار المساء";
     final IconData mainIcon =
-        hour < 12 ? Icons.wb_sunny_outlined : Icons.nights_stay_outlined;
+        isMorning ? Icons.wb_sunny_rounded : Icons.nights_stay_rounded;
+    final VoidCallback openMainAdhkar =
+        isMorning ? onOpenMorningAdhkar : onOpenEveningAdhkar;
+
+    final _StoryItem storyOfDay =
+        _dailyStories[DateTime.now().day % _dailyStories.length];
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  greeting,
-                  style: GoogleFonts.amiri(
-                    fontSize: 28,
-                    color: colorScheme.primary,
-                    fontWeight: FontWeight.bold,
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: LinearGradient(
+                  colors: [
+                    colorScheme.primary.withOpacity(isDark ? 0.24 : 0.12),
+                    colorScheme.secondary.withOpacity(isDark ? 0.16 : 0.08),
+                  ],
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                ),
+                border: Border.all(
+                  color: colorScheme.primary.withOpacity(0.18),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          greeting,
+                          style: GoogleFonts.amiri(
+                            fontSize: 27,
+                            color: colorScheme.primary,
+                            fontWeight: FontWeight.bold,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          "أَلا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ",
+                          style: GoogleFonts.amiri(
+                            fontSize: 16,
+                            color: isDark ? Colors.grey[300] : Colors.grey[700],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                CircleAvatar(
-                  backgroundColor: colorScheme.secondary.withOpacity(0.2),
-                  child: Icon(Icons.mosque, color: colorScheme.secondary),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: colorScheme.primary.withOpacity(0.15),
+                    child: Icon(
+                      Icons.mosque_rounded,
+                      color: colorScheme.primary,
+                      size: 26,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 30),
+            const SizedBox(height: 22),
             Card(
+              elevation: 2,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(
+                  color: colorScheme.primary.withOpacity(0.12),
+                ),
+              ),
               child: InkWell(
-                onTap: () {},
+                onTap: openMainAdhkar,
                 borderRadius: BorderRadius.circular(20),
                 child: Padding(
-                  padding: const EdgeInsets.all(25.0),
+                  padding: const EdgeInsets.all(22.0),
                   child: Row(
                     children: [
-                      Icon(mainIcon, size: 50, color: colorScheme.secondary),
-                      const SizedBox(width: 20),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: colorScheme.secondary.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Icon(
+                          mainIcon,
+                          size: 34,
+                          color: colorScheme.secondary,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,67 +390,144 @@ class TodayTab extends StatelessWidget {
                                   .titleLarge
                                   ?.copyWith(fontWeight: FontWeight.bold),
                             ),
-                            const SizedBox(height: 5),
+                            const SizedBox(height: 4),
                             Text(
-                              "ابدأ قراءة ${mainAdhkar.toLowerCase()} الآن",
+                              "ابدأ قراءة ${mainAdhkar.toLowerCase()} الآن بيسر وطمأنينة",
                               style: Theme.of(context)
                                   .textTheme
                                   .bodyMedium
-                                  ?.copyWith(color: AppColors.lightSubtext),
+                                  ?.copyWith(
+                                    color: isDark
+                                        ? Colors.grey[400]
+                                        : AppColors.lightSubtext,
+                                  ),
                             ),
                           ],
                         ),
                       ),
                       Icon(
-                        Icons.arrow_forward_ios,
-                        color: colorScheme.primary.withOpacity(0.5),
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 18,
+                        color: colorScheme.primary,
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 30),
-            Text(
-              "قصة وفائدة اليوم",
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _QuickActionChipCard(
+                    icon: Icons.wb_sunny_outlined,
+                    label: "أذكار الصباح",
+                    onTap: onOpenMorningAdhkar,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _QuickActionChipCard(
+                    icon: Icons.nights_stay_outlined,
+                    label: "أذكار المساء",
+                    onTap: onOpenEveningAdhkar,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _QuickActionChipCard(
+                    icon: Icons.grain_rounded,
+                    label: "المسبحة",
+                    onTap: onOpenTasbeeh,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 15),
+            const SizedBox(height: 26),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  "قصة وفائدة اليوم",
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                TextButton(
+                  onPressed: () => _openStorySheet(context, storyOfDay),
+                  child: const Text("كل القصص"),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "قصة الأمانة والبركة",
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(color: colorScheme.primary),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      "اشترى رجل صالح قطعة أرض من رجل آخر، وبينما هو يحفر فيها وجد إناءً مليئاً بالذهب...",
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyMedium
-                          ?.copyWith(height: 1.6),
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 15),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () {},
-                        child: const Text("قراءة القصة كاملة"),
+              elevation: 2,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(
+                  color: colorScheme.primary.withOpacity(0.12),
+                ),
+              ),
+              child: InkWell(
+                onTap: () => _openStorySheet(context, storyOfDay),
+                borderRadius: BorderRadius.circular(20),
+                child: Padding(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.primary.withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              storyOfDay.category,
+                              style: TextStyle(
+                                color: colorScheme.primary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 12),
+                      Text(
+                        storyOfDay.title,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              color: colorScheme.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        storyOfDay.summary,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(height: 1.65),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => _openStorySheet(context, storyOfDay),
+                          icon: const Icon(Icons.menu_book_rounded, size: 18),
+                          label: const Text("قراءة القصة كاملة"),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -224,9 +538,201 @@ class TodayTab extends StatelessWidget {
   }
 }
 
+class _QuickActionChipCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _QuickActionChipCard({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Material(
+      color: colorScheme.primary.withOpacity(0.07),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          child: Column(
+            children: [
+              Icon(icon, color: colorScheme.primary, size: 22),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                style: GoogleFonts.ibmPlexSansArabic(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StoriesReaderSheet extends StatefulWidget {
+  final _StoryItem initialStory;
+
+  const _StoriesReaderSheet({required this.initialStory});
+
+  @override
+  State<_StoriesReaderSheet> createState() => _StoriesReaderSheetState();
+}
+
+class _StoriesReaderSheetState extends State<_StoriesReaderSheet> {
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    final idx = _dailyStories.indexWhere(
+      (s) => s.title == widget.initialStory.title,
+    );
+    _currentIndex = idx >= 0 ? idx : 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final story = _dailyStories[_currentIndex];
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.78,
+      minChildSize: 0.5,
+      maxChildSize: 0.94,
+      expand: false,
+      builder: (context, scrollController) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withOpacity(0.4),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    "قصة ${_currentIndex + 1} من ${_dailyStories.length}",
+                    style: TextStyle(
+                      color: colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: _currentIndex > 0
+                            ? () => setState(() => _currentIndex--)
+                            : null,
+                        icon: const Icon(Icons.arrow_forward_rounded),
+                        tooltip: "القصة السابقة",
+                      ),
+                      IconButton(
+                        onPressed: _currentIndex < _dailyStories.length - 1
+                            ? () => setState(() => _currentIndex++)
+                            : null,
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        tooltip: "القصة التالية",
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                story.title,
+                style: GoogleFonts.amiri(
+                  fontSize: 25,
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.primary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: scrollController,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        story.fullText,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                              height: 1.85,
+                            ),
+                      ),
+                      const SizedBox(height: 20),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: colorScheme.secondary.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: colorScheme.secondary.withOpacity(0.25),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.lightbulb_outline_rounded,
+                              color: colorScheme.secondary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                "الفائدة: ${story.lesson}",
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 // --- تبويب "الأذكار" (المكتبة الشاملة + الصوتيات) ---
 class AdhkarLibraryTab extends StatefulWidget {
-  const AdhkarLibraryTab({super.key});
+  final int initialTabIndex;
+
+  const AdhkarLibraryTab({
+    super.key,
+    this.initialTabIndex = 0,
+  });
 
   @override
   State<AdhkarLibraryTab> createState() => _AdhkarLibraryTabState();
@@ -248,24 +754,34 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     final String response =
         await rootBundle.loadString('assets/data/adhkar.json');
     final data = await json.decode(response);
-    return data;
+    return data is List ? data : <dynamic>[];
   }
 
-  void _playAudio(String url) async {
-    if (_isPlaying && _playingUrl == url) {
-      await _audioPlayer.pause();
-      setState(() => _isPlaying = false);
-    } else {
-      await _audioPlayer.play(UrlSource(url));
-      setState(() {
-        _isPlaying = true;
-        _playingUrl = url;
-      });
-      _audioPlayer.onPlayerComplete.listen((event) {
+  Future<void> _playAudio(String url) async {
+    try {
+      if (_isPlaying && _playingUrl == url) {
+        await _audioPlayer.pause();
+        if (mounted) setState(() => _isPlaying = false);
+      } else {
+        await _audioPlayer.play(UrlSource(url));
         if (mounted) {
-          setState(() => _isPlaying = false);
+          setState(() {
+            _isPlaying = true;
+            _playingUrl = url;
+          });
         }
-      });
+        _audioPlayer.onPlayerComplete.listen((event) {
+          if (mounted) {
+            setState(() => _isPlaying = false);
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("تعذر تشغيل الصوت، تحقق من الاتصال")),
+        );
+      }
     }
   }
 
@@ -277,9 +793,12 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
 
   @override
   Widget build(BuildContext context) {
+    final int safeIndex = widget.initialTabIndex.clamp(0, 3);
+
     return SafeArea(
       child: DefaultTabController(
         length: 4,
+        initialIndex: safeIndex,
         child: Column(
           children: [
             TabBar(
@@ -348,86 +867,112 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     final String categoryLabel = adhkarList.isNotEmpty
         ? adhkarList[0]['category'].toString().split(' ').last
         : 'الأذكار';
+    final bool isMorningCategory =
+        adhkarList.isNotEmpty && adhkarList[0]['category'] == 'أذكار الصباح';
+    final String currentAudioUrl =
+        isMorningCategory ? morningAudioUrl : eveningAudioUrl;
+    final bool isThisPlaying = _isPlaying && _playingUrl == currentAudioUrl;
 
     return Column(
       children: [
         if (hasAudio && adhkarList.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
             child: Card(
-              color: colorScheme.secondary.withOpacity(0.1),
+              color: colorScheme.secondary.withOpacity(0.12),
               elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
               child: ListTile(
-                leading: Icon(Icons.headset_mic, color: colorScheme.secondary),
+                leading: Icon(
+                  Icons.headset_mic_rounded,
+                  color: colorScheme.secondary,
+                ),
                 title: Text(
                   "استمع لأذكار $categoryLabel",
-                  style: TextStyle(color: colorScheme.secondary),
+                  style: TextStyle(
+                    color: colorScheme.secondary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 subtitle: const Text("بصوت الشيخ مشاري العفاسي"),
                 trailing: IconButton(
                   icon: Icon(
-                    _isPlaying
-                        ? Icons.pause_circle_filled
-                        : Icons.play_circle_fill,
+                    isThisPlaying
+                        ? Icons.pause_circle_filled_rounded
+                        : Icons.play_circle_fill_rounded,
                     color: colorScheme.secondary,
-                    size: 32,
+                    size: 34,
                   ),
-                  onPressed: () => _playAudio(
-                    adhkarList[0]['category'] == 'أذكار الصباح'
-                        ? morningAudioUrl
-                        : eveningAudioUrl,
-                  ),
+                  onPressed: () => _playAudio(currentAudioUrl),
                 ),
               ),
             ),
           ),
         Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-            itemCount: adhkarList.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final dhikr = adhkarList[index];
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        dhikr['text'] ?? '',
-                        style: AppTheme.dhikrTextStyle(context, 1.0),
+          child: adhkarList.isEmpty
+              ? const Center(child: Text("لا توجد عناصر في هذا القسم حالياً"))
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                  itemCount: adhkarList.length,
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final dhikr = adhkarList[index];
+                    return Card(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
                       ),
-                      const SizedBox(height: 15),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            "العدد: ${dhikr['count']}",
-                            style: TextStyle(
-                              color: colorScheme.primary,
-                              fontWeight: FontWeight.w600,
+                      child: Padding(
+                        padding: const EdgeInsets.all(20.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              dhikr['text'] ?? '',
+                              style: AppTheme.dhikrTextStyle(context, 1.0),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Flexible(
-                            child: Text(
-                              dhikr['reward'] ?? '',
-                              style: const TextStyle(
-                                color: AppColors.lightSubtext,
-                                fontSize: 12,
-                              ),
-                              textAlign: TextAlign.end,
+                            const SizedBox(height: 14),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.primary.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    "العدد: ${dhikr['count'] ?? 1}",
+                                    style: TextStyle(
+                                      color: colorScheme.primary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    dhikr['reward'] ?? '',
+                                    style: const TextStyle(
+                                      color: AppColors.lightSubtext,
+                                      fontSize: 12,
+                                    ),
+                                    textAlign: TextAlign.end,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
       ],
     );
@@ -454,14 +999,14 @@ class _CounterTabState extends State<CounterTab> {
     "لا إله إلا الله وحده لا شريك له"
   ];
 
-  void _incrementCount() async {
+  Future<void> _incrementCount() async {
     setState(() {
       _currentCount++;
     });
 
     if (_currentCount > 0 && _currentCount % _targetCount == 0) {
       if (await Vibration.hasVibrator() ?? false) {
-        Vibration.vibrate(duration: 100);
+        Vibration.vibrate(duration: 120);
       }
     }
   }
@@ -472,59 +1017,94 @@ class _CounterTabState extends State<CounterTab> {
     });
   }
 
+  void _setTarget(int target) {
+    setState(() {
+      _targetCount = target;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final int completedRounds =
+        _targetCount > 0 ? (_currentCount ~/ _targetCount) : 0;
     final double progress =
         _targetCount > 0 ? (_currentCount % _targetCount) / _targetCount : 0.0;
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.all(30.0),
+        padding: const EdgeInsets.all(26.0),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            DropdownButton<String>(
-              value: _selectedDhikr,
-              isExpanded: true,
-              style: GoogleFonts.ibmPlexSansArabic(
-                fontSize: 16,
-                color: colorScheme.onSurface,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(16),
               ),
-              underline: Container(),
-              onChanged: (String? newValue) {
-                if (newValue == null) return;
-                setState(() {
-                  _selectedDhikr = newValue;
-                  _currentCount = 0;
-                  _targetCount = newValue == "أستغفر الله" ? 100 : 33;
-                });
-              },
-              items: _dhikrOptions.map<DropdownMenuItem<String>>((String value) {
-                return DropdownMenuItem<String>(
-                  value: value,
-                  child: Center(child: Text(value, textAlign: TextAlign.center)),
+              child: DropdownButton<String>(
+                value: _selectedDhikr,
+                isExpanded: true,
+                style: GoogleFonts.ibmPlexSansArabic(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurface,
+                ),
+                underline: const SizedBox.shrink(),
+                onChanged: (String? newValue) {
+                  if (newValue == null) return;
+                  setState(() {
+                    _selectedDhikr = newValue;
+                    _currentCount = 0;
+                    _targetCount = newValue == "أستغفر الله" ? 100 : 33;
+                  });
+                },
+                items:
+                    _dhikrOptions.map<DropdownMenuItem<String>>((String value) {
+                  return DropdownMenuItem<String>(
+                    value: value,
+                    child: Center(
+                      child: Text(value, textAlign: TextAlign.center),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [33, 100, 1000].map((target) {
+                final bool selected = _targetCount == target;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: ChoiceChip(
+                    label: Text("هدف $target"),
+                    selected: selected,
+                    onSelected: (_) => _setTarget(target),
+                  ),
                 );
               }).toList(),
             ),
-            const SizedBox(height: 50),
+            const SizedBox(height: 36),
             GestureDetector(
               onTap: _incrementCount,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   SizedBox(
-                    width: 200,
-                    height: 200,
+                    width: 210,
+                    height: 210,
                     child: CircularProgressIndicator(
                       value: progress,
                       strokeWidth: 15,
-                      backgroundColor: colorScheme.primary.withOpacity(0.1),
+                      backgroundColor: colorScheme.primary.withOpacity(0.12),
                       valueColor:
                           AlwaysStoppedAnimation<Color>(colorScheme.primary),
                     ),
                   ),
                   Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
                         _currentCount.toString().padLeft(2, '0'),
@@ -538,19 +1118,37 @@ class _CounterTabState extends State<CounterTab> {
                         "من $_targetCount",
                         style: const TextStyle(color: AppColors.lightSubtext),
                       ),
+                      if (completedRounds > 0) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          "الدورات المكتملة: $completedRounds",
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.secondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 50),
+            const SizedBox(height: 40),
             ElevatedButton.icon(
               onPressed: _resetCount,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(Icons.refresh_rounded),
               label: const Text("إعادة تعيين"),
               style: ElevatedButton.styleFrom(
                 backgroundColor: colorScheme.error,
                 foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
             ),
           ],
@@ -623,14 +1221,13 @@ class _NotificationsTabState extends State<NotificationsTab> {
           _eveningTime = picked;
         }
       });
-      await _saveAndReschedule(
-        isMorning ? 'morningHour' : 'eveningHour',
-        picked.hour,
-      );
-      await _saveAndReschedule(
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(isMorning ? 'morningHour' : 'eveningHour', picked.hour);
+      await prefs.setInt(
         isMorning ? 'morningMinute' : 'eveningMinute',
         picked.minute,
       );
+      await NotificationService.rescheduleAll();
     }
   }
 
@@ -689,7 +1286,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
             padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
             child: OutlinedButton.icon(
               onPressed: () => NotificationService.showInstantTestNotification(),
-              icon: const Icon(Icons.notifications_active),
+              icon: const Icon(Icons.notifications_active_rounded),
               label: const Text("تجربة ظهور الإشعار المنبثق الآن"),
             ),
           ),
@@ -705,7 +1302,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
           ListTile(
             title: const Text("وقت أذكار الصباح"),
             subtitle: Text(_morningTime.format(context)),
-            trailing: const Icon(Icons.access_time),
+            trailing: const Icon(Icons.access_time_rounded),
             onTap: () => _selectTime(context, true),
           ),
           const Divider(),
@@ -720,7 +1317,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
           ListTile(
             title: const Text("وقت أذكار المساء"),
             subtitle: Text(_eveningTime.format(context)),
-            trailing: const Icon(Icons.access_time),
+            trailing: const Icon(Icons.access_time_rounded),
             onTap: () => _selectTime(context, false),
           ),
         ],
@@ -751,9 +1348,18 @@ class _SettingsTabState extends State<SettingsTab> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
-      _fontScale = prefs.getDouble('fontScale') ?? 1.0;
-      _themeMode = ThemeMode.values[prefs.getInt('themeMode') ?? 0];
+      _fontScale = (prefs.getDouble('fontScale') ?? 1.0).clamp(0.8, 1.5);
+      final int idx = prefs.getInt('themeMode') ?? 0;
+      _themeMode = (idx >= 0 && idx < ThemeMode.values.length)
+          ? ThemeMode.values[idx]
+          : ThemeMode.system;
     });
+  }
+
+  Future<void> _shareApp(BuildContext context) async {
+    await Share.share(
+      'تطبيق مسلم: أذكار وتسبيح — رفيقك اليومي للأذكار، التسبيح، والقصص الإيمانية.',
+    );
   }
 
   @override
@@ -769,7 +1375,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 .headlineMedium
                 ?.copyWith(fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 24),
           ListTile(
             title: const Text("حجم الخط"),
             subtitle: Slider(
@@ -793,28 +1399,11 @@ class _SettingsTabState extends State<SettingsTab> {
               onChanged: (ThemeMode? newValue) {
                 if (newValue != null) {
                   setState(() => _themeMode = newValue);
-                  MuslimAdhkarApp.of(context)?.updateSettings(newValue, _fontScale);
+                  MuslimAdhkarApp.of(context)
+                      ?.updateSettings(newValue, _fontScale);
                 }
               },
               items: const [
                 DropdownMenuItem(
                   value: ThemeMode.system,
-                  child: Text("نظام الهاتف"),
-                ),
-                DropdownMenuItem(value: ThemeMode.light, child: Text("فاتح")),
-                DropdownMenuItem(value: ThemeMode.dark, child: Text("داكن")),
-              ],
-            ),
-          ),
-          const Divider(),
-          ListTile(
-            title: const Text("مشاركة التطبيق للأجر"),
-            subtitle: const Text("انشر رابط التطبيق والدال على الخير كفاعله"),
-            trailing: const Icon(Icons.share, color: Colors.green),
-            onTap: () {},
-          ),
-        ],
-      ),
-    );
-  }
-}
+                  child: Text("نظام الهاتف
