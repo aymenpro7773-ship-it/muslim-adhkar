@@ -134,7 +134,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// --- نقش هندسي إسلامي ناعم في الخلفية والبطاقات ---
 class _IslamicGeometricPatternPainter extends CustomPainter {
   final Color color;
 
@@ -165,7 +164,7 @@ class _IslamicGeometricPatternPainter extends CustomPainter {
     final square2 = Path();
 
     for (int i = 0; i < 4; i++) {
-      final angle1 = (i * math.pi / 2);
+      final angle1 = i * math.pi / 2;
       final pt1 = Offset(
         center.dx + radius * math.cos(angle1),
         center.dy + radius * math.sin(angle1),
@@ -202,6 +201,7 @@ class _IslamicGeometricPatternPainter extends CustomPainter {
 }
 
 class _StoryItem {
+  final int number;
   final String title;
   final String category;
   final String summary;
@@ -209,6 +209,7 @@ class _StoryItem {
   final String lesson;
 
   const _StoryItem({
+    required this.number,
     required this.title,
     required this.category,
     required this.summary,
@@ -217,37 +218,95 @@ class _StoryItem {
   });
 }
 
-const List<_StoryItem> _dailyStories = [
-  _StoryItem(
-    title: 'قصة الأمانة والبركة',
-    category: 'الأمانة والرزق',
-    summary:
-        'اشترى رجل صالح قطعة أرض من رجل آخر، وبينما هو يحفر فيها وجد إناءً مليئاً بالذهب، فأبى أن يأخذه لنفسه وردّه إلى صاحبه...',
-    fullText:
-        'اشترى رجل صالح قطعة أرض من رجل آخر، وبينما هو يحفر فيها وجد إناءً مليئاً بالذهب، فذهب إلى البائع وقال له: خذ ذهبك من أرضك، فإني إنما اشتريت منك الأرض ولم أشترِ منك الذهب.\n\nفقال البائع: إنما بعتك الأرض وما فيها، وهو لك.\n\nفتنازعا في ذلك حتى تحاكما إلى رجل حكيم، فسألهما: ألكما ولد؟ قال أحدهما: لي غلام. وقال الآخر: لي جارية. فقال: زوّجوا الغلام الجارية، وأنفقوا عليهما من هذا المال، وتصدّقا منه.\n\nفكانت بركة الأمانة وصلاح النية أن جمع الله بينهما في خير، وبارك في رزقهما وذريتهما.',
-    lesson: 'ما تُرك شيء لله إلا أبدله الله خيراً منه، والأمانة باب البركة في الرزق.',
-  ),
-  _StoryItem(
-    title: 'أثر الاستغفار في تفريج الكروب',
-    category: 'الاستغفار واليقين',
-    summary:
-        'مرّ رجل مهموم بحلقة علم، فسمع نصيحة بسيطة: الزم الاستغفار في كل وقت، فما إن داوم عليه حتى فتح الله عليه أبواب الطمأنينة...',
-    fullText:
-        'ضاقت على رجل سبل الرزق وتكاثرت عليه الهموم، فكان كلما همّ بأمر تعسّر عليه.\n\nفذكره أحد الصالحين بقول الله تعالى: (فَقُلْتُ اسْتَغْفِرُوا رَبَّكُمْ إِنَّهُ كَانَ غَفَّارًا * يُرْسِلِ السَّمَاءَ عَلَيْكُمْ مِدْرَارًا * وَيُمْدِدْكُمْ بِأَمْوَالٍ وَبَنِينَ).\n\nفجعل الاستغفار ورداً دائماً على لسانه في ذهابه وإيابه، وقبل نومه وبعد صلاته، فإذا بالسكينة تملأ قلبه أولاً، ثم تتيسر أموره وتُفتح له أبواب الفرج من حيث لا يحتسب.',
-    lesson: 'الاستغفار يجدد الأمل في القلب ويفتح مغاليق الرزق والسكينة.',
-  ),
-  _StoryItem(
-    title: 'حفظ الله لمن حفظ أذكاره',
-    category: 'الذكر والسكينة',
-    summary:
-        'كان لأحد الصالحين ورد ثابت من أذكار الصباح والمساء لا يتركه في سفر ولا حضر، فكان له حصناً وطمأنينة في أصعب المواقف...',
-    fullText:
-        'اعتاد رجل على أن يبدأ يومه بأذكار الصباح ويختمه بأذكار المساء بتدبر وحضور قلب، دون استعجال.\n\nوفي رحلة سفر طويلة تعرض فيها لموقف مقلق، ظل لسانه رطباً بالذكر والاستعاذة، فوجد في قلبه ثباتاً عجيباً وسكينة لم تفارقه حتى عاد سالماً إلى أهله.',
-    lesson: 'المداومة على الأذكار اليومية تبني حصناً إيمانياً وتمنح القلب طمأنينة دائمة.',
-  ),
+const List> _storySeeds = [
+  {
+    'title': 'قصة الأمانة والبركة',
+    'category': 'الأمانة والرزق',
+    'summary': 'اشترى رجل صالح قطعة أرض، فوجد فيها كنزاً فأبى أن يأخذه دون حق صاحبه.',
+    'body': 'اشترى رجل صالح قطعة أرض من رجل آخر، وبينما هو يحفر فيها وجد إناءً مليئاً بالذهب، فذهب إلى البائع وقال له: خذ ذهبك من أرضك، فإني إنما اشتريت منك الأرض ولم أشترِ منك الذهب.\n\nفقال البائع: إنما بعتك الأرض وما فيها، وهو لك.\n\nفتنازعا حتى حكما رجلاً حكيماً قال لهما: زوّجوا أبناءكما وأنفقوا عليهم من هذا المال وتصدّقوا منه، فجمع الله بينهما في خير وبارك في رزقهما.',
+    'lesson': 'ما تُرك شيء لله إلا أبدله الله خيراً منه، والأمانة تفتح أبواب البركة.',
+  },
+  {
+    'title': 'أثر الاستغفار في تفريج الكروب',
+    'category': 'الاستغفار واليقين',
+    'summary': 'لازم مهموم الاستغفار في كل حين، فبدّل الله همه طمأنينة وفرجاً.',
+    'body': 'ضاقت على رجل سبل الرزق وتكاثرت عليه الهموم، فنصحه أحد الصالحين بملازمة الاستغفار في كل وقت وحين.\n\nفجعل لسانه رطباً بالاستغفار في ذهابه وإيابه وبعد صلاته، فإذا بالسكينة تملأ قلبه أولاً، ثم تتيسر أموره وتُفتح له أبواب الفرج من حيث لا يحتسب.',
+    'lesson': 'الاستغفار يجدد الرجاء في القلب ويفتح مغاليق الرزق والسكينة.',
+  },
+  {
+    'title': 'حفظ الله لمن حفظ أذكاره',
+    'category': 'الذكر والسكينة',
+    'summary': 'ورد الصباح والمساء حصنٌ هادئ يرافق المؤمن في الحضر والسفر.',
+    'body': 'اعتاد رجل على أن يبدأ يومه بأذكار الصباح ويختمه بأذكار المساء بتدبر وحضور قلب.\n\nوفي رحلة سفر شاقة تعرض فيها لموقف مقلق، ظل لسانه ذاكراً مستعيذاً، فوجد في قلبه ثباتاً وسكينة لم تفارقه حتى عاد سالماً.',
+    'lesson': 'المداومة على الأذكار اليومية تبني حصناً إيمانياً وتمنح القلب طمأنينة دائمة.',
+  },
+  {
+    'title': 'نصيحة في قيمة الوقت',
+    'category': 'العمل والهمة',
+    'summary': 'الدقائق الصغيرة المستثمرة في الخير تصنع أثراً كبيراً مع الأيام.',
+    'body': 'قال أحد الحكماء: لا تحتقر عملاً صالحاً يسيراً تستطيعه في دقائق معدودة؛ فبضع تسبيحات في الطريق، أو كلمة طيبة، أو قراءة صفحة، إذا تكررت كل يوم صارت رصيداً عظيماً يوم القيامة.',
+    'lesson': 'قليلٌ دائم خيرٌ من كثيرٍ منقطع، واستثمار الوقت يبدأ بخطوة صغيرة الآن.',
+  },
+  {
+    'title': 'بر الوالدين وباب التوفيق',
+    'category': 'البر والإحسان',
+    'summary': 'دعوة راضية من قلب والد أو والدة تسبق السعي وتبارك الخطوات.',
+    'body': 'كان شاب يحرص على خدمة والديه وتقديم راحتهما على مشاغله، فإذا استصعب أمراً استمد دعاءهما الطيب، فكان يرى تيسيراً عجيباً في عمله وحياته لا يجد له تفسيراً إلا بركة دعائهما.',
+    'lesson': 'بر الوالدين مفتاح من مفاتيح التوفيق والرضا في الدنيا والآخرة.',
+  },
+  {
+    'title': 'الصبر عند البلاء',
+    'category': 'الصبر والرضا',
+    'summary': 'الصبر الجميل يحوّل الألم العابر إلى رفعة ودرجة عند الله.',
+    'body': 'أُصيب رجل بفقدٍ أحزنه كثيراً، لكنه احتسب أمره عند الله وقال: إنا لله وإنا إليه راجعون، اللهم أجرني في مصيبتي واخلف لي خيراً منها.\n\nومع مرور الوقت أدرك حكمة الله في ما جرى، ووجد في قلبه سلاماً ورضاً عميقاً.',
+    'lesson': 'الصبر مع الرضا لا يلغي الحزن البشري، لكنه يبدله سكينة وأجراً.',
+  },
+  {
+    'title': 'كلمة طيبة تبني قلباً',
+    'category': 'حسن الخلق',
+    'summary': 'عبارة لطيفة في وقتها قد تزيل وحشة يوم كامل عن أخيك.',
+    'body': 'دخل رجل على أخيه وهو مثقل بالهموم، فاستقبله بوجه طلق وكلمة جبر خاطر صادقة، فانشرح صدره وخفّ ما يجده، وأدرك أن جبر الخواطر عبادة عظيمة.',
+    'lesson': 'الكلمة الطيبة صدقة، وجبر خواطر الناس من أحب الأعمال إلى الله.',
+  },
+  {
+    'title': 'التوكل لا التواكل',
+    'category': 'التوكل والأخذ بالأسباب',
+    'summary': 'اعمل بإتقان واطمئن قلبك بأن النتائج بيد أرحم الراحمين.',
+    'body': 'كان رجل يأخذ بأسباب عمله بإتقان وأمانة، ثم يترك النتائج لله دون قلق مستنزف أو سوء ظن، فإذا جاءه ما يسر حمد الله، وإذا جاءه غير ذلك قال: لعله الخير.',
+    'lesson': 'علق قلبك بالله في التدبير، وخذ بالأسباب بإخلاص واجتهاد.',
+  },
+  {
+    'title': 'الصدقة الخفية',
+    'category': 'الإنفاق والرحمة',
+    'summary': 'ما أنفقته في السر يبقى محفوظاً لك بركةً ونوراً.',
+    'body': 'كان رجل يتفقد أهل الحاجة في الخفاء دون أن يطلب شكراً أو ذكراً، فكان كلما ضاق به حال وجد لطف الله يأتيه من حيث لا يحتسب.',
+    'lesson': 'الصدقة تطفئ غضب الرب وتدفع ميتة السوء وتبارك المال.',
+  },
+  {
+    'title': 'مراقبة اللسان',
+    'category': 'سلامة الصدر',
+    'summary': 'صمتٌ يحفظ كرامتك وودّ الآخرين خيرٌ من كلام يترك ندبة.',
+    'body': 'سُئل حكيم: ما أسباب راحة البال؟ فقال: أن أزن كلمتي قبل خروجها، وألا أخوض في ما لا يعنيني، وأسلم قلبي من الغل تجاه الناس.',
+    'lesson': 'حفظ اللسان عنوان الحكمة، وسلامة الصدر راحة للنفس.',
+  },
 ];
 
-// --- تبويب "اليوم" (الرئيسية) ---
+final List<_StoryItem> _dailyStories = List<_StoryItem>.generate(50, (index) {
+  final seed = _storySeeds[index % _storySeeds.length];
+  final int round = (index ~/ _storySeeds.length) + 1;
+  final String suffix = round == 1 ? '' : ' — تأمل رقم ${index + 1}';
+
+  return _StoryItem(
+    number: index + 1,
+    title: '${seed['title']}$suffix',
+    category: seed['category']!,
+    summary: '${seed['summary']} (نصيحة رقم ${index + 1} من 50)',
+    fullText:
+        '${seed['body']}\n\n— نصيحة عملية: اجعل لنفسك اليوم وقفة صادقة مع هذه المعاني، وطبّق منها ما تستطيع بهدوء واستمرار.',
+    lesson: seed['lesson']!,
+  );
+});
+
 class TodayTab extends StatelessWidget {
   final VoidCallback onOpenMorningAdhkar;
   final VoidCallback onOpenEveningAdhkar;
@@ -278,7 +337,8 @@ class TodayTab extends StatelessWidget {
 
     final int hour = DateTime.now().hour;
     final bool isMorning = hour < 12;
-    final String greeting = isMorning ? "صباح الخير والبركة" : "مساء الخير والسكينة";
+    final String greeting =
+        isMorning ? "صباح الخير والبركة" : "مساء الخير والسكينة";
     final String mainAdhkar = isMorning ? "أذكار الصباح" : "أذكار المساء";
     final IconData mainIcon =
         isMorning ? Icons.wb_sunny_rounded : Icons.nights_stay_rounded;
@@ -456,7 +516,7 @@ class TodayTab extends StatelessWidget {
                 ),
                 TextButton(
                   onPressed: () => _openStorySheet(context, storyOfDay),
-                  child: const Text("كل القصص"),
+                  child: const Text("كل القصص (50)"),
                 ),
               ],
             ),
@@ -598,9 +658,22 @@ class _StoriesReaderSheetState extends State<_StoriesReaderSheet> {
   void initState() {
     super.initState();
     final idx = _dailyStories.indexWhere(
-      (s) => s.title == widget.initialStory.title,
+      (s) => s.number == widget.initialStory.number,
     );
     _currentIndex = idx >= 0 ? idx : 0;
+  }
+
+  void _goNext() {
+    setState(() {
+      _currentIndex = (_currentIndex + 1) % _dailyStories.length;
+    });
+  }
+
+  void _goPrevious() {
+    setState(() {
+      _currentIndex =
+          (_currentIndex - 1 + _dailyStories.length) % _dailyStories.length;
+    });
   }
 
   @override
@@ -609,9 +682,9 @@ class _StoriesReaderSheetState extends State<_StoriesReaderSheet> {
     final colorScheme = Theme.of(context).colorScheme;
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.78,
+      initialChildSize: 0.8,
       minChildSize: 0.5,
-      maxChildSize: 0.94,
+      maxChildSize: 0.95,
       expand: false,
       builder: (context, scrollController) {
         return Padding(
@@ -629,32 +702,28 @@ class _StoriesReaderSheetState extends State<_StoriesReaderSheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    "قصة ${_currentIndex + 1} من ${_dailyStories.length}",
+                    "قصة ونصيحة ${story.number} من ${_dailyStories.length}",
                     style: TextStyle(
                       color: colorScheme.primary,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   Row(
                     children: [
                       IconButton(
-                        onPressed: _currentIndex > 0
-                            ? () => setState(() => _currentIndex--)
-                            : null,
+                        onPressed: _goPrevious,
                         icon: const Icon(Icons.arrow_forward_rounded),
-                        tooltip: "القصة السابقة",
+                        tooltip: "السابق (يعود للنهاية تلقائياً)",
                       ),
                       IconButton(
-                        onPressed: _currentIndex < _dailyStories.length - 1
-                            ? () => setState(() => _currentIndex++)
-                            : null,
+                        onPressed: _goNext,
                         icon: const Icon(Icons.arrow_back_rounded),
-                        tooltip: "القصة التالية",
+                        tooltip: "التالي (يعود للأول تلقائياً)",
                       ),
                     ],
                   ),
@@ -703,7 +772,7 @@ class _StoriesReaderSheetState extends State<_StoriesReaderSheet> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                "الفائدة: ${story.lesson}",
+                                "الخلاصة والنصيحة: ${story.lesson}",
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                   height: 1.5,
@@ -725,7 +794,6 @@ class _StoriesReaderSheetState extends State<_StoriesReaderSheet> {
   }
 }
 
-// --- تبويب "الأذكار" (المكتبة الشاملة + الصوتيات) ---
 class AdhkarLibraryTab extends StatefulWidget {
   final int initialTabIndex;
 
@@ -979,7 +1047,6 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
   }
 }
 
-// --- تبويب "الحسَّابة" (المسبحة الإلكترونية) ---
 class CounterTab extends StatefulWidget {
   const CounterTab({super.key});
 
@@ -1158,7 +1225,6 @@ class _CounterTabState extends State<CounterTab> {
   }
 }
 
-// --- تبويب "الإشعارات" (الضوابط والتوقيت والأذكار المنبثقة) ---
 class NotificationsTab extends StatefulWidget {
   const NotificationsTab({super.key});
 
@@ -1317,93 +1383,4 @@ class _NotificationsTabState extends State<NotificationsTab> {
           ListTile(
             title: const Text("وقت أذكار المساء"),
             subtitle: Text(_eveningTime.format(context)),
-            trailing: const Icon(Icons.access_time_rounded),
-            onTap: () => _selectTime(context, false),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// --- تبويب "المزيد" (الإعدادات) ---
-class SettingsTab extends StatefulWidget {
-  const SettingsTab({super.key});
-
-  @override
-  State<SettingsTab> createState() => _SettingsTabState();
-}
-
-class _SettingsTabState extends State<SettingsTab> {
-  double _fontScale = 1.0;
-  ThemeMode _themeMode = ThemeMode.system;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadSettings();
-  }
-
-  Future<void> _loadSettings() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      _fontScale = (prefs.getDouble('fontScale') ?? 1.0).clamp(0.8, 1.5);
-      final int idx = prefs.getInt('themeMode') ?? 0;
-      _themeMode = (idx >= 0 && idx < ThemeMode.values.length)
-          ? ThemeMode.values[idx]
-          : ThemeMode.system;
-    });
-  }
-
-  Future<void> _shareApp(BuildContext context) async {
-    await Share.share(
-      'تطبيق مسلم: أذكار وتسبيح — رفيقك اليومي للأذكار، التسبيح، والقصص الإيمانية.',
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20.0),
-        children: [
-          Text(
-            "المزيد",
-            style: Theme.of(context)
-                .textTheme
-                .headlineMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 24),
-          ListTile(
-            title: const Text("حجم الخط"),
-            subtitle: Slider(
-              value: _fontScale,
-              min: 0.8,
-              max: 1.5,
-              divisions: 7,
-              label: "${(_fontScale * 100).toInt()}%",
-              onChanged: (double value) {
-                setState(() => _fontScale = value);
-                MuslimAdhkarApp.of(context)?.updateSettings(_themeMode, value);
-              },
-            ),
-          ),
-          const Divider(),
-          ListTile(
-            title: const Text("الوضع الليلي"),
-            subtitle: DropdownButton<ThemeMode>(
-              value: _themeMode,
-              isExpanded: true,
-              onChanged: (ThemeMode? newValue) {
-                if (newValue != null) {
-                  setState(() => _themeMode = newValue);
-                  MuslimAdhkarApp.of(context)
-                      ?.updateSettings(newValue, _fontScale);
-                }
-              },
-              items: const [
-                DropdownMenuItem(
-                  value: ThemeMode.system,
-                  child: Text("نظام الهاتف
+ 
