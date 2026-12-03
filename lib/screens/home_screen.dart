@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
+import '../data/stories_data.dart';
 import '../main.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
@@ -200,113 +201,6 @@ class _IslamicGeometricPatternPainter extends CustomPainter {
   }
 }
 
-class _StoryItem {
-  final int number;
-  final String title;
-  final String category;
-  final String summary;
-  final String fullText;
-  final String lesson;
-
-  const _StoryItem({
-    required this.number,
-    required this.title,
-    required this.category,
-    required this.summary,
-    required this.fullText,
-    required this.lesson,
-  });
-}
-
-const List> _storySeeds = [
-  {
-    'title': 'قصة الأمانة والبركة',
-    'category': 'الأمانة والرزق',
-    'summary': 'اشترى رجل صالح قطعة أرض، فوجد فيها كنزاً فأبى أن يأخذه دون حق صاحبه.',
-    'body': 'اشترى رجل صالح قطعة أرض من رجل آخر، وبينما هو يحفر فيها وجد إناءً مليئاً بالذهب، فذهب إلى البائع وقال له: خذ ذهبك من أرضك، فإني إنما اشتريت منك الأرض ولم أشترِ منك الذهب.\n\nفقال البائع: إنما بعتك الأرض وما فيها، وهو لك.\n\nفتنازعا حتى حكما رجلاً حكيماً قال لهما: زوّجوا أبناءكما وأنفقوا عليهم من هذا المال وتصدّقوا منه، فجمع الله بينهما في خير وبارك في رزقهما.',
-    'lesson': 'ما تُرك شيء لله إلا أبدله الله خيراً منه، والأمانة تفتح أبواب البركة.',
-  },
-  {
-    'title': 'أثر الاستغفار في تفريج الكروب',
-    'category': 'الاستغفار واليقين',
-    'summary': 'لازم مهموم الاستغفار في كل حين، فبدّل الله همه طمأنينة وفرجاً.',
-    'body': 'ضاقت على رجل سبل الرزق وتكاثرت عليه الهموم، فنصحه أحد الصالحين بملازمة الاستغفار في كل وقت وحين.\n\nفجعل لسانه رطباً بالاستغفار في ذهابه وإيابه وبعد صلاته، فإذا بالسكينة تملأ قلبه أولاً، ثم تتيسر أموره وتُفتح له أبواب الفرج من حيث لا يحتسب.',
-    'lesson': 'الاستغفار يجدد الرجاء في القلب ويفتح مغاليق الرزق والسكينة.',
-  },
-  {
-    'title': 'حفظ الله لمن حفظ أذكاره',
-    'category': 'الذكر والسكينة',
-    'summary': 'ورد الصباح والمساء حصنٌ هادئ يرافق المؤمن في الحضر والسفر.',
-    'body': 'اعتاد رجل على أن يبدأ يومه بأذكار الصباح ويختمه بأذكار المساء بتدبر وحضور قلب.\n\nوفي رحلة سفر شاقة تعرض فيها لموقف مقلق، ظل لسانه ذاكراً مستعيذاً، فوجد في قلبه ثباتاً وسكينة لم تفارقه حتى عاد سالماً.',
-    'lesson': 'المداومة على الأذكار اليومية تبني حصناً إيمانياً وتمنح القلب طمأنينة دائمة.',
-  },
-  {
-    'title': 'نصيحة في قيمة الوقت',
-    'category': 'العمل والهمة',
-    'summary': 'الدقائق الصغيرة المستثمرة في الخير تصنع أثراً كبيراً مع الأيام.',
-    'body': 'قال أحد الحكماء: لا تحتقر عملاً صالحاً يسيراً تستطيعه في دقائق معدودة؛ فبضع تسبيحات في الطريق، أو كلمة طيبة، أو قراءة صفحة، إذا تكررت كل يوم صارت رصيداً عظيماً يوم القيامة.',
-    'lesson': 'قليلٌ دائم خيرٌ من كثيرٍ منقطع، واستثمار الوقت يبدأ بخطوة صغيرة الآن.',
-  },
-  {
-    'title': 'بر الوالدين وباب التوفيق',
-    'category': 'البر والإحسان',
-    'summary': 'دعوة راضية من قلب والد أو والدة تسبق السعي وتبارك الخطوات.',
-    'body': 'كان شاب يحرص على خدمة والديه وتقديم راحتهما على مشاغله، فإذا استصعب أمراً استمد دعاءهما الطيب، فكان يرى تيسيراً عجيباً في عمله وحياته لا يجد له تفسيراً إلا بركة دعائهما.',
-    'lesson': 'بر الوالدين مفتاح من مفاتيح التوفيق والرضا في الدنيا والآخرة.',
-  },
-  {
-    'title': 'الصبر عند البلاء',
-    'category': 'الصبر والرضا',
-    'summary': 'الصبر الجميل يحوّل الألم العابر إلى رفعة ودرجة عند الله.',
-    'body': 'أُصيب رجل بفقدٍ أحزنه كثيراً، لكنه احتسب أمره عند الله وقال: إنا لله وإنا إليه راجعون، اللهم أجرني في مصيبتي واخلف لي خيراً منها.\n\nومع مرور الوقت أدرك حكمة الله في ما جرى، ووجد في قلبه سلاماً ورضاً عميقاً.',
-    'lesson': 'الصبر مع الرضا لا يلغي الحزن البشري، لكنه يبدله سكينة وأجراً.',
-  },
-  {
-    'title': 'كلمة طيبة تبني قلباً',
-    'category': 'حسن الخلق',
-    'summary': 'عبارة لطيفة في وقتها قد تزيل وحشة يوم كامل عن أخيك.',
-    'body': 'دخل رجل على أخيه وهو مثقل بالهموم، فاستقبله بوجه طلق وكلمة جبر خاطر صادقة، فانشرح صدره وخفّ ما يجده، وأدرك أن جبر الخواطر عبادة عظيمة.',
-    'lesson': 'الكلمة الطيبة صدقة، وجبر خواطر الناس من أحب الأعمال إلى الله.',
-  },
-  {
-    'title': 'التوكل لا التواكل',
-    'category': 'التوكل والأخذ بالأسباب',
-    'summary': 'اعمل بإتقان واطمئن قلبك بأن النتائج بيد أرحم الراحمين.',
-    'body': 'كان رجل يأخذ بأسباب عمله بإتقان وأمانة، ثم يترك النتائج لله دون قلق مستنزف أو سوء ظن، فإذا جاءه ما يسر حمد الله، وإذا جاءه غير ذلك قال: لعله الخير.',
-    'lesson': 'علق قلبك بالله في التدبير، وخذ بالأسباب بإخلاص واجتهاد.',
-  },
-  {
-    'title': 'الصدقة الخفية',
-    'category': 'الإنفاق والرحمة',
-    'summary': 'ما أنفقته في السر يبقى محفوظاً لك بركةً ونوراً.',
-    'body': 'كان رجل يتفقد أهل الحاجة في الخفاء دون أن يطلب شكراً أو ذكراً، فكان كلما ضاق به حال وجد لطف الله يأتيه من حيث لا يحتسب.',
-    'lesson': 'الصدقة تطفئ غضب الرب وتدفع ميتة السوء وتبارك المال.',
-  },
-  {
-    'title': 'مراقبة اللسان',
-    'category': 'سلامة الصدر',
-    'summary': 'صمتٌ يحفظ كرامتك وودّ الآخرين خيرٌ من كلام يترك ندبة.',
-    'body': 'سُئل حكيم: ما أسباب راحة البال؟ فقال: أن أزن كلمتي قبل خروجها، وألا أخوض في ما لا يعنيني، وأسلم قلبي من الغل تجاه الناس.',
-    'lesson': 'حفظ اللسان عنوان الحكمة، وسلامة الصدر راحة للنفس.',
-  },
-];
-
-final List<_StoryItem> _dailyStories = List<_StoryItem>.generate(50, (index) {
-  final seed = _storySeeds[index % _storySeeds.length];
-  final int round = (index ~/ _storySeeds.length) + 1;
-  final String suffix = round == 1 ? '' : ' — تأمل رقم ${index + 1}';
-
-  return _StoryItem(
-    number: index + 1,
-    title: '${seed['title']}$suffix',
-    category: seed['category']!,
-    summary: '${seed['summary']} (نصيحة رقم ${index + 1} من 50)',
-    fullText:
-        '${seed['body']}\n\n— نصيحة عملية: اجعل لنفسك اليوم وقفة صادقة مع هذه المعاني، وطبّق منها ما تستطيع بهدوء واستمرار.',
-    lesson: seed['lesson']!,
-  );
-});
-
 class TodayTab extends StatelessWidget {
   final VoidCallback onOpenMorningAdhkar;
   final VoidCallback onOpenEveningAdhkar;
@@ -319,7 +213,7 @@ class TodayTab extends StatelessWidget {
     required this.onOpenTasbeeh,
   });
 
-  void _openStorySheet(BuildContext context, _StoryItem initialStory) {
+  void _openStorySheet(BuildContext context, StoryItem initialStory) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -345,8 +239,8 @@ class TodayTab extends StatelessWidget {
     final VoidCallback openMainAdhkar =
         isMorning ? onOpenMorningAdhkar : onOpenEveningAdhkar;
 
-    final _StoryItem storyOfDay =
-        _dailyStories[DateTime.now().day % _dailyStories.length];
+    final StoryItem storyOfDay =
+        dailyStories[DateTime.now().day % dailyStories.length];
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -643,7 +537,7 @@ class _QuickActionChipCard extends StatelessWidget {
 }
 
 class _StoriesReaderSheet extends StatefulWidget {
-  final _StoryItem initialStory;
+  final StoryItem initialStory;
 
   const _StoriesReaderSheet({required this.initialStory});
 
@@ -657,7 +551,7 @@ class _StoriesReaderSheetState extends State<_StoriesReaderSheet> {
   @override
   void initState() {
     super.initState();
-    final idx = _dailyStories.indexWhere(
+    final idx = dailyStories.indexWhere(
       (s) => s.number == widget.initialStory.number,
     );
     _currentIndex = idx >= 0 ? idx : 0;
@@ -665,20 +559,20 @@ class _StoriesReaderSheetState extends State<_StoriesReaderSheet> {
 
   void _goNext() {
     setState(() {
-      _currentIndex = (_currentIndex + 1) % _dailyStories.length;
+      _currentIndex = (_currentIndex + 1) % dailyStories.length;
     });
   }
 
   void _goPrevious() {
     setState(() {
       _currentIndex =
-          (_currentIndex - 1 + _dailyStories.length) % _dailyStories.length;
+          (_currentIndex - 1 + dailyStories.length) % dailyStories.length;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final story = _dailyStories[_currentIndex];
+    final story = dailyStories[_currentIndex];
     final colorScheme = Theme.of(context).colorScheme;
 
     return DraggableScrollableSheet(
@@ -707,7 +601,7 @@ class _StoriesReaderSheetState extends State<_StoriesReaderSheet> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    "قصة ونصيحة ${story.number} من ${_dailyStories.length}",
+                    "قصة ونصيحة ${story.number} من ${dailyStories.length}",
                     style: TextStyle(
                       color: colorScheme.primary,
                       fontWeight: FontWeight.w700,
@@ -1383,8 +1277,6 @@ class _NotificationsTabState extends State<NotificationsTab> {
           ListTile(
             title: const Text("وقت أذكار المساء"),
             subtitle: Text(_eveningTime.format(context)),
-               (context),
-            ),
             trailing: const Icon(Icons.access_time_rounded),
             onTap: () => _selectTime(context, false),
           ),
@@ -1492,4 +1384,3 @@ class _SettingsTabState extends State<SettingsTab> {
     );
   }
 }
-
