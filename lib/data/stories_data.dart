@@ -16,7 +16,7 @@ class StoryItem {
   });
 }
 
-const List> _rawStories = [
+const _rawStories = [
   {
     'title': 'قصة الأمانة والبركة',
     'category': 'الأمانة والرزق',
