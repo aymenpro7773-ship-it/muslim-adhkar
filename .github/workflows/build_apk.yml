@@ -32,14 +32,14 @@ jobs:
             ~/.pub-cache
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-flutter-gradle-v3-${{ hashFiles('**/pubspec.yaml') }}
+          key: ${{ runner.os }}-flutter-gradle-v4-${{ hashFiles('**/pubspec.yaml') }}
           restore-keys: |
-            ${{ runner.os }}-flutter-gradle-v3-
+            ${{ runner.os }}-flutter-gradle-v4-
 
       - name: Ensure Android project is supported
         run: flutter create --platforms=android --project-name muslim_adhkar .
 
-      - name: Inspect and align Android SDK 34
+      - name: Align Android SDK 34 and Kotlin 2.0.21
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           SDKMANAGER_BIN="$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)"
@@ -47,10 +47,10 @@ jobs:
             yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
             "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0" || true
           fi
-          grep -nE "compileSdk|targetSdk|kotlin" android/app/build.gradle android/build.gradle android/settings.gradle || true
           if [ -f "$SDK_ROOT/platforms/android-34/android.jar" ] && [ -f "$SDK_ROOT/platforms/android-35/android.jar" ]; then
             cp -f "$SDK_ROOT/platforms/android-34/android.jar" "$SDK_ROOT/platforms/android-35/android.jar"
           fi
+          python3 -c 'import pathlib, re; [p.write_text(re.sub(r"(ext\.kotlin_version\s*=\s*[\x27\"])[^\x27\"]+([\x27\"])", r"\g<1>2.0.21\2", re.sub(r"(org\.jetbrains\.kotlin\.android\"\s*version\s*\")[^\"]+(\")", r"\g<1>2.0.21\2", p.read_text()))) for p in [pathlib.Path("android/settings.gradle"), pathlib.Path("android/build.gradle")] if p.exists()]'
 
       - name: Install dependencies
         run: flutter pub get
