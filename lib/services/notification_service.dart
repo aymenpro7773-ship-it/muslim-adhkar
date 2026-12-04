@@ -175,7 +175,7 @@ class NotificationService {
     final int eveningHour = prefs.getInt('eveningHour') ?? 17;
     final int eveningMinute = prefs.getInt('eveningMinute') ?? 0;
     final int intervalMinutes =
-        (prefs.getInt('intervalMinutes') ?? 5).clamp(1, 240);
+        (prefs.getInt('intervalMinutes') ?? 10).clamp(1, 240);
 
     await _plugin.cancel(_morningId);
     await _plugin.cancel(_eveningId);
