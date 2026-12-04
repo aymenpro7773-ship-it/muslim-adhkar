@@ -36,5 +36,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/data/adhkar.json
-    - assets/data/jumuah_surahs.json
+    
     - assets/icon/
