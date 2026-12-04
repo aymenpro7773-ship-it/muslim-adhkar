@@ -555,6 +555,31 @@ class SystemOverlayPermissionHelper {
   }
 }
 
+
+
+class AdhkarStandaloneWindow extends StatelessWidget {
+  final int initialTabIndex;
+
+  const AdhkarStandaloneWindow({
+    super.key,
+    this.initialTabIndex = 0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text("نافذة الأذكار المستقلة"),
+      ),
+      body: AdhkarLibraryTab(
+        initialTabIndex: initialTabIndex,
+        showOpenWindowButton: false,
+      ),
+    );
+  }
+}
+
+
 // ============================================================================
 // 4. الشاشة الرئيسية مع إضافة تبويب القبلة والمواقيت
 // ============================================================================
