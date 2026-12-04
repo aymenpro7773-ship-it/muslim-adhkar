@@ -55,6 +55,14 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Generate App Icons
+        run: |
+          if [ -f "assets/icon/app_icon.png" ]; then
+            dart run flutter_launcher_icons
+          else
+            echo "Warning: assets/icon/app_icon.png not found!"
+          fi
+
       - name: Build APK (Release)
         run: flutter build apk --release
 
