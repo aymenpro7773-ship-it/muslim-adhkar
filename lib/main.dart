@@ -4,8 +4,11 @@ import 'screens/home_screen.dart';
 import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await NotificationService.init();
+  } catch (_) {}
   runApp(const MuslimAdhkarApp());
 }
 
