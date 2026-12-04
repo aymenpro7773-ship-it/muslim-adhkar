@@ -1,4 +1,4 @@
-package com.example.your_app_name
+package com.example.muslim_adhkar
 
 import android.content.Intent
 import android.net.Uri
@@ -51,4 +51,3 @@ class MainActivity : FlutterActivity() {
         startActivity(intent)
     }
 }
-
