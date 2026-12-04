@@ -1,247 +1,284 @@
-import 'dart:convert';
-import 'dart:math';
-import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 class NotificationService {
-  static final FlutterLocalNotificationsPlugin _notificationsPlugin =
+  NotificationService._();
+
+  static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+  static bool _initialized = false;
 
-  static const AndroidNotificationChannel _popupChannel =
+  static const AndroidNotificationChannel _periodChannel =
       AndroidNotificationChannel(
-    'adhkar_popup_channel',
-    'الأذكار المنبثقة الدورية',
-    description: 'تنبيهات الأذكار المنبثقة أعلى الشاشة',
-    importance: Importance.high,
-    playSound: true,
-  );
-
-  static const AndroidNotificationChannel _dailyChannel =
-      AndroidNotificationChannel(
-    'adhkar_daily_channel',
+    'azkari_period_channel_v1',
     'أذكار الصباح والمساء',
-    description: 'تذكير يومي بأذكار الصباح والمساء',
+    description: 'تنبيهات أذكار الصباح وأذكار المساء اليومية',
     importance: Importance.high,
     playSound: true,
   );
+
+  static const AndroidNotificationChannel _periodicDhikrChannel =
+      AndroidNotificationChannel(
+    'azkari_periodic_channel_v1',
+    'الأذكار الدورية',
+    description: 'تذكير دوري بالأذكار والتسبيح والاستغفار',
+    importance: Importance.high,
+    playSound: true,
+  );
+
+  static const AndroidNotificationChannel _launcherChannel =
+      AndroidNotificationChannel(
+    'azkari_launcher_channel_v1',
+    'تشغيل أذكاري والصوت',
+    description: 'إشعار سريع لفتح تطبيق أذكاري وتشغيل الأذكار والرقية',
+    importance: Importance.low,
+    playSound: false,
+  );
+
+  static const int _morningId = 101;
+  static const int _eveningId = 102;
+  static const int _persistentLauncherId = 200;
+  static const int _periodicBaseId = 300;
+
+  static const List<String> _periodicAdhkar = [
+    'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+    'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ',
+    'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
+    'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
+    'الْحَمْدُ لِلَّهِ حَمْدًا كَثِيرًا طَيِّبًا مُبَارَكًا فِيهِ',
+  ];
 
   static Future<void> init() async {
+    if (_initialized) return;
+
     tz.initializeTimeZones();
     try {
-      tz.setLocalLocation(tz.getLocation('Asia/Aden'));
+      final String localName = tz.local.name;
+      if (localName.isEmpty || localName == 'UTC') {
+        tz.setLocalLocation(tz.getLocation('Asia/Aden'));
+      }
     } catch (_) {
-      tz.setLocalLocation(tz.UTC);
+      try {
+        tz.setLocalLocation(tz.getLocation('UTC'));
+      } catch (_) {}
     }
 
     const AndroidInitializationSettings androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 
-    const InitializationSettings initSettings =
-        InitializationSettings(android: androidSettings);
-
-    await _notificationsPlugin.initialize(initSettings);
-
-    final androidPlugin =
-        _notificationsPlugin.resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
-
-    await androidPlugin?.requestNotificationsPermission();
-    await androidPlugin?.createNotificationChannel(_popupChannel);
-    await androidPlugin?.createNotificationChannel(_dailyChannel);
-  }
-
-  static Future _loadEligibleAdhkar() async {
-    final fallback = [
-      {
-        'category': 'ذكر منبثق' as Object?,
-        'text': 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ' as Object?,
-        'popup_eligible': true as Object?,
-      },
-    ];
-
-    try {
-      final raw = await rootBundle.loadString('assets/data/adhkar.json');
-      final decoded = json.decode(raw);
-      if (decoded is! List) {
-        return fallback;
-      }
-
-      final allMaps = [
-        {
-          'category': '' as Object?,
-          'text': '' as Object?,
-          'popup_eligible': false as Object?,
-        }
-      ]..clear();
-
-      final eligibleMaps = [
-        {
-          'category': '' as Object?,
-          'text': '' as Object?,
-          'popup_eligible': false as Object?,
-        }
-      ]..clear();
-
-      for (final item in decoded) {
-        if (item is Map) {
-          final converted = {
-            'category': item['category'] as Object?,
-            'text': item['text'] as Object?,
-            'popup_eligible': item['popup_eligible'] as Object?,
-          };
-          allMaps.add(converted);
-          if (item['popup_eligible'] == true) {
-            eligibleMaps.add(converted);
-          }
-        }
-      }
-
-      if (eligibleMaps.isNotEmpty) {
-        return eligibleMaps;
-      }
-      if (allMaps.isNotEmpty) {
-        return allMaps;
-      }
-      return fallback;
-    } catch (_) {
-      return fallback;
-    }
-  }
-
-  static Future<void> showInstantTestNotification() async {
-    final list = await _loadEligibleAdhkar();
-    final item = list[Random().nextInt(list.length)];
-    final body = (item['text'] ?? 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ').toString();
-    final title = (item['category'] ?? 'ذكر منبثق').toString();
-
-    const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      'adhkar_popup_channel',
-      'الأذكار المنبثقة الدورية',
-      channelDescription: 'تنبيهات الأذكار المنبثقة أعلى الشاشة',
-      importance: Importance.max,
-      priority: Priority.high,
-      ticker: 'ذكر منبثق',
+    const InitializationSettings initSettings = InitializationSettings(
+      android: androidSettings,
     );
 
-    const NotificationDetails details =
-        NotificationDetails(android: androidDetails);
+    await _plugin.initialize(initSettings);
 
-    await _notificationsPlugin.show(
+    final AndroidFlutterLocalNotificationsPlugin? androidPlugin =
+        _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+
+    if (androidPlugin != null) {
+      await androidPlugin.requestNotificationsPermission();
+      await androidPlugin.requestExactAlarmsPermission();
+      await androidPlugin.createNotificationChannel(_periodChannel);
+      await androidPlugin.createNotificationChannel(_periodicDhikrChannel);
+      await androidPlugin.createNotificationChannel(_launcherChannel);
+    }
+
+    _initialized = true;
+    await rescheduleAll();
+  }
+
+  static Future<void> showImmediateTestNotification({
+    String title = 'أذكار الصباح',
+    String body = 'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ',
+  }) async {
+    if (!_initialized) {
+      await init();
+    }
+    const AndroidNotificationDetails details = AndroidNotificationDetails(
+      'azkari_period_channel_v1',
+      'أذكار الصباح والمساء',
+      channelDescription: 'تنبيهات أذكار الصباح وأذكار المساء اليومية',
+      importance: Importance.high,
+      priority: Priority.high,
+      styleInformation: BigTextStyleInformation(''),
+    );
+    await _plugin.show(
       999,
       title,
       body,
-      details,
+      const NotificationDetails(android: details),
     );
   }
 
-  static Future<void> rescheduleAll() async {
-    await _notificationsPlugin.cancelAll();
-
-    final prefs = await SharedPreferences.getInstance();
-    final generalEnabled = prefs.getBool('generalNotifications') ?? true;
-    if (!generalEnabled) {
+  static Future<void> _syncPersistentLauncherNotification({
+    required bool generalEnabled,
+    required bool backgroundEnabled,
+  }) async {
+    if (!generalEnabled || !backgroundEnabled) {
+      await _plugin.cancel(_persistentLauncherId);
       return;
     }
 
-    final periodicEnabled = prefs.getBool('periodicNotifications') ?? true;
-    final intervalMinutes = prefs.getInt('intervalMinutes') ?? 30;
-    final morningEnabled = prefs.getBool('morningNotifications') ?? true;
-    final eveningEnabled = prefs.getBool('eveningNotifications') ?? true;
-    final morningHour = prefs.getInt('morningHour') ?? 8;
-    final morningMinute = prefs.getInt('morningMinute') ?? 0;
-    final eveningHour = prefs.getInt('eveningHour') ?? 17;
-    final eveningMinute = prefs.getInt('eveningMinute') ?? 0;
+    const AndroidNotificationDetails details = AndroidNotificationDetails(
+      'azkari_launcher_channel_v1',
+      'تشغيل أذكاري والصوت',
+      channelDescription: 'إشعار سريع لفتح تطبيق أذكاري وتشغيل الأذكار والرقية',
+      importance: Importance.low,
+      priority: Priority.low,
+      ongoing: true,
+      autoCancel: false,
+      showWhen: false,
+    );
 
-    final list = await _loadEligibleAdhkar();
-    final random = Random();
-
-    if (periodicEnabled && list.isNotEmpty) {
-      const maxSchedules = 24;
-      for (var i = 1; i <= maxSchedules; i++) {
-        final scheduledTime = tz.TZDateTime.now(tz.local)
-            .add(Duration(minutes: intervalMinutes * i));
-        final item = list[random.nextInt(list.length)];
-        final title = (item['category'] ?? 'ذكر منبثق').toString();
-        final body = (item['text'] ?? '').toString();
-        if (body.isEmpty) continue;
-
-        await _notificationsPlugin.zonedSchedule(
-          100 + i,
-          title,
-          body,
-          scheduledTime,
-          const NotificationDetails(
-            android: AndroidNotificationDetails(
-              'adhkar_popup_channel',
-              'الأذكار المنبثقة الدورية',
-              channelDescription: 'تنبيهات الأذكار المنبثقة أعلى الشاشة',
-              importance: Importance.max,
-              priority: Priority.high,
-            ),
-          ),
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
-        );
-      }
-    }
-
-    if (morningEnabled) {
-      await _scheduleDailyAt(
-        id: 1,
-        title: 'أذكار الصباح',
-        body: 'حان وقت قراءة أذكار الصباح، جعلها الله نوراً وبركة ليومك.',
-        hour: morningHour,
-        minute: morningMinute,
-      );
-    }
-
-    if (eveningEnabled) {
-      await _scheduleDailyAt(
-        id: 2,
-        title: 'أذكار المساء',
-        body: 'حان وقت قراءة أذكار المساء، حفظك الله ورعاك.',
-        hour: eveningHour,
-        minute: eveningMinute,
-      );
-    }
+    await _plugin.show(
+      _persistentLauncherId,
+      'أذكاري — جاهز للتشغيل',
+      'اضغط لفتح أذكار الصباح والمساء والرقية الشرعية وسورة الجمعة',
+      const NotificationDetails(android: details),
+    );
   }
 
-  static Future<void> _scheduleDailyAt({
-    required int id,
-    required String title,
-    required String body,
-    required int hour,
-    required int minute,
-  }) async {
-    final now = tz.TZDateTime.now(tz.local);
-    var scheduled =
-        tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+  static tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
+    final tz.TZDateTime now = tz.TZDateTime.now(tz.local);
+    tz.TZDateTime scheduled = tz.TZDateTime(
+      tz.local,
+      now.year,
+      now.month,
+      now.day,
+      hour,
+      minute,
+    );
     if (scheduled.isBefore(now)) {
       scheduled = scheduled.add(const Duration(days: 1));
     }
+    return scheduled;
+  }
 
-    await _notificationsPlugin.zonedSchedule(
-      id,
-      title,
-      body,
-      scheduled,
-      const NotificationDetails(
-        android: AndroidNotificationDetails(
-          'adhkar_daily_channel',
-          'أذكار الصباح والمساء',
-          channelDescription: 'تذكير يومي بأذكار الصباح والمساء',
-          importance: Importance.high,
-          priority: Priority.high,
-        ),
-      ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      matchDateTimeComponents: DateTimeComponents.time,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
+  static Future<void> rescheduleAll() async {
+    if (!_initialized) {
+      await init();
+      return;
+    }
+
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final bool generalEnabled = prefs.getBool('generalNotifications') ?? true;
+    final bool morningEnabled = prefs.getBool('morningNotifications') ?? true;
+    final bool eveningEnabled = prefs.getBool('eveningNotifications') ?? true;
+    final bool periodicEnabled = prefs.getBool('periodicNotifications') ?? true;
+    final bool backgroundEnabled = prefs.getBool('backgroundWorkEnabled') ?? true;
+    final int morningHour = prefs.getInt('morningHour') ?? 8;
+    final int morningMinute = prefs.getInt('morningMinute') ?? 0;
+    final int eveningHour = prefs.getInt('eveningHour') ?? 17;
+    final int eveningMinute = prefs.getInt('eveningMinute') ?? 0;
+    final int intervalMinutes =
+        (prefs.getInt('intervalMinutes') ?? 5).clamp(1, 240);
+
+    await _plugin.cancel(_morningId);
+    await _plugin.cancel(_eveningId);
+    for (int i = 0; i < 12; i++) {
+      await _plugin.cancel(_periodicBaseId + i);
+    }
+
+    if (!generalEnabled) {
+      await _plugin.cancel(_persistentLauncherId);
+      return;
+    }
+
+    await _syncPersistentLauncherNotification(
+      generalEnabled: generalEnabled,
+      backgroundEnabled: backgroundEnabled,
     );
+
+    if (morningEnabled) {
+      final tz.TZDateTime morningDate =
+          _nextInstanceOfTime(morningHour, morningMinute);
+      const AndroidNotificationDetails morningDetails =
+          AndroidNotificationDetails(
+        'azkari_period_channel_v1',
+        'أذكار الصباح والمساء',
+        channelDescription: 'تنبيهات أذكار الصباح وأذكار المساء اليومية',
+        importance: Importance.high,
+        priority: Priority.high,
+        styleInformation: BigTextStyleInformation(
+          'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.',
+        ),
+      );
+      try {
+        await _plugin.zonedSchedule(
+          _morningId,
+          'أذكار الصباح',
+          'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ — حان وقت أذكار الصباح',
+          morningDate,
+          const NotificationDetails(android: morningDetails),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          matchDateTimeComponents: DateTimeComponents.time,
+        );
+      } catch (_) {}
+    }
+
+    if (eveningEnabled) {
+      final tz.TZDateTime eveningDate =
+          _nextInstanceOfTime(eveningHour, eveningMinute);
+      const AndroidNotificationDetails eveningDetails =
+          AndroidNotificationDetails(
+        'azkari_period_channel_v1',
+        'أذكار الصباح والمساء',
+        channelDescription: 'تنبيهات أذكار الصباح وأذكار المساء اليومية',
+        importance: Importance.high,
+        priority: Priority.high,
+        styleInformation: BigTextStyleInformation(
+          'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.',
+        ),
+      );
+      try {
+        await _plugin.zonedSchedule(
+          _eveningId,
+          'أذكار المساء',
+          'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ — حان وقت أذكار المساء',
+          eveningDate,
+          const NotificationDetails(android: eveningDetails),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          matchDateTimeComponents: DateTimeComponents.time,
+        );
+      } catch (_) {}
+    }
+
+    if (periodicEnabled) {
+      final tz.TZDateTime now = tz.TZDateTime.now(tz.local);
+      const AndroidNotificationDetails periodicDetails =
+          AndroidNotificationDetails(
+        'azkari_periodic_channel_v1',
+        'الأذكار الدورية',
+        channelDescription: 'تذكير دوري بالأذكار والتسبيح والاستغفار',
+        importance: Importance.high,
+        priority: Priority.high,
+      );
+      for (int i = 1; i <= 12; i++) {
+        final tz.TZDateTime triggerTime =
+            now.add(Duration(minutes: intervalMinutes * i));
+        final String dhikrText =
+            _periodicAdhkar[(i - 1) % _periodicAdhkar.length];
+        try {
+          await _plugin.zonedSchedule(
+            _periodicBaseId + i,
+            'ذكر كل $intervalMinutes دقائق',
+            dhikrText,
+            triggerTime,
+            const NotificationDetails(android: periodicDetails),
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+          );
+        } catch (_) {}
+      }
+    }
   }
 }
