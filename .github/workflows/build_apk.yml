@@ -62,6 +62,17 @@ jobs:
           else
             echo "Warning: assets/icon/app_icon.png not found!"
           fi
+      - name: Compress Audio Assets (FFmpeg)
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          mkdir -p assets/audio_compressed
+          for f in assets/audio/*.mp3; do
+            [ -e "$f" ] || continue
+            filename=$(basename "$f")
+            ffmpeg -y -i "$f" -b:a 96k -ac 1 "assets/audio_compressed/$filename"
+          done
+          mv assets/audio_compressed/*.mp3 assets/audio/
+          rmdir assets/audio_compressed
 
       - name: Build APK (Release)
         run: flutter build apk --release
