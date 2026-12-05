@@ -218,4 +218,3 @@ const List<AdhkarEntry> ruqyahAdhkarList = [
     audioUrl: _ruqyahAudio,
   ),
 ];
-
