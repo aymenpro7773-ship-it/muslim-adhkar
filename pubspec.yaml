@@ -36,12 +36,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/data/adhkar.json
-    
     - assets/icon/
-flutter:
-  uses-material-design: true
-
-  assets:
     - assets/audio/morning_adhkar.mp3
     - assets/audio/evening_adhkar.mp3
     - assets/audio/ruqyah.mp3
