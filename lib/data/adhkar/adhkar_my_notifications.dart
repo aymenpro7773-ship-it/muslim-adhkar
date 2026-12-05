@@ -841,4 +841,3 @@ const List<AdhkarEntry> myNotificationAdhkarList = [
     audioUrl: 'https://server8.mp3quran.net/afs/033.mp3',
   ),
 ];
-
