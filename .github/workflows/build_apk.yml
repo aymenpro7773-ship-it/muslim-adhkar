@@ -32,9 +32,9 @@ jobs:
             ~/.pub-cache
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-flutter-gradle-v8-${{ hashFiles('**/pubspec.yaml') }}
+          key: ${{ runner.os }}-flutter-gradle-v9-${{ hashFiles('**/pubspec.yaml') }}
           restore-keys: |
-            ${{ runner.os }}-flutter-gradle-v8-
+            ${{ runner.os }}-flutter-gradle-v9-
 
       - name: Ensure Android project is supported
         run: flutter create --platforms=android --project-name muslim_adhkar .
@@ -60,7 +60,24 @@ jobs:
           '
 
       - name: Install dependencies
-        run: flutter pub get
+        run: |
+          rm -f pubspec.lock
+          flutter pub get
+
+      - name: Patch geolocator_android build.gradle in pub-cache
+        run: |
+          python3 -c '
+          import pathlib, re
+          cache_dir = pathlib.Path.home() / ".pub-cache"
+          for gradle_file in cache_dir.rglob("geolocator_android*/android/build.gradle"):
+              txt = gradle_file.read_text()
+              if "compileSdkVersion" not in txt and "compileSdk " not in txt:
+                  txt = re.sub(r"(android\s*\{)", r"\1\n    compileSdkVersion 35", txt, count=1)
+              txt = re.sub(r"flutter\.compileSdkVersion", "35", txt)
+              txt = re.sub(r"flutter\.targetSdkVersion", "35", txt)
+              txt = re.sub(r"flutter\.minSdkVersion", "21", txt)
+              gradle_file.write_text(txt)
+          '
 
       - name: Generate App Icons
         run: |
