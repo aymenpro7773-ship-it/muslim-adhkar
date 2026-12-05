@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
@@ -10,7 +11,10 @@ import '../data/adhkar/wird_items.dart';
 
 enum NotificationStylePreset {
   feminineFloral,
+  feminineRoseGold,
   masculineRoyal,
+  masculineEmeraldSand,
+  customTheme,
 }
 
 enum OverlayAnchorPosition {
@@ -36,8 +40,22 @@ class AzkariSettingsConfig {
   final OverlayAnchorPosition anchorPosition;
   final OverlaySideAlignment sideAlignment;
   final OverlayCardSize cardSize;
+  final double cardScaleFactor;
   final bool showOrnaments;
   final bool showAboveApps;
+
+  // ألوان مخصصة للتحكم الكامل دون لون أسود
+  final int customPrimaryColor;
+  final int customSecondaryColor;
+  final int customSurfaceStartColor;
+  final int customSurfaceEndColor;
+  final int customBorderColor;
+  final int customTextColor;
+
+  // موضع مخصص اختياري (من -1.0 إلى 1.0)
+  final double customAlignmentX;
+  final double customAlignmentY;
+  final bool useCustomAlignment;
 
   final String fontFamily;
   final double appFontScale;
@@ -67,8 +85,18 @@ class AzkariSettingsConfig {
     this.anchorPosition = OverlayAnchorPosition.top,
     this.sideAlignment = OverlaySideAlignment.center,
     this.cardSize = OverlayCardSize.standard,
+    this.cardScaleFactor = 1.0,
     this.showOrnaments = true,
     this.showAboveApps = true,
+    this.customPrimaryColor = 0xFF0F766E,
+    this.customSecondaryColor = 0xFFD97706,
+    this.customSurfaceStartColor = 0xFFFFFFFF,
+    this.customSurfaceEndColor = 0xFFF0FDFA,
+    this.customBorderColor = 0xFF2DD4BF,
+    this.customTextColor = 0xFF102A27,
+    this.customAlignmentX = 0.0,
+    this.customAlignmentY = -0.75,
+    this.useCustomAlignment = false,
     this.fontFamily = 'Cairo',
     this.appFontScale = 1.0,
     this.compassAutoCalibrate = true,
@@ -96,8 +124,18 @@ class AzkariSettingsConfig {
     OverlayAnchorPosition? anchorPosition,
     OverlaySideAlignment? sideAlignment,
     OverlayCardSize? cardSize,
+    double? cardScaleFactor,
     bool? showOrnaments,
     bool? showAboveApps,
+    int? customPrimaryColor,
+    int? customSecondaryColor,
+    int? customSurfaceStartColor,
+    int? customSurfaceEndColor,
+    int? customBorderColor,
+    int? customTextColor,
+    double? customAlignmentX,
+    double? customAlignmentY,
+    bool? useCustomAlignment,
     String? fontFamily,
     double? appFontScale,
     bool? compassAutoCalibrate,
@@ -124,8 +162,19 @@ class AzkariSettingsConfig {
       anchorPosition: anchorPosition ?? this.anchorPosition,
       sideAlignment: sideAlignment ?? this.sideAlignment,
       cardSize: cardSize ?? this.cardSize,
+      cardScaleFactor: cardScaleFactor ?? this.cardScaleFactor,
       showOrnaments: showOrnaments ?? this.showOrnaments,
       showAboveApps: showAboveApps ?? this.showAboveApps,
+      customPrimaryColor: customPrimaryColor ?? this.customPrimaryColor,
+      customSecondaryColor: customSecondaryColor ?? this.customSecondaryColor,
+      customSurfaceStartColor:
+          customSurfaceStartColor ?? this.customSurfaceStartColor,
+      customSurfaceEndColor: customSurfaceEndColor ?? this.customSurfaceEndColor,
+      customBorderColor: customBorderColor ?? this.customBorderColor,
+      customTextColor: customTextColor ?? this.customTextColor,
+      customAlignmentX: customAlignmentX ?? this.customAlignmentX,
+      customAlignmentY: customAlignmentY ?? this.customAlignmentY,
+      useCustomAlignment: useCustomAlignment ?? this.useCustomAlignment,
       fontFamily: fontFamily ?? this.fontFamily,
       appFontScale: appFontScale ?? this.appFontScale,
       compassAutoCalibrate: compassAutoCalibrate ?? this.compassAutoCalibrate,
@@ -182,8 +231,8 @@ class NotificationPalette {
     required this.styleLabel,
   });
 
-  static NotificationPalette fromPreset(NotificationStylePreset preset) {
-    switch (preset) {
+  static NotificationPalette fromConfig(AzkariSettingsConfig config) {
+    switch (config.stylePreset) {
       case NotificationStylePreset.feminineFloral:
         return const NotificationPalette(
           primaryColor: Color(0xFFD85A8A),
@@ -196,7 +245,55 @@ class NotificationPalette {
           badgeBg: Color(0xFFFCE4EE),
           badgeText: Color(0xFFB83B6B),
           ornamentGlyph: '✿ ❀ ✿',
-          styleLabel: 'بناتي — ألوان وردية ولافندر وزخارف ناعمة',
+          styleLabel: 'نسائي ناعم — وردي ولافندر',
+        );
+      case NotificationStylePreset.feminineRoseGold:
+        return const NotificationPalette(
+          primaryColor: Color(0xFFC25975),
+          secondaryColor: Color(0xFFD49A6A),
+          surfaceStart: Color(0xFFFFFAF7),
+          surfaceEnd: Color(0xFFFFF0F3),
+          borderColor: Color(0xFFEAB8A8),
+          textColor: Color(0xFF3E2228),
+          mutedTextColor: Color(0xFF835560),
+          badgeBg: Color(0xFFFDE8EC),
+          badgeText: Color(0xFFA6435E),
+          ornamentGlyph: '❀ ✧ ❀',
+          styleLabel: 'نسائي راقٍ — روز جولد وكريمي',
+        );
+      case NotificationStylePreset.masculineEmeraldSand:
+        return const NotificationPalette(
+          primaryColor: Color(0xFF0F766E),
+          secondaryColor: Color(0xFF0284C7),
+          surfaceStart: Color(0xFFFFFFFF),
+          surfaceEnd: Color(0xFFECFDF5),
+          borderColor: Color(0xFF2DD4BF),
+          textColor: Color(0xFF102A27),
+          mutedTextColor: Color(0xFF3F625E),
+          badgeBg: Color(0xFFCCFBF1),
+          badgeText: Color(0xFF0F766E),
+          ornamentGlyph: '◈ ✦ ◈',
+          styleLabel: 'رجالي عصري — أبيض وفيروزي مضيء',
+        );
+      case NotificationStylePreset.customTheme:
+        final p = Color(config.customPrimaryColor);
+        final s = Color(config.customSecondaryColor);
+        final st = Color(config.customSurfaceStartColor);
+        final en = Color(config.customSurfaceEndColor);
+        final bd = Color(config.customBorderColor);
+        final tx = Color(config.customTextColor);
+        return NotificationPalette(
+          primaryColor: p,
+          secondaryColor: s,
+          surfaceStart: st,
+          surfaceEnd: en,
+          borderColor: bd,
+          textColor: tx,
+          mutedTextColor: tx.withOpacity(0.72),
+          badgeBg: p.withOpacity(0.12),
+          badgeText: p,
+          ornamentGlyph: '✦ ❖ ✦',
+          styleLabel: 'تصميم مخصص بالكامل',
         );
       case NotificationStylePreset.masculineRoyal:
         return const NotificationPalette(
@@ -210,7 +307,7 @@ class NotificationPalette {
           badgeBg: Color(0xFFE3F1EB),
           badgeText: Color(0xFF144E3D),
           ornamentGlyph: '❖ ✦ ❖',
-          styleLabel: 'رجالي — ألوان زمردية وذهبية وزخارف هندسية',
+          styleLabel: 'رجالي ملكي — زمردي وذهبي',
         );
     }
   }
@@ -311,6 +408,9 @@ class NotificationService {
 
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+  static const MethodChannel _overlayChannel =
+      MethodChannel('muslim_adhkar/overlay_channel');
+
   static bool _initialized = false;
 
   static const String _periodChannelId = 'azkari_period_channel_v2';
@@ -336,8 +436,18 @@ class NotificationService {
   static const String _anchorPosKey = 'overlayAnchorPosition';
   static const String _sideAlignKey = 'overlaySideAlignment';
   static const String _cardSizeKey = 'overlayCardSize';
+  static const String _cardScaleKey = 'overlayCardScaleFactor';
   static const String _showOrnamentsKey = 'overlayShowOrnaments';
   static const String _showAboveAppsKey = 'overlayShowAboveApps';
+  static const String _customPrimaryKey = 'overlayCustomPrimary';
+  static const String _customSecondaryKey = 'overlayCustomSecondary';
+  static const String _customSurfStartKey = 'overlayCustomSurfStart';
+  static const String _customSurfEndKey = 'overlayCustomSurfEnd';
+  static const String _customBorderKey = 'overlayCustomBorder';
+  static const String _customTextKey = 'overlayCustomText';
+  static const String _customAlignXKey = 'overlayCustomAlignX';
+  static const String _customAlignYKey = 'overlayCustomAlignY';
+  static const String _useCustomAlignKey = 'overlayUseCustomAlign';
   static const String _fontFamilyKey = 'appFontFamily';
   static const String _appFontScaleKey = 'appFontScale';
   static const String _compassCalibrateKey = 'compassAutoCalibrate';
@@ -422,6 +532,35 @@ class NotificationService {
   static void removeAppearanceListener(
       void Function(AzkariSettingsConfig config) listener) {
     removeSettingsListener(listener);
+  }
+
+  static Future<void> requestOverlayPermission() async {
+    try {
+      await _overlayChannel.invokeMethod('requestOverlayPermission');
+    } catch (_) {}
+  }
+
+  static Future<void> pushNativeFloatingOverlay(
+    ActiveDhikrAlert alert,
+    AzkariSettingsConfig config,
+  ) async {
+    if (!config.showAboveApps) return;
+    final palette = NotificationPalette.fromConfig(config);
+    try {
+      await _overlayChannel.invokeMethod('showFloatingDhikr', {
+        'title': alert.title,
+        'body': alert.body,
+        'remainingCount': alert.remainingWird ?? 0,
+        'primaryColor': palette.primaryColor.value,
+        'surfaceColor': palette.surfaceStart.value,
+        'borderColor': palette.borderColor.value,
+        'textColor': palette.textColor.value,
+        'fontFamily': config.fontFamily,
+        'scaleFactor': config.cardScaleFactor * config.appFontScale,
+        'anchor': config.anchorPosition.name,
+        'side': config.sideAlignment.name,
+      });
+    } catch (_) {}
   }
 
   static Future<void> init({
@@ -566,12 +705,14 @@ class NotificationService {
     }
   }
 
-  static void triggerStyledAlert(ActiveDhikrAlert alert) {
+  static void triggerStyledAlert(ActiveDhikrAlert alert) async {
     _currentAlert = alert;
     _alertStreamController.add(alert);
     for (final listener in List.of(_alertListeners)) {
       listener(alert);
     }
+    final cfg = await getSettingsConfig();
+    await pushNativeFloatingOverlay(alert, cfg);
   }
 
   static Future<AzkariSettingsConfig> getSettingsConfig() async {
@@ -602,8 +743,22 @@ class NotificationService {
         (e) => e.name == sizeStr,
         orElse: () => OverlayCardSize.standard,
       ),
+      cardScaleFactor:
+          (prefs.getDouble(_cardScaleKey) ?? 1.0).clamp(0.75, 1.5),
       showOrnaments: prefs.getBool(_showOrnamentsKey) ?? true,
       showAboveApps: prefs.getBool(_showAboveAppsKey) ?? true,
+      customPrimaryColor: prefs.getInt(_customPrimaryKey) ?? 0xFF0F766E,
+      customSecondaryColor: prefs.getInt(_customSecondaryKey) ?? 0xFFD97706,
+      customSurfaceStartColor:
+          prefs.getInt(_customSurfStartKey) ?? 0xFFFFFFFF,
+      customSurfaceEndColor: prefs.getInt(_customSurfEndKey) ?? 0xFFECFDF5,
+      customBorderColor: prefs.getInt(_customBorderKey) ?? 0xFF2DD4BF,
+      customTextColor: prefs.getInt(_customTextKey) ?? 0xFF102A27,
+      customAlignmentX:
+          (prefs.getDouble(_customAlignXKey) ?? 0.0).clamp(-1.0, 1.0),
+      customAlignmentY:
+          (prefs.getDouble(_customAlignYKey) ?? -0.75).clamp(-1.0, 1.0),
+      useCustomAlignment: prefs.getBool(_useCustomAlignKey) ?? false,
       fontFamily: prefs.getString(_fontFamilyKey) ?? 'Cairo',
       appFontScale: (prefs.getDouble(_appFontScaleKey) ?? 1.0).clamp(0.85, 1.45),
       compassAutoCalibrate: prefs.getBool(_compassCalibrateKey) ?? true,
@@ -637,8 +792,18 @@ class NotificationService {
     await prefs.setString(_anchorPosKey, config.anchorPosition.name);
     await prefs.setString(_sideAlignKey, config.sideAlignment.name);
     await prefs.setString(_cardSizeKey, config.cardSize.name);
+    await prefs.setDouble(_cardScaleKey, config.cardScaleFactor);
     await prefs.setBool(_showOrnamentsKey, config.showOrnaments);
     await prefs.setBool(_showAboveAppsKey, config.showAboveApps);
+    await prefs.setInt(_customPrimaryKey, config.customPrimaryColor);
+    await prefs.setInt(_customSecondaryKey, config.customSecondaryColor);
+    await prefs.setInt(_customSurfStartKey, config.customSurfaceStartColor);
+    await prefs.setInt(_customSurfEndKey, config.customSurfaceEndColor);
+    await prefs.setInt(_customBorderKey, config.customBorderColor);
+    await prefs.setInt(_customTextKey, config.customTextColor);
+    await prefs.setDouble(_customAlignXKey, config.customAlignmentX);
+    await prefs.setDouble(_customAlignYKey, config.customAlignmentY);
+    await prefs.setBool(_useCustomAlignKey, config.useCustomAlignment);
     await prefs.setString(_fontFamilyKey, config.fontFamily);
     await prefs.setDouble(_appFontScaleKey, config.appFontScale);
     await prefs.setBool(_compassCalibrateKey, config.compassAutoCalibrate);
@@ -768,7 +933,8 @@ class NotificationService {
         await _plugin.show(
           _wirdCountdownNotifId,
           '${state.title} • متبقي ${state.remainingCount}',
-          '${state.text}\n$statusLine',
+          '${state.text}
+$statusLine',
           const NotificationDetails(android: details),
           payload: 'route:/wird',
         );
@@ -901,7 +1067,8 @@ class NotificationService {
       await _plugin.show(
         _wirdCountdownNotifId,
         '${state.title} • متبقي ${state.remainingCount}',
-        '${state.text}\n(المتبقي: ${state.remainingCount} — اختر «لاحقاً» للتأجيل)',
+        '${state.text}
+(المتبقي: ${state.remainingCount} — اختر «لاحقاً» للتأجيل)',
         const NotificationDetails(android: details),
         payload: 'route:/wird',
       );
@@ -1368,32 +1535,46 @@ class StyledDhikrOverlayBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = NotificationPalette.fromPreset(config.stylePreset);
+    final palette = NotificationPalette.fromConfig(config);
     final double scale = config.appFontScale;
+    final double cardScale = config.cardScaleFactor;
 
-    final AlignmentGeometry alignment = switch ((config.anchorPosition, config.sideAlignment)) {
-      (OverlayAnchorPosition.top, OverlaySideAlignment.right) => Alignment.topRight,
-      (OverlayAnchorPosition.top, OverlaySideAlignment.left) => Alignment.topLeft,
-      (OverlayAnchorPosition.top, OverlaySideAlignment.center) => Alignment.topCenter,
-      (OverlayAnchorPosition.center, OverlaySideAlignment.right) => Alignment.centerRight,
-      (OverlayAnchorPosition.center, OverlaySideAlignment.left) => Alignment.centerLeft,
-      (OverlayAnchorPosition.center, OverlaySideAlignment.center) => Alignment.center,
-      (OverlayAnchorPosition.bottom, OverlaySideAlignment.right) => Alignment.bottomRight,
-      (OverlayAnchorPosition.bottom, OverlaySideAlignment.left) => Alignment.bottomLeft,
-      (OverlayAnchorPosition.bottom, OverlaySideAlignment.center) => Alignment.bottomCenter,
-    };
+    final AlignmentGeometry alignment = config.useCustomAlignment
+        ? Alignment(config.customAlignmentX, config.customAlignmentY)
+        : switch ((config.anchorPosition, config.sideAlignment)) {
+            (OverlayAnchorPosition.top, OverlaySideAlignment.right) =>
+              Alignment.topRight,
+            (OverlayAnchorPosition.top, OverlaySideAlignment.left) =>
+              Alignment.topLeft,
+            (OverlayAnchorPosition.top, OverlaySideAlignment.center) =>
+              Alignment.topCenter,
+            (OverlayAnchorPosition.center, OverlaySideAlignment.right) =>
+              Alignment.centerRight,
+            (OverlayAnchorPosition.center, OverlaySideAlignment.left) =>
+              Alignment.centerLeft,
+            (OverlayAnchorPosition.center, OverlaySideAlignment.center) =>
+              Alignment.center,
+            (OverlayAnchorPosition.bottom, OverlaySideAlignment.right) =>
+              Alignment.bottomRight,
+            (OverlayAnchorPosition.bottom, OverlaySideAlignment.left) =>
+              Alignment.bottomLeft,
+            (OverlayAnchorPosition.bottom, OverlaySideAlignment.center) =>
+              Alignment.bottomCenter,
+          };
 
-    final double maxWidth = switch (config.cardSize) {
+    final double baseWidth = switch (config.cardSize) {
       OverlayCardSize.compact => 310,
       OverlayCardSize.standard => 370,
       OverlayCardSize.large => 430,
     };
+    final double maxWidth = baseWidth * cardScale;
 
-    final double paddingVal = switch (config.cardSize) {
+    final double basePadding = switch (config.cardSize) {
       OverlayCardSize.compact => 12,
       OverlayCardSize.standard => 16,
       OverlayCardSize.large => 20,
     };
+    final double paddingVal = basePadding * cardScale;
 
     void handleMainTap() {
       if (alert.dismissOnTap) {
@@ -1418,8 +1599,8 @@ class StyledDhikrOverlayBanner extends StatelessWidget {
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
                 ),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: palette.borderColor, width: 1.6),
+                borderRadius: BorderRadius.circular(22 * cardScale),
+                border: Border.all(color: palette.borderColor, width: 1.8),
                 boxShadow: [
                   BoxShadow(
                     color: palette.primaryColor.withOpacity(0.18),
