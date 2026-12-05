@@ -199,4 +199,3 @@ const List<AdhkarEntry> eveningAdhkarList = [
     audioUrl: _eveningAudioAsset,
   ),
 ];
-
