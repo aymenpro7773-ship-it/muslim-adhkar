@@ -1,864 +1,390 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../services/notification_service.dart';
-import '../services/azkari_hub_service.dart';
-import '../data/adhkar/wird_items.dart';
-import '../data/adhkar/adhkar_my_notifications.dart';
-import '../data/stories_data.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'notification_service.dart';
 
-class AzkariCompleteTabScreen extends StatefulWidget {
-  final int initialTabIndex;
-  const AzkariCompleteTabScreen({super.key, this.initialTabIndex = 0});
+class DailyActivityRecord {
+  final String dateKey;
+  final int tasbihCount;
+  final int storiesRead;
+  final int adhkarCompleted;
+  final int wirdCompleted;
 
-  @override
-  State<AzkariCompleteTabScreen> createState() => _AzkariCompleteTabScreenState();
+  const DailyActivityRecord({
+    required this.dateKey,
+    this.tasbihCount = 0,
+    this.storiesRead = 0,
+    this.adhkarCompleted = 0,
+    this.wirdCompleted = 0,
+  });
+
+  DailyActivityRecord copyWith({
+    String? dateKey,
+    int? tasbihCount,
+    int? storiesRead,
+    int? adhkarCompleted,
+    int? wirdCompleted,
+  }) {
+    return DailyActivityRecord(
+      dateKey: dateKey ?? this.dateKey,
+      tasbihCount: tasbihCount ?? this.tasbihCount,
+      storiesRead: storiesRead ?? this.storiesRead,
+      adhkarCompleted: adhkarCompleted ?? this.adhkarCompleted,
+      wirdCompleted: wirdCompleted ?? this.wirdCompleted,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'dateKey': dateKey,
+      'tasbihCount': tasbihCount,
+      'storiesRead': storiesRead,
+      'adhkarCompleted': adhkarCompleted,
+      'wirdCompleted': wirdCompleted,
+    };
+  }
+
+  factory DailyActivityRecord.fromMap(Map<dynamic, dynamic> map) {
+    return DailyActivityRecord(
+      dateKey: (map['dateKey'] ?? '').toString(),
+      tasbihCount: (map['tasbihCount'] as num?)?.toInt() ?? 0,
+      storiesRead: (map['storiesRead'] as num?)?.toInt() ?? 0,
+      adhkarCompleted: (map['adhkarCompleted'] as num?)?.toInt() ?? 0,
+      wirdCompleted: (map['wirdCompleted'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
-class _AzkariCompleteTabScreenState extends State<AzkariCompleteTabScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-  AzkariSettingsConfig _config = const AzkariSettingsConfig();
-  WirdCountdownState? _wirdState;
-  CompassMotionState _compassState =
-      AzkariHubService.updateCompassWithPhoneMotion(headingDegrees: 0);
-  int _tasbihCount = 0;
-  String _tasbihPhrase = 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ';
-  Map<String, int> _totals = const {
-    'adhkarCompleted': 0,
-    'tasbihCount': 0,
-    'wirdCompleted': 0,
-    'storiesRead': 0,
-    'activeDays': 1,
-  };
-  List<DailyActivityRecord> _history = const [];
-  final Map<String, TimeOfDay> _prayers =
-      Map<String, TimeOfDay>.from(AzkariHubService.defaultPrayerTimesForToday());
+class CompassMotionState {
+  final double rawHeadingDeg;
+  final double qiblaBearingDeg;
+  final double needleAngleDeg;
+  final double tiltDeg;
+  final String statusMessage;
 
-  StreamSubscription<AzkariSettingsConfig>? _cfgSub;
-  StreamSubscription<WirdCountdownState>? _wirdSub;
-  StreamSubscription<CompassMotionState>? _compassSub;
-  StreamSubscription<List<DailyActivityRecord>>? _historySub;
+  const CompassMotionState({
+    required this.rawHeadingDeg,
+    required this.qiblaBearingDeg,
+    required this.needleAngleDeg,
+    this.tiltDeg = 0.0,
+    this.statusMessage = 'حرّك الهاتف بشكل أفقي لمعايرة اتجاه القبلة',
+  });
+}
 
-  static const List<String> _availableFonts = [
-    'Cairo',
-    'Amiri',
-    'Tajawal',
-    'Almarai',
-  ];
+class AzkariHubService {
+  static const String _tasbihCountKey = 'azkari_tasbih_count_v1';
+  static const String _tasbihPhraseKey = 'azkari_tasbih_phrase_v1';
+  static const String _historyKey = 'azkari_daily_history_v1';
+  static const String _prayerTimesKey = 'azkari_prayer_times_v1';
 
-  static const List<String> audioEnabledCategories = [
-    'أذكار الصباح',
-    'أذكار المساء',
-    'أذكار بعد الصلاة',
-    'أدعية مأثورة',
-    'الرقية الشرعية',
-    'الجمعة',
-    'الاستخارة',
-    'دعاء السفر',
-  ];
+  // إحداثيات الكعبة المشرفة
+  static const double _kaabaLat = 21.422487;
+  static const double _kaabaLng = 39.826206;
 
-  static const List<String> textOnlyCategories = [
-    'الأوراد',
-    'تنبيهات الأذكار',
-    'القصص والعبر',
-  ];
+  // إحداثيات افتراضية (مكة المكرمة / المنطقة الوسطى) تُحدّث عند توفر الموقع
+  static double _userLat = 21.4225;
+  static double _userLng = 39.8262;
 
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(
-      length: 5,
-      vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 4),
+  static CompassMotionState _latestCompassState = const CompassMotionState(
+    rawHeadingDeg: 0,
+    qiblaBearingDeg: 0,
+    needleAngleDeg: 0,
+  );
+
+  static final StreamController<CompassMotionState> _compassController =
+      StreamController<CompassMotionState>.broadcast();
+
+  static final StreamController<List<DailyActivityRecord>> _historyController =
+      StreamController<List<DailyActivityRecord>>.broadcast();
+
+  static Stream<CompassMotionState> get compassStream =>
+      _compassController.stream;
+
+  static Stream<List<DailyActivityRecord>> get historyStream =>
+      _historyController.stream;
+
+  static CompassMotionState get currentCompassState => _latestCompassState;
+
+  static String _todayKey() {
+    final now = DateTime.now();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  static void setUserLocation({
+    required double latitude,
+    required double longitude,
+  }) {
+    _userLat = latitude;
+    _userLng = longitude;
+    updateCompassWithPhoneMotion(
+      headingDegrees: _latestCompassState.rawHeadingDeg,
     );
-    _loadAll();
+  }
 
-    _cfgSub = NotificationService.settingsStream.listen((cfg) {
-      if (mounted) setState(() => _config = cfg);
-    });
-    _wirdSub = NotificationService.wirdStateStream.listen((st) {
-      if (mounted) setState(() => _wirdState = st);
-    });
-    _compassSub = AzkariHubService.compassStream.listen((st) {
-      if (mounted) setState(() => _compassState = st);
-    });
-    _historySub = AzkariHubService.historyStream.listen((list) {
-      if (mounted) {
-        setState(() => _history = list);
-        _refreshTotals();
+  static double calculateQiblaBearing({
+    required double latitude,
+    required double longitude,
+  }) {
+    final double phi1 = latitude * math.pi / 180.0;
+    final double phi2 = _kaabaLat * math.pi / 180.0;
+    final double deltaLambda = (_kaabaLng - longitude) * math.pi / 180.0;
+
+    final double y = math.sin(deltaLambda) * math.cos(phi2);
+    final double x = math.cos(phi1) * math.sin(phi2) -
+        math.sin(phi1) * math.cos(phi2) * math.cos(deltaLambda);
+
+    double bearing = math.atan2(y, x) * 180.0 / math.pi;
+    bearing = (bearing + 360.0) % 360.0;
+    return bearing;
+  }
+
+  static CompassMotionState updateCompassWithPhoneMotion({
+    required double headingDegrees,
+    double accelX = 0.0,
+    double accelY = 0.0,
+    double accelZ = 9.8,
+  }) {
+    final double normalizedHeading = (headingDegrees % 360.0 + 360.0) % 360.0;
+    final double qibla = calculateQiblaBearing(
+      latitude: _userLat,
+      longitude: _userLng,
+    );
+
+    final double gNorm =
+        math.sqrt(accelX * accelX + accelY * accelY + accelZ * accelZ);
+    double tilt = 0.0;
+    if (gNorm > 0.001) {
+      final double cosTilt = (accelZ.abs() / gNorm).clamp(-1.0, 1.0);
+      tilt = math.acos(cosTilt) * 180.0 / math.pi;
+    }
+
+    final double needle = (qibla - normalizedHeading + 360.0) % 360.0;
+    final bool aligned = needle <= 5.0 || needle >= 355.0;
+
+    String status;
+    if (tilt > 35.0) {
+      status = 'يرجى إبقاء الهاتف أفقياً للحصول على أدق اتجاه للقبلة';
+    } else if (aligned) {
+      status = 'أنت الآن باتجاه القبلة مباشرة بإذن الله';
+    } else {
+      status = 'حرّك الهاتف حتى يشير السهم إلى الأعلى نحو القبلة';
+    }
+
+    _latestCompassState = CompassMotionState(
+      rawHeadingDeg: normalizedHeading,
+      qiblaBearingDeg: qibla,
+      needleAngleDeg: needle,
+      tiltDeg: tilt,
+      statusMessage: status,
+    );
+
+    if (!_compassController.isClosed) {
+      _compassController.add(_latestCompassState);
+    }
+    return _latestCompassState;
+  }
+
+  // ==================== المسبحة الإلكترونية ====================
+
+  static Future<int> getTasbihCount() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_tasbihCountKey) ?? 0;
+  }
+
+  static Future<String> getTasbihPhrase() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_tasbihPhraseKey) ?? 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ';
+  }
+
+  static Future<void> setTasbihPhrase(String phrase) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_tasbihPhraseKey, phrase);
+  }
+
+  static Future<int> incrementTasbih({String? phrase}) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (phrase != null && phrase.trim().isNotEmpty) {
+      await prefs.setString(_tasbihPhraseKey, phrase.trim());
+    }
+    final next = (prefs.getInt(_tasbihCountKey) ?? 0) + 1;
+    await prefs.setInt(_tasbihCountKey, next);
+    await recordDailyActivity(tasbihDelta: 1);
+    return next;
+  }
+
+  static Future<void> resetTasbih() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_tasbihCountKey, 0);
+  }
+
+  // ==================== السجل اليومي والإحصائيات ====================
+
+  static Future<List<DailyActivityRecord>> loadHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_historyKey);
+    if (raw == null || raw.isEmpty) {
+      final initial = [DailyActivityRecord(dateKey: _todayKey())];
+      await _saveHistory(initial, prefs: prefs);
+      return initial;
+    }
+
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        final records = decoded
+            .whereType<Map>()
+            .map((item) => DailyActivityRecord.fromMap(item))
+            .toList();
+        if (records.isEmpty) {
+          final fallback = [DailyActivityRecord(dateKey: _todayKey())];
+          await _saveHistory(fallback, prefs: prefs);
+          return fallback;
+        }
+        return records;
       }
-    });
+    } catch (_) {
+      // في حال تلف البيانات المخزنة سابقاً نعيد تهيئتها بسجل اليوم
+    }
+
+    final fallback = [DailyActivityRecord(dateKey: _todayKey())];
+    await _saveHistory(fallback, prefs: prefs);
+    return fallback;
   }
 
-  Future<void> _loadAll() async {
+  static Future<void> _saveHistory(
+    List<DailyActivityRecord> list, {
+    SharedPreferences? prefs,
+  }) async {
+    final sp = prefs ?? await SharedPreferences.getInstance();
+    final encoded = jsonEncode(list.map((e) => e.toMap()).toList());
+    await sp.setString(_historyKey, encoded);
+    if (!_historyController.isClosed) {
+      _historyController.add(List<DailyActivityRecord>.unmodifiable(list));
+    }
+  }
+
+  static Future<void> recordDailyActivity({
+    int tasbihDelta = 0,
+    int storiesDelta = 0,
+    int adhkarDelta = 0,
+    int wirdDelta = 0,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = List<DailyActivityRecord>.from(await loadHistory());
+    final today = _todayKey();
+
+    final idx = list.indexWhere((r) => r.dateKey == today);
+    if (idx >= 0) {
+      final existing = list[idx];
+      list[idx] = existing.copyWith(
+        tasbihCount: existing.tasbihCount + tasbihDelta,
+        storiesRead: existing.storiesRead + storiesDelta,
+        adhkarCompleted: existing.adhkarCompleted + adhkarDelta,
+        wirdCompleted: existing.wirdCompleted + wirdDelta,
+      );
+    } else {
+      list.insert(
+        0,
+        DailyActivityRecord(
+          dateKey: today,
+          tasbihCount: tasbihDelta,
+          storiesRead: storiesDelta,
+          adhkarCompleted: adhkarDelta,
+          wirdCompleted: wirdDelta,
+        ),
+      );
+    }
+
+    await _saveHistory(list, prefs: prefs);
+  }
+
+  static Future<Map<String, int>> getTotalStats() async {
+    final list = await loadHistory();
+    int totalTasbih = 0;
+    int totalStories = 0;
+    int totalAdhkar = 0;
+    int totalWird = 0;
+
+    for (final DailyActivityRecord rec in list) {
+      totalTasbih += rec.tasbihCount;
+      totalStories += rec.storiesRead;
+      totalAdhkar += rec.adhkarCompleted;
+      totalWird += rec.wirdCompleted;
+    }
+
+    return {
+      'adhkarCompleted': totalAdhkar,
+      'tasbihCount': totalTasbih,
+      'wirdCompleted': totalWird,
+      'storiesRead': totalStories,
+      'activeDays': list.isEmpty ? 1 : list.length,
+    };
+  }
+
+  // ==================== أوقات الصلوات الخمس ====================
+
+  static Map<String, TimeOfDay> defaultPrayerTimesForToday() {
+    return const {
+      'الفجر': TimeOfDay(hour: 4, minute: 45),
+      'الظهر': TimeOfDay(hour: 12, minute: 15),
+      'العصر': TimeOfDay(hour: 15, minute: 35),
+      'المغرب': TimeOfDay(hour: 18, minute: 10),
+      'العشاء': TimeOfDay(hour: 19, minute: 35),
+    };
+  }
+
+  static Future<Map<String, TimeOfDay>> loadPrayerTimes() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_prayerTimesKey);
+    final defaults = Map<String, TimeOfDay>.from(defaultPrayerTimesForToday());
+    if (raw == null || raw.isEmpty) return defaults;
+
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        decoded.forEach((key, value) {
+          if (value is String && value.contains(':')) {
+            final parts = value.split(':');
+            final h = int.tryParse(parts[0]);
+            final m = int.tryParse(parts[1]);
+            if (h != null && m != null) {
+              defaults[key.toString()] = TimeOfDay(hour: h, minute: m);
+            }
+          }
+        });
+      }
+    } catch (_) {}
+    return defaults;
+  }
+
+  static Future<void> syncPrayerReminders({
+    Map<String, TimeOfDay>? customTimes,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final times = customTimes ?? await loadPrayerTimes();
+
+    final serialized = <String, String>{};
+    times.forEach((name, tod) {
+      serialized[name] =
+          '${tod.hour.toString().padLeft(2, '0')}:${tod.minute.toString().padLeft(2, '0')}';
+    });
+    await prefs.setString(_prayerTimesKey, jsonEncode(serialized));
+
     final cfg = await NotificationService.getSettingsConfig();
-    final wird = await NotificationService.ensureWirdCountdownInitialized();
-    final tCount = await AzkariHubService.getTasbihCount();
-    final tPhrase = await AzkariHubService.getTasbihPhrase();
-    final hist = await AzkariHubService.loadHistory();
-    final tot = await AzkariHubService.getTotalStats();
-    if (!mounted) return;
-    setState(() {
-      _config = cfg;
-      _wirdState = wird;
-      _tasbihCount = tCount;
-      _tasbihPhrase = tPhrase;
-      _history = hist;
-      _totals = tot;
-    });
-  }
+    if (!cfg.prayerTimesReminderEnabled) return;
 
-  Future<void> _refreshTotals() async {
-    final tot = await AzkariHubService.getTotalStats();
-    if (mounted) setState(() => _totals = tot);
-  }
-
-  Future<void> _updateConfig(AzkariSettingsConfig next) async {
-    setState(() => _config = next);
-    await NotificationService.saveSettingsConfig(next);
-  }
-
-  @override
-  void dispose() {
-    _cfgSub?.cancel();
-    _wirdSub?.cancel();
-    _compassSub?.cancel();
-    _historySub?.cancel();
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = NotificationPalette.fromPreset(_config.stylePreset);
-    final double scale = _config.appFontScale;
-
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: palette.surfaceStart,
-        appBar: AppBar(
-          backgroundColor: palette.primaryColor,
-          foregroundColor: Colors.white,
-          title: Text(
-            'أذكاري — التحكم والشكل والبوصلة',
-            style: TextStyle(
-              fontFamily: _config.fontFamily,
-              fontSize: 16 * scale,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          bottom: TabBar(
-            controller: _tabController,
-            isScrollable: true,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
-            indicatorColor: palette.secondaryColor,
-            tabs: const [
-              Tab(text: 'الشكل والإشعارات'),
-              Tab(text: 'البوصلة والصلاة'),
-              Tab(text: 'المسبحة والورد'),
-              Tab(text: 'الإحصائيات والتاريخ'),
-              Tab(text: 'الخط والإعدادات'),
-            ],
-          ),
-        ),
-        body: TabBarView(
-          controller: _tabController,
-          children: [
-            _buildStyleAndNotificationsTab(palette, scale),
-            _buildCompassAndPrayerTab(palette, scale),
-            _buildTasbihAndWirdTab(palette, scale),
-            _buildStatsAndHistoryTab(palette, scale),
-            _buildFontsAndSettingsTab(palette, scale),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStyleAndNotificationsTab(
-      NotificationPalette palette, double scale) {
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'اختيار قالب الإشعار والواجهة (بدون نمط أسود)',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.5 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SegmentedButton<NotificationStylePreset>(
-                  segments: const [
-                    ButtonSegment(
-                      value: NotificationStylePreset.feminineFloral,
-                      label: Text('قالب بناتي'),
-                      icon: Icon(Icons.spa_rounded),
-                    ),
-                    ButtonSegment(
-                      value: NotificationStylePreset.masculineRoyal,
-                      label: Text('قالب رجالي'),
-                      icon: Icon(Icons.shield_moon_rounded),
-                    ),
-                  ],
-                  selected: {_config.stylePreset},
-                  onSelectionChanged: (s) {
-                    _updateConfig(_config.copyWith(stylePreset: s.first));
-                  },
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '${palette.ornamentGlyph}  ${palette.styleLabel}',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontSize: 12.5 * scale,
-                    color: palette.mutedTextColor,
-                  ),
-                ),
-                SwitchListTile(
-                  title: const Text('إظهار الزخارف في الإشعار والبطاقة'),
-                  value: _config.showOrnaments,
-                  onChanged: (v) =>
-                      _updateConfig(_config.copyWith(showOrnaments: v)),
-                ),
-                SwitchListTile(
-                  title: const Text('ظهور البطاقة فوق التطبيقات'),
-                  value: _config.showAboveApps,
-                  onChanged: (v) =>
-                      _updateConfig(_config.copyWith(showAboveApps: v)),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'مكان ظهور الإشعار وحجمه',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.5 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<OverlayAnchorPosition>(
-                  value: _config.anchorPosition,
-                  decoration: const InputDecoration(labelText: 'الموضع الرأسي'),
-                  items: const [
-                    DropdownMenuItem(
-                        value: OverlayAnchorPosition.top,
-                        child: Text('أعلى الشاشة')),
-                    DropdownMenuItem(
-                        value: OverlayAnchorPosition.center,
-                        child: Text('وسط الشاشة')),
-                    DropdownMenuItem(
-                        value: OverlayAnchorPosition.bottom,
-                        child: Text('أسفل الشاشة')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      _updateConfig(_config.copyWith(anchorPosition: v));
-                    }
-                  },
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<OverlaySideAlignment>(
-                  value: _config.sideAlignment,
-                  decoration:
-                      const InputDecoration(labelText: 'المحاذاة الجانبية'),
-                  items: const [
-                    DropdownMenuItem(
-                        value: OverlaySideAlignment.right, child: Text('يمين')),
-                    DropdownMenuItem(
-                        value: OverlaySideAlignment.center,
-                        child: Text('منتصف')),
-                    DropdownMenuItem(
-                        value: OverlaySideAlignment.left, child: Text('يسار')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      _updateConfig(_config.copyWith(sideAlignment: v));
-                    }
-                  },
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<OverlayCardSize>(
-                  value: _config.cardSize,
-                  decoration: const InputDecoration(labelText: 'حجم البطاقة'),
-                  items: const [
-                    DropdownMenuItem(
-                        value: OverlayCardSize.compact, child: Text('مدمج')),
-                    DropdownMenuItem(
-                        value: OverlayCardSize.standard, child: Text('قياسي')),
-                    DropdownMenuItem(
-                        value: OverlayCardSize.large, child: Text('كبير')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      _updateConfig(_config.copyWith(cardSize: v));
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'اختبار أنواع الإشعارات',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.5 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () =>
-                          NotificationService.showMorningAdhkarAlertNow(),
-                      icon: const Icon(Icons.wb_sunny_rounded),
-                      label: const Text('إشعار الصباح'),
-                    ),
-                    FilledButton.icon(
-                      onPressed: () =>
-                          NotificationService.showEveningAdhkarAlertNow(),
-                      icon: const Icon(Icons.nights_stay_rounded),
-                      label: const Text('إشعار المساء'),
-                    ),
-                    FilledButton.icon(
-                      onPressed: () => NotificationService.showWirdAlertNow(),
-                      icon: const Icon(Icons.timer_rounded),
-                      label: const Text('إشعار الورد (تنازلي + لاحقاً)'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () =>
-                          NotificationService.showDismissibleRegularNotification(
-                        title: 'أذكاري',
-                        body: myNotificationAdhkarList.first.text,
-                        routeTarget: '/my_adhkar',
-                      ),
-                      icon: const Icon(Icons.notifications_active_rounded),
-                      label: const Text('إشعار عادي (يختفي عند النقر)'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCompassAndPrayerTab(NotificationPalette palette, double scale) {
-    final double angleRad = _compassState.needleAngleDeg * math.pi / 180.0;
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              children: [
-                Text(
-                  'بوصلة القبلة التفاعلية مع حركة الهاتف (لأي جهاز)',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.5 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: 170,
-                  height: 170,
-                  child: Transform.rotate(
-                    angle: angleRad,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: palette.primaryColor,
-                          width: 3,
-                        ),
-                      ),
-                      child: Icon(
-                        Icons.navigation_rounded,
-                        size: 72,
-                        color: palette.secondaryColor,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'اتجاه القبلة: ${_compassState.qiblaBearingDeg.toStringAsFixed(1)}° | زاوية المؤشر: ${_compassState.needleAngleDeg.toStringAsFixed(1)}°',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontSize: 13 * scale,
-                  ),
-                ),
-                Text(
-                  _compassState.statusMessage,
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontSize: 12 * scale,
-                    color: palette.mutedTextColor,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Slider(
-                  min: 0,
-                  max: 360,
-                  value: _compassState.rawHeadingDeg.clamp(0, 360),
-                  onChanged: (deg) {
-                    AzkariHubService.updateCompassWithPhoneMotion(
-                      headingDegrees: deg,
-                      accelX: 0.35,
-                      accelY: 0.25,
-                      accelZ: 9.85,
-                    );
-                  },
-                ),
-                FilledButton.icon(
-                  onPressed: () {
-                    AzkariHubService.updateCompassWithPhoneMotion(
-                      headingDegrees: (_compassState.rawHeadingDeg + 30) % 360,
-                      accelX: 0.6,
-                      accelY: 0.4,
-                      accelZ: 10.1,
-                    );
-                  },
-                  icon: const Icon(Icons.screen_rotation_rounded),
-                  label: const Text('محاكاة حركة الهاتف وتحديث الاتجاه'),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'تذكير أوقات الصلوات الخمس',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.5 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                SwitchListTile(
-                  title: const Text('تفعيل تذكير أوقات الصلوات'),
-                  value: _config.prayerTimesReminderEnabled,
-                  onChanged: (v) async {
-                    await _updateConfig(
-                        _config.copyWith(prayerTimesReminderEnabled: v));
-                    await AzkariHubService.syncPrayerReminders(
-                        customTimes: _prayers);
-                  },
-                ),
-                ..._prayers.entries.map((e) {
-                  final timeStr =
-                      '${e.value.hour.toString().padLeft(2, '0')}:${e.value.minute.toString().padLeft(2, '0')}';
-                  return ListTile(
-                    leading: const Icon(Icons.access_time_rounded),
-                    title: Text('صلاة ${e.key}'),
-                    trailing: Text(
-                      timeStr,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    onTap: () async {
-                      final picked = await showTimePicker(
-                        context: context,
-                        initialTime: e.value,
-                      );
-                      if (picked != null) {
-                        setState(() => _prayers[e.key] = picked);
-                        await AzkariHubService.syncPrayerReminders(
-                            customTimes: _prayers);
-                      }
-                    },
-                  );
-                }),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTasbihAndWirdTab(NotificationPalette palette, double scale) {
-    final rem = _wirdState?.remainingCount ?? 0;
-    final target = _wirdState?.targetCount ?? 33;
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              children: [
-                Text(
-                  'الورد اليومي (عد تنازلي مع كل نقرة — نص فقط)',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _wirdState?.text ?? initialWirdItems.first.text,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontSize: 15 * scale,
-                    height: 1.6,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'المتبقي تنازلياً: $rem من $target',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16 * scale,
-                    color: palette.secondaryColor,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () async {
-                        final next =
-                            await NotificationService.decrementWirdOnTap();
-                        if (mounted) setState(() => _wirdState = next);
-                      },
-                      icon: const Icon(Icons.exposure_minus_1_rounded),
-                      label: const Text('تسبيحة (-1)'),
-                    ),
-                    OutlinedButton(
-                      onPressed: () =>
-                          NotificationService.snoozeWirdReminder(minutes: 15),
-                      child: const Text('لاحقاً (15 د)'),
-                    ),
-                    TextButton(
-                      onPressed: () async {
-                        final reset =
-                            await NotificationService.resetWirdCountdown();
-                        if (mounted) setState(() => _wirdState = reset);
-                      },
-                      child: const Text('إعادة ضبط'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              children: [
-                Text(
-                  'المسبحة الإلكترونية',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.5 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _tasbihPhrase,
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontSize: 15 * scale,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '$_tasbihCount',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontSize: 28 * scale,
-                    fontWeight: FontWeight.bold,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () async {
-                        final c = await AzkariHubService.incrementTasbih(
-                            phrase: _tasbihPhrase);
-                        if (mounted) setState(() => _tasbihCount = c);
-                      },
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('سبّح (+1)'),
-                    ),
-                    const SizedBox(width: 10),
-                    OutlinedButton(
-                      onPressed: () async {
-                        await AzkariHubService.resetTasbih();
-                        if (mounted) setState(() => _tasbihCount = 0);
-                      },
-                      child: const Text('تصفير'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatsAndHistoryTab(NotificationPalette palette, double scale) {
-    final todayStory = StoriesListenerHub.storyOfToday();
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'الإحصائيات العامة',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.5 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text('إجمالي التسبيحات: ${_totals['tasbihCount'] ?? 0}'),
-                Text('إجمالي القصص المقروءة: ${_totals['storiesRead'] ?? 0}'),
-                Text('عدد الأيام النشطة: ${_totals['activeDays'] ?? 1}'),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'قصة اليوم (${todayStory.title}) — نص فقط',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(todayStory.summary),
-                const SizedBox(height: 6),
-                Text(
-                  'العبرة: ${todayStory.lesson}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: palette.secondaryColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'سجل التاريخ اليومي',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.5 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                ..._history.map<Widget>((dynamic item) {
-                  final DailyActivityRecord rec = item is DailyActivityRecord
-                      ? item
-                      : (item is Map
-                          ? DailyActivityRecord(
-                              dateKey: (item['dateKey'] ?? '').toString(),
-                              tasbihCount:
-                                  (item['tasbihCount'] as num?)?.toInt() ?? 0,
-                              storiesRead:
-                                  (item['storiesRead'] as num?)?.toInt() ?? 0,
-                            )
-                          : const DailyActivityRecord(dateKey: ''));
-                  return ListTile(
-                    title: Text('التاريخ: ${rec.dateKey}'),
-                    subtitle: Text(
-                        'تسبيح: ${rec.tasbihCount} • قصص: ${rec.storiesRead}'),
-                  );
-                }),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFontsAndSettingsTab(NotificationPalette palette, double scale) {
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'اختيار الخط وحجم الخط للتطبيق',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.5 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  value: _availableFonts.contains(_config.fontFamily)
-                      ? _config.fontFamily
-                      : 'Cairo',
-                  decoration: const InputDecoration(labelText: 'نوع الخط'),
-                  items: _availableFonts
-                      .map((f) => DropdownMenuItem(value: f, child: Text(f)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      _updateConfig(_config.copyWith(fontFamily: v));
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'حجم الخط للتطبيق: ${_config.appFontScale.toStringAsFixed(2)}x',
-                  style: TextStyle(fontFamily: _config.fontFamily),
-                ),
-                Slider(
-                  min: 0.85,
-                  max: 1.45,
-                  divisions: 12,
-                  value: _config.appFontScale.clamp(0.85, 1.45),
-                  onChanged: (v) {
-                    _updateConfig(_config.copyWith(appFontScale: v));
-                  },
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'مثال معاينة النص بالحجم والخط المختار: سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontSize: 15 * scale,
-                    color: palette.textColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'ضبط المسموع (للأقسام الصوتية فقط)',
-                  style: TextStyle(
-                    fontFamily: _config.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.5 * scale,
-                    color: palette.primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ...audioEnabledCategories.map(
-                  (cat) => ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.volume_up_rounded),
-                    title: Text(cat),
-                    trailing: const Text('مسموع + نص'),
-                  ),
-                ),
-                const Divider(),
-                ...textOnlyCategories.map(
-                  (cat) => ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.article_outlined),
-                    title: Text(cat),
-                    trailing: const Text('نص فقط'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
+    for (final entry in times.entries) {
+      await NotificationService.showDismissibleRegularNotification(
+        title: 'تذكير صلاة ${entry.key}',
+        body:
+            'تم ضبط تنبيه صلاة ${entry.key} الساعة ${entry.value.hour.toString().padLeft(2, '0')}:${entry.value.minute.toString().padLeft(2, '0')}',
+        routeTarget: '/prayers',
+      );
+    }
   }
 }
