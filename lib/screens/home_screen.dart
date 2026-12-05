@@ -8,7 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
-import '../data/stories_data.dart';
+
 import '../main.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
