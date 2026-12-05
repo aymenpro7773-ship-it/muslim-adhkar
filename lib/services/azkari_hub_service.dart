@@ -47,6 +47,24 @@ class _AzkariCompleteTabScreenState extends State<AzkariCompleteTabScreen>
     'Almarai',
   ];
 
+  // إصلاح الخطأ: تعريف القائمتين audioEnabledCategories و textOnlyCategories
+  static const List<String> audioEnabledCategories = [
+    'أذكار الصباح',
+    'أذكار المساء',
+    'أذكار بعد الصلاة',
+    'أدعية مأثورة',
+    'الرقية الشرعية',
+    'الجمعة',
+    'الاستخارة',
+    'دعاء السفر',
+  ];
+
+  static const List<String> textOnlyCategories = [
+    'الأوراد',
+    'تنبيهات الأذكار',
+    'القصص والعبر',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -247,11 +265,14 @@ class _AzkariCompleteTabScreenState extends State<AzkariCompleteTabScreen>
                   decoration: const InputDecoration(labelText: 'الموضع الرأسي'),
                   items: const [
                     DropdownMenuItem(
-                        value: OverlayAnchorPosition.top, child: Text('أعلى الشاشة')),
+                        value: OverlayAnchorPosition.top,
+                        child: Text('أعلى الشاشة')),
                     DropdownMenuItem(
-                        value: OverlayAnchorPosition.center, child: Text('وسط الشاشة')),
+                        value: OverlayAnchorPosition.center,
+                        child: Text('وسط الشاشة')),
                     DropdownMenuItem(
-                        value: OverlayAnchorPosition.bottom, child: Text('أسفل الشاشة')),
+                        value: OverlayAnchorPosition.bottom,
+                        child: Text('أسفل الشاشة')),
                   ],
                   onChanged: (v) {
                     if (v != null) {
@@ -262,12 +283,14 @@ class _AzkariCompleteTabScreenState extends State<AzkariCompleteTabScreen>
                 const SizedBox(height: 10),
                 DropdownButtonFormField<OverlaySideAlignment>(
                   value: _config.sideAlignment,
-                  decoration: const InputDecoration(labelText: 'المحاذاة الجانبية'),
+                  decoration:
+                      const InputDecoration(labelText: 'المحاذاة الجانبية'),
                   items: const [
                     DropdownMenuItem(
                         value: OverlaySideAlignment.right, child: Text('يمين')),
                     DropdownMenuItem(
-                        value: OverlaySideAlignment.center, child: Text('منتصف')),
+                        value: OverlaySideAlignment.center,
+                        child: Text('منتصف')),
                     DropdownMenuItem(
                         value: OverlaySideAlignment.left, child: Text('يسار')),
                   ],
@@ -547,7 +570,8 @@ class _AzkariCompleteTabScreenState extends State<AzkariCompleteTabScreen>
                   children: [
                     FilledButton.icon(
                       onPressed: () async {
-                        final next = await NotificationService.decrementWirdOnTap();
+                        final next =
+                            await NotificationService.decrementWirdOnTap();
                         if (mounted) setState(() => _wirdState = next);
                       },
                       icon: const Icon(Icons.exposure_minus_1_rounded),
@@ -828,4 +852,3 @@ class _AzkariCompleteTabScreenState extends State<AzkariCompleteTabScreen>
     );
   }
 }
-
