@@ -32,9 +32,9 @@ jobs:
             ~/.pub-cache
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-flutter-gradle-v5-${{ hashFiles('**/pubspec.yaml') }}
+          key: ${{ runner.os }}-flutter-gradle-v6-${{ hashFiles('**/pubspec.yaml') }}
           restore-keys: |
-            ${{ runner.os }}-flutter-gradle-v5-
+            ${{ runner.os }}-flutter-gradle-v6-
 
       - name: Ensure Android project is supported
         run: flutter create --platforms=android --project-name muslim_adhkar .
@@ -82,15 +82,15 @@ jobs:
           mv assets/audio_compressed/*.mp3 assets/audio/ 2>/dev/null || true
           rm -rf assets/audio_compressed
 
-      - name: Safely configure subprojects SDK 35
+      - name: Configure subprojects SDK 35 safely before evaluation
         run: |
           python3 -c '
           import pathlib
           p = pathlib.Path("android/build.gradle")
           if p.exists():
               txt = p.read_text()
-              hook = "\nsubprojects {\n    afterEvaluate { project ->\n        if (project.plugins.hasPlugin(\x27com.android.application\x27) || project.plugins.hasPlugin(\x27com.android.library\x27)) {\n            project.android {\n                compileSdk = 35\n            }\n        }\n    }\n}\n"
-              if "com.android.library" not in txt:
+              hook = "\nsubprojects {\n    if (project.state.executed) {\n        if (project.plugins.hasPlugin(\x27com.android.application\x27) || project.plugins.hasPlugin(\x27com.android.library\x27)) {\n            project.android.compileSdk = 35\n        }\n    } else {\n        afterEvaluate { proj ->\n            if (proj.plugins.hasPlugin(\x27com.android.application\x27) || proj.plugins.hasPlugin(\x27com.android.library\x27)) {\n                proj.android.compileSdk = 35\n            }\n        }\n    }\n}\n"
+              if "project.state.executed" not in txt:
                   p.write_text(txt + hook)
           '
 
