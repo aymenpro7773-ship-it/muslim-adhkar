@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'screens/home_screen.dart';
+import 'screens/settings_screen.dart';
 import 'services/notification_service.dart';
+import 'theme/app_theme.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -14,7 +15,11 @@ void main() async {
     onNavigate: (routeName) {
       final nav = appNavigatorKey.currentState;
       if (nav == null) return;
-      nav.pushNamedAndRemoveUntil('/', (route) => false);
+      if (routeName == '/settings') {
+        nav.pushNamed('/settings');
+      } else {
+        nav.pushNamedAndRemoveUntil('/', (route) => false);
+      }
     },
   );
   runApp(const MuslimAdhkarApp());
@@ -65,15 +70,13 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
     return MaterialApp(
       navigatorKey: appNavigatorKey,
       debugShowCheckedModeBanner: false,
-      title: 'مُذَكِّر',
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF0F766E),
-        textTheme: GoogleFonts.cairoTextTheme(),
-      ),
+      title: 'أذكاري',
+      theme: AppTheme.lightTheme(_config.appFontScale),
+      darkTheme: AppTheme.darkTheme(_config.appFontScale),
       routes: {
         '/': (_) => const HomeScreen(),
         '/home': (_) => const HomeScreen(),
+        '/settings': (_) => const SettingsScreen(),
       },
       initialRoute: '/',
       builder: (context, child) {
@@ -113,8 +116,12 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
                     : null,
                 onOpenTarget: () {
                   NotificationService.dismissCurrentAlert();
-                  appNavigatorKey.currentState
-                      ?.pushNamedAndRemoveUntil('/', (route) => false);
+                  if (alert.routeTarget == '/settings') {
+                    appNavigatorKey.currentState?.pushNamed('/settings');
+                  } else {
+                    appNavigatorKey.currentState
+                        ?.pushNamedAndRemoveUntil('/', (route) => false);
+                  }
                 },
               ),
           ],
