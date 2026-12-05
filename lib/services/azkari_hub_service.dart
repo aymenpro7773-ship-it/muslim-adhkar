@@ -47,7 +47,6 @@ class _AzkariCompleteTabScreenState extends State<AzkariCompleteTabScreen>
     'Almarai',
   ];
 
-  // إصلاح الخطأ: تعريف القائمتين audioEnabledCategories و textOnlyCategories
   static const List<String> audioEnabledCategories = [
     'أذكار الصباح',
     'أذكار المساء',
@@ -734,13 +733,24 @@ class _AzkariCompleteTabScreenState extends State<AzkariCompleteTabScreen>
                     color: palette.primaryColor,
                   ),
                 ),
-                ..._history.map(
-                  (rec) => ListTile(
+                ..._history.map<Widget>((dynamic item) {
+                  final DailyActivityRecord rec = item is DailyActivityRecord
+                      ? item
+                      : (item is Map
+                          ? DailyActivityRecord(
+                              dateKey: (item['dateKey'] ?? '').toString(),
+                              tasbihCount:
+                                  (item['tasbihCount'] as num?)?.toInt() ?? 0,
+                              storiesRead:
+                                  (item['storiesRead'] as num?)?.toInt() ?? 0,
+                            )
+                          : const DailyActivityRecord(dateKey: ''));
+                  return ListTile(
                     title: Text('التاريخ: ${rec.dateKey}'),
                     subtitle: Text(
                         'تسبيح: ${rec.tasbihCount} • قصص: ${rec.storiesRead}'),
-                  ),
-                ),
+                  );
+                }),
               ],
             ),
           ),
