@@ -34,12 +34,12 @@ class AppTheme {
         secondary: AppColors.warmGold,
         surface: AppColors.lightCard,
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: AppColors.lightCard,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: Colors.black.withOpacity(0.05)),
+          side: BorderSide(color: Colors.black.withValues(alpha: 0.05)),
         ),
       ),
       textTheme: baseText.apply(
@@ -51,7 +51,8 @@ class AppTheme {
   }
 
   static ThemeData darkTheme(double fontScale) {
-    final baseText = GoogleFonts.ibmPlexSansArabicTextTheme(ThemeData.dark().textTheme);
+    final baseText =
+        GoogleFonts.ibmPlexSansArabicTextTheme(ThemeData.dark().textTheme);
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
@@ -63,12 +64,12 @@ class AppTheme {
         secondary: AppColors.darkGold,
         surface: AppColors.darkCard,
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: AppColors.darkCard,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: Colors.white.withOpacity(0.06)),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
         ),
       ),
       textTheme: baseText.apply(
