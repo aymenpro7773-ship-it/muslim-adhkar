@@ -47,4 +47,3 @@ const List<AdhkarEntry> kahfFridayAdhkarList = [
     audioUrl: 'https://server8.mp3quran.net/afs/067.mp3',
   ),
 ];
-
