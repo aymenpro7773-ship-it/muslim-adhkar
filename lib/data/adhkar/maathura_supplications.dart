@@ -253,4 +253,3 @@ const List<AdhkarEntry> maathuraSupplicationsList = [
     audioUrl: 'https://server8.mp3quran.net/afs/033.mp3',
   ),
 ];
-
