@@ -768,8 +768,7 @@ class NotificationService {
         await _plugin.show(
           _wirdCountdownNotifId,
           '${state.title} • متبقي ${state.remainingCount}',
-          '${state.text}
-$statusLine',
+          '${state.text}\n$statusLine',
           const NotificationDetails(android: details),
           payload: 'route:/wird',
         );
@@ -902,8 +901,7 @@ $statusLine',
       await _plugin.show(
         _wirdCountdownNotifId,
         '${state.title} • متبقي ${state.remainingCount}',
-        '${state.text}
-(المتبقي: ${state.remainingCount} — اختر «لاحقاً» للتأجيل)',
+        '${state.text}\n(المتبقي: ${state.remainingCount} — اختر «لاحقاً» للتأجيل)',
         const NotificationDetails(android: details),
         payload: 'route:/wird',
       );
