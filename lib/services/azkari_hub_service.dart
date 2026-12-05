@@ -69,7 +69,7 @@ class CompassMotionState {
     required this.qiblaBearingDeg,
     required this.needleAngleDeg,
     this.tiltDeg = 0.0,
-    this.statusMessage = 'حرّك الهاتف بشكل أفقي لمعايرة اتجاه القبلة',
+    this.statusMessage = 'يتم تحديد اتجاه القبلة تلقائياً',
   });
 }
 
@@ -83,9 +83,10 @@ class AzkariHubService {
   static const double _kaabaLat = 21.422487;
   static const double _kaabaLng = 39.826206;
 
-  // إحداثيات افتراضية (مكة المكرمة / المنطقة الوسطى) تُحدّث عند توفر الموقع
+  // إحداثيات افتراضية تُحدّث تلقائياً من GPS أو من إعدادات المستخدم
   static double _userLat = 21.4225;
   static double _userLng = 39.8262;
+  static bool _hasRealLocation = false;
 
   static CompassMotionState _latestCompassState = const CompassMotionState(
     rawHeadingDeg: 0,
@@ -107,6 +108,8 @@ class AzkariHubService {
 
   static CompassMotionState get currentCompassState => _latestCompassState;
 
+  static bool get hasRealLocation => _hasRealLocation;
+
   static String _todayKey() {
     final now = DateTime.now();
     final y = now.year.toString().padLeft(4, '0');
@@ -121,8 +124,12 @@ class AzkariHubService {
   }) {
     _userLat = latitude;
     _userLng = longitude;
+    _hasRealLocation = true;
     updateCompassWithPhoneMotion(
       headingDegrees: _latestCompassState.rawHeadingDeg,
+      accelX: _latestCompassState.tiltDeg == 0 ? 0.0 : 0.0,
+      accelY: 0.0,
+      accelZ: 9.8,
     );
   }
 
@@ -167,8 +174,8 @@ class AzkariHubService {
     final bool aligned = needle <= 5.0 || needle >= 355.0;
 
     String status;
-    if (tilt > 35.0) {
-      status = 'يرجى إبقاء الهاتف أفقياً للحصول على أدق اتجاه للقبلة';
+    if (!_hasRealLocation) {
+      status = 'جارٍ التقاط موقع الهاتف تلقائياً لتحديد القبلة...';
     } else if (aligned) {
       status = 'أنت الآن باتجاه القبلة مباشرة بإذن الله';
     } else {
@@ -247,9 +254,7 @@ class AzkariHubService {
         }
         return records;
       }
-    } catch (_) {
-      // في حال تلف البيانات المخزنة سابقاً نعيد تهيئتها بسجل اليوم
-    }
+    } catch (_) {}
 
     final fallback = [DailyActivityRecord(dateKey: _todayKey())];
     await _saveHistory(fallback, prefs: prefs);
@@ -378,13 +383,9 @@ class AzkariHubService {
     final cfg = await NotificationService.getSettingsConfig();
     if (!cfg.prayerTimesReminderEnabled) return;
 
-    for (final entry in times.entries) {
-      await NotificationService.showDismissibleRegularNotification(
-        title: 'تذكير صلاة ${entry.key}',
-        body:
-            'تم ضبط تنبيه صلاة ${entry.key} الساعة ${entry.value.hour.toString().padLeft(2, '0')}:${entry.value.minute.toString().padLeft(2, '0')}',
-        routeTarget: '/prayers',
-      );
-    }
+    await NotificationService.scheduleDailyPrayers(
+      prayerTimes: times,
+      minutesBefore: cfg.prayerReminderMinutesBefore,
+    );
   }
 }
