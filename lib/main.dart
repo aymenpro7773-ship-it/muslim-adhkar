@@ -40,7 +40,7 @@ class MuslimAdhkarApp extends StatefulWidget {
 }
 
 class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
-  ThemeMode _themeMode = ThemeMode.system;
+  ThemeMode _themeMode = ThemeMode.dark;
   double _fontScale = 1.0;
 
   double get fontScale => _fontScale;
@@ -56,10 +56,10 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
       final prefs = await SharedPreferences.getInstance();
       final double savedScale =
           (prefs.getDouble('fontScale') ?? 1.0).clamp(0.8, 1.8);
-      final int idx = prefs.getInt('themeMode') ?? 0;
+      final int idx = prefs.getInt('themeMode') ?? ThemeMode.dark.index;
       final ThemeMode savedMode = (idx >= 0 && idx < ThemeMode.values.length)
           ? ThemeMode.values[idx]
-          : ThemeMode.system;
+          : ThemeMode.dark;
       if (mounted) {
         setState(() {
           _fontScale = savedScale;
@@ -90,8 +90,8 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
         debugShowCheckedModeBanner: false,
         title: 'أذكاري',
         themeMode: _themeMode,
-        theme: AppTheme.lightTheme,
-        darkTheme: AppTheme.darkTheme,
+        theme: AppTheme.lightTheme(_fontScale),
+        darkTheme: AppTheme.darkTheme(_fontScale),
         builder: (context, child) {
           final mediaQuery = MediaQuery.of(context);
           return Directionality(
