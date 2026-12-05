@@ -1,111 +1,125 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:google_fonts/google_fonts.dart';
+
 import 'screens/home_screen.dart';
-import 'services/azkari_hub_service.dart';
 import 'services/notification_service.dart';
-import 'theme/app_theme.dart';
 
-Future<void> main() async {
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  try {
-    await NotificationService.init(
-      onNavigate: (route) {
-        debugPrint('المسار المطلوب فتحه: $route');
-      },
-    );
-  } catch (e) {
-    debugPrint('NotificationService.init notice: $e');
-  }
-
-  try {
-    await AzkariHubService.syncPrayerReminders();
-  } catch (e) {
-    debugPrint('AzkariHubService.syncPrayerReminders notice: $e');
-  }
-
+  await NotificationService.init(
+    onNavigate: (routeName) {
+      final nav = appNavigatorKey.currentState;
+      if (nav == null) return;
+      nav.pushNamedAndRemoveUntil('/', (route) => false);
+    },
+  );
   runApp(const MuslimAdhkarApp());
 }
 
 class MuslimAdhkarApp extends StatefulWidget {
   const MuslimAdhkarApp({super.key});
 
-  static _MuslimAdhkarAppState? of(BuildContext context) {
-    return context.findAncestorStateOfType<_MuslimAdhkarAppState>();
-  }
-
   @override
   State<MuslimAdhkarApp> createState() => _MuslimAdhkarAppState();
 }
 
 class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
-  ThemeMode _themeMode = ThemeMode.dark;
-  double _fontScale = 1.0;
-
-  double get fontScale => _fontScale;
+  AzkariSettingsConfig _config = const AzkariSettingsConfig();
+  ActiveDhikrAlert? _activeAlert;
+  StreamSubscription<AzkariSettingsConfig>? _settingsSub;
+  StreamSubscription<ActiveDhikrAlert?>? _alertSub;
 
   @override
   void initState() {
     super.initState();
-    _loadPersistedAppearance();
-  }
-
-  Future<void> _loadPersistedAppearance() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final double savedScale =
-          (prefs.getDouble('fontScale') ?? 1.0).clamp(0.8, 1.8);
-      final int idx = prefs.getInt('themeMode') ?? ThemeMode.dark.index;
-      final ThemeMode savedMode = (idx >= 0 && idx < ThemeMode.values.length)
-          ? ThemeMode.values[idx]
-          : ThemeMode.dark;
-      if (mounted) {
-        setState(() {
-          _fontScale = savedScale;
-          _themeMode = savedMode;
-        });
-      }
-    } catch (_) {}
-  }
-
-  Future<void> updateSettings(ThemeMode mode, double scale) async {
-    final double clampedScale = scale.clamp(0.8, 1.8);
-    setState(() {
-      _themeMode = mode;
-      _fontScale = clampedScale;
+    _loadInitialConfig();
+    _settingsSub = NotificationService.settingsStream.listen((cfg) {
+      if (!mounted) return;
+      setState(() => _config = cfg);
     });
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble('fontScale', clampedScale);
-      await prefs.setInt('themeMode', mode.index);
-    } catch (_) {}
+    _alertSub = NotificationService.activeAlertStream.listen((alert) {
+      if (!mounted) return;
+      setState(() => _activeAlert = alert);
+    });
+  }
+
+  Future<void> _loadInitialConfig() async {
+    final cfg = await NotificationService.getSettingsConfig();
+    if (!mounted) return;
+    setState(() => _config = cfg);
+  }
+
+  @override
+  void dispose() {
+    _settingsSub?.cancel();
+    _alertSub?.cancel();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'أذكاري',
-        themeMode: _themeMode,
-        theme: AppTheme.lightTheme(_fontScale),
-        darkTheme: AppTheme.darkTheme(_fontScale),
-        builder: (context, child) {
-          final mediaQuery = MediaQuery.of(context);
-          return Directionality(
-            textDirection: TextDirection.rtl,
-            child: MediaQuery(
-              data: mediaQuery.copyWith(
-                textScaler: TextScaler.linear(_fontScale),
-              ),
-              child: child ?? const SizedBox.shrink(),
-            ),
-          );
-        },
-        home: const HomeScreen(),
+    return MaterialApp(
+      navigatorKey: appNavigatorKey,
+      debugShowCheckedModeBanner: false,
+      title: 'مُذَكِّر',
+      theme: ThemeData(
+        useMaterial3: true,
+        colorSchemeSeed: const Color(0xFF0F766E),
+        textTheme: GoogleFonts.cairoTextTheme(),
       ),
+      routes: {
+        '/': (_) => const HomeScreen(),
+        '/home': (_) => const HomeScreen(),
+      },
+      initialRoute: '/',
+      builder: (context, child) {
+        final alert = _activeAlert;
+        return Stack(
+          children: [
+            if (child != null) child,
+            if (alert != null)
+              StyledDhikrOverlayBanner(
+                alert: alert,
+                config: _config,
+                onDismiss: NotificationService.dismissCurrentAlert,
+                onLater: alert.allowLater
+                    ? () => NotificationService.snoozeWirdReminder(minutes: 15)
+                    : null,
+                onTapDecrementWird: alert.remainingWird != null
+                    ? () async {
+                        final updated =
+                            await NotificationService.decrementWirdOnTap(
+                          openAlertCard: false,
+                        );
+                        if (!mounted) return;
+                        setState(() {
+                          _activeAlert = ActiveDhikrAlert(
+                            id: alert.id,
+                            routeTarget: alert.routeTarget,
+                            categoryTitle: alert.categoryTitle,
+                            title: alert.title,
+                            body: alert.body,
+                            remainingWird: updated.remainingCount,
+                            targetWird: updated.targetCount,
+                            allowLater: alert.allowLater,
+                            dismissOnTap: alert.dismissOnTap,
+                          );
+                        });
+                      }
+                    : null,
+                onOpenTarget: () {
+                  NotificationService.dismissCurrentAlert();
+                  appNavigatorKey.currentState
+                      ?.pushNamedAndRemoveUntil('/', (route) => false);
+                },
+              ),
+          ],
+        );
+      },
     );
   }
 }
