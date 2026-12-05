@@ -125,4 +125,3 @@ const List<AdhkarEntry> afterPrayerAdhkarList = [
     audioUrl: 'https://server8.mp3quran.net/afs/001.mp3',
   ),
 ];
-
