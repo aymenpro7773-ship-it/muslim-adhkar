@@ -3469,11 +3469,14 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                             Text(
                               dhikr.text,
                               style: CleanArabicTypography.dhikr(
-                                fontSize: 20 *
-                                    (MuslimAdhkarApp.of(context)?.fontScale ??
-                                        1.0),
+                                fontSize: (20 *
+                                        (MuslimAdhkarApp.of(context)
+                                                ?.fontScale ??
+                                            1.0))
+                                    .toDouble(),
                               ),
                             ),
+
                             const SizedBox(height: 12),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
