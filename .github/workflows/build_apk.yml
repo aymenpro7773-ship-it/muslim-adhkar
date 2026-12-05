@@ -81,5 +81,5 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: muslim-adhkar-apk
-          path: build/app/outputs/flutter-apk/app-*-release.apk
+          name: muslim-adhkar-arm64
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
