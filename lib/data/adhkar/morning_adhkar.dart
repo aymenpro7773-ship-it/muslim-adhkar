@@ -231,4 +231,3 @@ const List<AdhkarEntry> morningAdhkarList = [
     audioUrl: _morningAudioAsset,
   ),
 ];
-
