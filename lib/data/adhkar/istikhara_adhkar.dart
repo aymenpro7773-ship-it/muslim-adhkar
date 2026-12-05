@@ -30,4 +30,3 @@ const List<AdhkarEntry> istikharaAdhkarList = [
     audioUrl: _istikharaAudio,
   ),
 ];
-
