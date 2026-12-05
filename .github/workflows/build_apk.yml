@@ -39,18 +39,25 @@ jobs:
       - name: Ensure Android project is supported
         run: flutter create --platforms=android --project-name muslim_adhkar .
 
-      - name: Align Android SDK 34 and Kotlin 2.0.21
+      - name: Align Android SDK 35 and Kotlin 2.0.21
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           SDKMANAGER_BIN="$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)"
           if [ -n "$SDKMANAGER_BIN" ]; then
             yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0" || true
+            "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0" || true
           fi
-          if [ -f "$SDK_ROOT/platforms/android-34/android.jar" ] && [ -f "$SDK_ROOT/platforms/android-35/android.jar" ]; then
-            cp -f "$SDK_ROOT/platforms/android-34/android.jar" "$SDK_ROOT/platforms/android-35/android.jar"
-          fi
-          python3 -c 'import pathlib, re; [p.write_text(re.sub(r"(ext\.kotlin_version\s*=\s*[\x27\"])[^\x27\"]+([\x27\"])", r"\g<1>2.0.21\2", re.sub(r"(org\.jetbrains\.kotlin\.android\"\s*version\s*\")[^\"]+(\")", r"\g<1>2.0.21\2", p.read_text()))) for p in [pathlib.Path("android/settings.gradle"), pathlib.Path("android/build.gradle")] if p.exists()]'
+          python3 -c '
+          import pathlib, re
+          for p in [pathlib.Path("android/settings.gradle"), pathlib.Path("android/build.gradle"), pathlib.Path("android/app/build.gradle")]:
+              if p.exists():
+                  txt = p.read_text()
+                  txt = re.sub(r"(ext\.kotlin_version\s*=\s*[\x27\"])[^\x27\"]+([\x27\"])", r"\g<1>2.0.21\2", txt)
+                  txt = re.sub(r"(org\.jetbrains\.kotlin\.android\"\s*version\s*\")[^\"]+(\")", r"\g<1>2.0.21\2", txt)
+                  txt = re.sub(r"(compileSdk(?:Version)?\s*=?\s*)\d+", r"\g<1>35", txt)
+                  txt = re.sub(r"(targetSdk(?:Version)?\s*=?\s*)\d+", r"\g<1>35", txt)
+                  p.write_text(txt)
+          '
 
       - name: Install dependencies
         run: flutter pub get
@@ -74,6 +81,18 @@ jobs:
           done
           mv assets/audio_compressed/*.mp3 assets/audio/ 2>/dev/null || true
           rm -rf assets/audio_compressed
+
+      - name: Inject compileSdk 35 into subprojects
+        run: |
+          python3 -c '
+          import pathlib
+          p = pathlib.Path("android/build.gradle")
+          if p.exists():
+              txt = p.read_text()
+              hook = "\nsubprojects {\n    afterEvaluate { project ->\n        if (project.hasProperty(\x27android\x27)) {\n            project.android {\n                compileSdkVersion 35\n            }\n        }\n    }\n}\n"
+              if "subprojects {" not in txt:
+                  p.write_text(txt + hook)
+          '
 
       - name: Build APK (Split per ABI - Smaller Size)
         run: flutter build apk --release --split-per-abi
