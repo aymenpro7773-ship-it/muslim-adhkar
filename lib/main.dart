@@ -28,6 +28,8 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
   double _fontScale = 1.0;
   bool _servicesReady = false;
 
+  double get fontScale => _fontScale;
+
   @override
   void initState() {
     super.initState();
