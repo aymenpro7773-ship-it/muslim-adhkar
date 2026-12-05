@@ -1,3 +1,6 @@
+import 'dart:async';
+import '../../services/notification_service.dart';
+
 class WirdItem {
   final String id;
   final String title;
@@ -12,6 +15,60 @@ class WirdItem {
     required this.targetCount,
     this.isCustom = false,
   });
+}
+
+class WirdListenerHub {
+  WirdListenerHub._();
+
+  static final StreamController<WirdCountdownState> _controller =
+      StreamController<WirdCountdownState>.broadcast();
+  static StreamSubscription<WirdCountdownState>? _serviceSub;
+  static bool _attached = false;
+
+  static Stream<WirdCountdownState> get stream => _controller.stream;
+
+  static void attach() {
+    if (_attached) return;
+    _attached = true;
+    _serviceSub = NotificationService.wirdStateStream.listen((state) {
+      _controller.add(state);
+    });
+  }
+
+  static void detach() {
+    _serviceSub?.cancel();
+    _serviceSub = null;
+    _attached = false;
+  }
+
+  static Future<WirdCountdownState> loadCurrentState() {
+    attach();
+    return NotificationService.ensureWirdCountdownInitialized();
+  }
+
+  static Future<WirdCountdownState> selectItem(WirdItem item) {
+    attach();
+    return NotificationService.selectWirdItem(item);
+  }
+
+  static Future<WirdCountdownState> tapCountdown({bool openAlertCard = false}) {
+    attach();
+    return NotificationService.decrementWirdOnTap(openAlertCard: openAlertCard);
+  }
+
+  static Future<WirdCountdownState> resetCountdown() {
+    attach();
+    return NotificationService.resetWirdCountdown();
+  }
+
+  static Future<void> snoozeReminder({int minutes = 15}) {
+    attach();
+    return NotificationService.snoozeWirdReminder(minutes: minutes);
+  }
+
+  static void openWirdScreen() {
+    NotificationService.navigateTo('/wird');
+  }
 }
 
 const List<WirdItem> initialWirdItems = [
@@ -263,4 +320,3 @@ const List<WirdItem> initialWirdItems = [
     targetCount: 1,
   ),
 ];
-
