@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_compass/flutter_compass.dart';
@@ -10,23 +9,15 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:vibration/vibration.dart';
 
 import '../services/adhan_service.dart';
 import '../services/azkari_hub_service.dart';
-import '../data/adhkar/after_prayer_adhkar.dart' as after_prayer_mod;
-import '../data/adhkar/evening_adhkar.dart' as evening_mod;
-import '../data/adhkar/istikhara_adhkar.dart' as istikhara_mod;
-import '../data/adhkar/kahf_friday_adhkar.dart' as friday_mod;
-import '../data/adhkar/maathura_supplications.dart' as maathura_mod;
-import '../data/adhkar/morning_adhkar.dart' as morning_mod;
-import '../data/adhkar/ruqyah_adhkar.dart' as ruqyah_mod;
-import '../data/adhkar/adhkar_my_notifications.dart' as notif_mod;
-import '../data/adhkar/travel_adhkar.dart' as travel_mod;
-import '../data/adhkar/wird_items.dart' as wird_mod;
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
+import 'adhkar_list_screen.dart';
+import 'alerts_screen.dart';
 import 'settings_screen.dart';
+import 'tasbih_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -53,17 +44,6 @@ class _HomeScreenState extends State<HomeScreen> {
   double _largeTextScale = 1.05;
   double _smallTextScale = 0.95;
   bool _showOrnamentation = true;
-
-  int _periodicIntervalMinutes = 30;
-  String _notificationColorPreset = 'neon_white';
-  String _notificationPosition = 'top';
-  String _notificationShape = 'cylindrical_neon';
-  String _notificationSize = 'medium';
-  bool _soundEnabled = true;
-  bool _vibrationEnabled = true;
-
-  Map<String, dynamic>? _simulatedNotification;
-  Timer? _simTimer;
 
   AzkariSettingsConfig _config = const AzkariSettingsConfig();
   StreamSubscription<AzkariSettingsConfig>? _settingsSub;
@@ -94,7 +74,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
-    _simTimer?.cancel();
     _settingsSub?.cancel();
     _adhanAlertSub?.cancel();
     super.dispose();
@@ -168,22 +147,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   .toDouble();
           _showOrnamentation =
               (decoded['showOrnamentation'] as bool?) ?? _showOrnamentation;
-          _periodicIntervalMinutes =
-              (decoded['periodicIntervalMinutes'] as int?) ??
-                  _periodicIntervalMinutes;
-          _notificationColorPreset =
-              (decoded['notificationColorPreset'] as String?) ??
-                  _notificationColorPreset;
-          _notificationPosition =
-              (decoded['notificationPosition'] as String?) ??
-                  _notificationPosition;
-          _notificationShape =
-              (decoded['notificationShape'] as String?) ?? _notificationShape;
-          _notificationSize =
-              (decoded['notificationSize'] as String?) ?? _notificationSize;
-          _soundEnabled = (decoded['soundEnabled'] as bool?) ?? _soundEnabled;
-          _vibrationEnabled =
-              (decoded['vibrationEnabled'] as bool?) ?? _vibrationEnabled;
         }
       } catch (_) {}
     }
@@ -210,25 +173,8 @@ class _HomeScreenState extends State<HomeScreen> {
       'largeTextScale': _largeTextScale,
       'smallTextScale': _smallTextScale,
       'showOrnamentation': _showOrnamentation,
-      'periodicIntervalMinutes': _periodicIntervalMinutes,
-      'notificationColorPreset': _notificationColorPreset,
-      'notificationPosition': _notificationPosition,
-      'notificationShape': _notificationShape,
-      'notificationSize': _notificationSize,
-      'soundEnabled': _soundEnabled,
-      'vibrationEnabled': _vibrationEnabled,
     };
     await prefs.setString(_prefsKey, jsonEncode(payload));
-  }
-
-  Future<void> _recordDhikrCompletion() async {
-    await AzkariHubService.recordDailyActivity(adhkarDelta: 1);
-    final stats = await AzkariHubService.getTotalStats();
-    if (!mounted) return;
-    setState(() {
-      _completedDhikrCount =
-          stats['adhkarCompleted'] ?? (_completedDhikrCount + 1);
-    });
   }
 
   Future<void> _requestOverlayPermission() async {
@@ -244,67 +190,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
     }
-  }
-
-  void _showSimulatedDhikrBanner({
-    required String title,
-    required String dhikrPhrase,
-    int remainingCount = 1,
-  }) {
-    _simTimer?.cancel();
-    setState(() {
-      _simulatedNotification = <String, dynamic>{
-        'title': title,
-        'phrase': dhikrPhrase,
-        'remaining': remainingCount,
-        'shape': _notificationShape,
-        'colorPreset': _notificationColorPreset,
-        'position': _notificationPosition,
-      };
-    });
-    _simTimer = Timer(const Duration(seconds: 6), () {
-      if (mounted) {
-        setState(() => _simulatedNotification = null);
-      }
-    });
-  }
-
-  Future<void> _triggerFloatingAdhkarPopup({
-    required String title,
-    required String body,
-    required int remainingCount,
-  }) async {
-    _showSimulatedDhikrBanner(
-      title: title,
-      dhikrPhrase: body,
-      remainingCount: remainingCount,
-    );
-
-    await NotificationService.pushNativeFloatingOverlay(
-      ActiveDhikrAlert(
-        id: 'popup_${DateTime.now().millisecondsSinceEpoch}',
-        routeTarget: '/home',
-        categoryTitle: title,
-        title: title,
-        body: body,
-        remainingWird: remainingCount,
-        allowLater: true,
-      ),
-      _config,
-    );
-
-    try {
-      await _overlayChannel.invokeMethod('showFloatingDhikr', {
-        'title': title,
-        'body': body,
-        'remainingCount': remainingCount,
-        'shape': _notificationShape,
-        'colorPreset': _notificationColorPreset,
-        'position': _notificationPosition,
-        'soundEnabled': _soundEnabled,
-        'vibrationEnabled': _vibrationEnabled,
-      });
-    } catch (_) {}
   }
 
   void _openAdhkarSection(int sectionIndex) {
@@ -406,56 +291,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Color _notifBgColor(String preset, bool isDark) {
-    switch (preset) {
-      case 'emerald':
-        return const Color(0xFF065F46);
-      case 'gold':
-        return const Color(0xFF78350F);
-      case 'night':
-        return const Color(0xFF0F172A);
-      case 'neon_white':
-      default:
-        return isDark ? const Color(0xFF1E293B) : Colors.white;
-    }
-  }
-
-  double _notifSizeScale() {
-    switch (_notificationSize) {
-      case 'small':
-        return 0.85;
-      case 'large':
-        return 1.15;
-      case 'medium':
-      default:
-        return 1.0;
-    }
-  }
-
-  Future<void> _triggerAdhanSimulation({
-    String prayerName = 'المغرب',
-    String timeText = '05:36 م',
-  }) async {
-    await AdhanNotificationController.triggerAdhanAlert(
-      prayerName: prayerName,
-      scheduledTimeLabel: timeText,
-    );
-  }
-
-  Color _notifNeonBorder(String preset) {
-    switch (preset) {
-      case 'emerald':
-        return const Color(0xFF34D399);
-      case 'gold':
-        return const Color(0xFFFBBF24);
-      case 'night':
-        return const Color(0xFF38BDF8);
-      case 'neon_white':
-      default:
-        return const Color(0xFF00E5FF);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final effectiveTheme = _buildEffectiveTheme(context);
@@ -463,11 +298,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final Color primary = effectiveTheme.colorScheme.primary;
     final Color cardColor = effectiveTheme.cardColor;
     final Color bgColor = effectiveTheme.scaffoldBackgroundColor;
-    final Color textColor = isDark ? AppColors.darkText : AppColors.lightText;
 
     final List<Widget> tabs = [
       TodayDashboardTab(
-        config: _config,
         appFontScale: _appFontScale,
         largeTextScale: _largeTextScale,
         smallTextScale: _smallTextScale,
@@ -480,80 +313,10 @@ class _HomeScreenState extends State<HomeScreen> {
         onOpenAlerts: () => setState(() => _currentIndex = 3),
         onOpenQibla: _openQiblaSheet,
       ),
-      AdhkarLibraryTab(
-        config: _config,
-        appFontScale: _appFontScale,
-        largeTextScale: _largeTextScale,
-        smallTextScale: _smallTextScale,
-        fontFamily: _fontFamily,
-        initialCategoryIndex: _adhkarSectionIndex,
-        onDhikrCompleted: _recordDhikrCompletion,
-        onTriggerFloatingNotification: _triggerFloatingAdhkarPopup,
-      ),
-      TasbihTab(
-        config: _config,
-        appFontScale: _appFontScale,
-        largeTextScale: _largeTextScale,
-        smallTextScale: _smallTextScale,
-        fontFamily: _fontFamily,
-        onCountChanged: (newTotal) {
-          if (mounted) setState(() => _totalTasbihCount = newTotal);
-        },
-      ),
-      AlertsAndWirdTab(
-        config: _config,
-        appFontScale: _appFontScale,
-        largeTextScale: _largeTextScale,
-        smallTextScale: _smallTextScale,
-        fontFamily: _fontFamily,
-        periodicIntervalMinutes: _periodicIntervalMinutes,
-        notificationColorPreset: _notificationColorPreset,
-        notificationPosition: _notificationPosition,
-        notificationShape: _notificationShape,
-        notificationSize: _notificationSize,
-        soundEnabled: _soundEnabled,
-        vibrationEnabled: _vibrationEnabled,
-        onUpdateAlertSettings: ({
-          int? intervalMinutes,
-          String? colorPreset,
-          String? position,
-          String? shape,
-          String? size,
-          bool? sound,
-          bool? vibration,
-        }) async {
-          setState(() {
-            if (intervalMinutes != null) {
-              _periodicIntervalMinutes = intervalMinutes;
-            }
-            if (colorPreset != null) _notificationColorPreset = colorPreset;
-            if (position != null) _notificationPosition = position;
-            if (shape != null) _notificationShape = shape;
-            if (size != null) _notificationSize = size;
-            if (sound != null) _soundEnabled = sound;
-            if (vibration != null) _vibrationEnabled = vibration;
-          });
-          await _persistPrefs();
-        },
-        onSimulateNotification: () {
-          const samplePhrase =
-              'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ ، سُبْحَانَ اللَّهِ الْعَظِيمِ';
-          _showSimulatedDhikrBanner(
-            title: 'ذكر محاكاة',
-            dhikrPhrase: samplePhrase,
-            remainingCount: 3,
-          );
-        },
-        onTriggerAdhanSimulation: () => _triggerAdhanSimulation(
-          prayerName: 'المغرب',
-          timeText: '05:36 م',
-        ),
-        onRequestOverlayPermission: _requestOverlayPermission,
-        onTriggerFloatingNotification: _triggerFloatingAdhkarPopup,
-        onOpenAdhkar: () => setState(() => _currentIndex = 1),
-      ),
+      AdhkarListScreen(initialCategoryIndex: _adhkarSectionIndex),
+      const TasbihScreen(),
+      const AlertsScreen(),
       MoreSettingsHubTab(
-        config: _config,
         themeMode: _themeMode,
         fontFamily: _fontFamily,
         appFontScale: _appFontScale,
@@ -591,16 +354,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     ];
 
-    final sim = _simulatedNotification;
-    final simPos = (sim?['position'] as String?) ?? _notificationPosition;
-    final simShape = (sim?['shape'] as String?) ?? _notificationShape;
-    final simPreset =
-        (sim?['colorPreset'] as String?) ?? _notificationColorPreset;
-    final simBg = _notifBgColor(simPreset, isDark);
-    final simNeon = _notifNeonBorder(simPreset);
-    final simTextColor =
-        (simPreset == 'neon_white' && !isDark) ? textColor : Colors.white;
-
     return Theme(
       data: effectiveTheme,
       child: Directionality(
@@ -637,79 +390,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 index: _currentIndex,
                 children: tabs,
               ),
-              if (sim != null)
-                Positioned(
-                  top: simPos == 'bottom' ? null : (simPos == 'center' ? null : 14),
-                  bottom: simPos == 'bottom' ? 16 : null,
-                  left: 14,
-                  right: 14,
-                  child: Center(
-                    child: Transform.scale(
-                      scale: _notifSizeScale(),
-                      child: Container(
-                        width: simShape == 'circle_badge' ? 176 : double.infinity,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: simShape == 'circle_badge' ? 18 : 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: simBg,
-                          borderRadius: BorderRadius.circular(
-                            simShape == 'circle_badge'
-                                ? 999
-                                : (simShape == 'cylindrical_neon' ? 32 : 18),
-                          ),
-                          border: Border.all(color: simNeon, width: 2.2),
-                          boxShadow: [
-                            BoxShadow(
-                              color: simNeon.withOpacity(0.38),
-                              blurRadius: 16,
-                              spreadRadius: 1,
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    sim['title'].toString(),
-                                    textAlign: TextAlign.center,
-                                    style: GoogleFonts.cairo(
-                                      fontSize: 12 * _appFontScale,
-                                      fontWeight: FontWeight.bold,
-                                      color: simNeon,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    sim['phrase'].toString(),
-                                    textAlign: TextAlign.center,
-                                    style: GoogleFonts.amiri(
-                                      fontSize:
-                                          19 * _appFontScale * _largeTextScale,
-                                      fontWeight: FontWeight.bold,
-                                      color: simTextColor,
-                                      height: 1.45,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              icon: Icon(Icons.close,
-                                  color: simTextColor, size: 18),
-                              onPressed: () =>
-                                  setState(() => _simulatedNotification = null),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               if (_activeAdhanAlert != null)
                 Positioned(
                   top: 12,
@@ -794,7 +474,6 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class TodayDashboardTab extends StatefulWidget {
-  final AzkariSettingsConfig config;
   final double appFontScale;
   final double largeTextScale;
   final double smallTextScale;
@@ -809,7 +488,6 @@ class TodayDashboardTab extends StatefulWidget {
 
   const TodayDashboardTab({
     super.key,
-    required this.config,
     required this.appFontScale,
     required this.largeTextScale,
     required this.smallTextScale,
@@ -829,7 +507,7 @@ class TodayDashboardTab extends StatefulWidget {
 
 class _TodayDashboardTabState extends State<TodayDashboardTab> {
   String _locationLabel = 'جارٍ تحديد الموقع...';
-  Map<String, String> _prayerTimes = {
+  Map<String, String> _prayerTimes = <String, String>{
     'الفجر': '05:05 ص',
     'الشروق': '06:22 ص',
     'الظهر': '12:02 م',
@@ -838,22 +516,22 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
     'العشاء': '06:55 م',
   };
 
-  static const List> _fallbackStories = [
-    {
+  static const List> _fallbackStories = >[
+    <String, String>{
       'title': 'الاستغفار ومفاتيح الرزق',
       'body':
           'قال تعالى: (فَقُلْتُ اسْتَغْفِرُوا رَبَّكُمْ إِنَّهُ كَانَ غَفَّارًا * يُرْسِلِ السَّمَاءَ عَلَيْكُمْ مِدْرَارًا).',
       'lesson': 'داوم على الاستغفار في كل حال تجد فرجاً وطمأنينة.',
       'badge': 'حكمة قرآنية',
     },
-    {
+    <String, String>{
       'title': 'الذكر حياة للقلب',
       'body':
           'مَثَلُ الَّذِي يَذْكُرُ رَبَّهُ وَالَّذِي لَا يَذْكُرُهُ مَثَلُ الْحَيِّ وَالْمَيِّتِ.',
       'lesson': 'اجعل لسانك رطباً بذكر الله في الصباح والمساء.',
       'badge': 'حديث شريف',
     },
-    {
+    <String, String>{
       'title': 'الصلاة على النبي ﷺ',
       'body':
           'من صلى على النبي ﷺ صلاةً واحدة صلى الله عليه بها عشراً.',
@@ -938,7 +616,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
       return '${hour12.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')} $period';
     }
 
-    return {
+    return <String, String>{
       'الفجر': fmt(fajr),
       'الشروق': fmt(sunrise),
       'الظهر': fmt(solarNoon),
@@ -949,7 +627,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
   }
 
   Map<String, String> _getHijriAndOccasion(DateTime date) {
-    String formattedHijri = '';
     try {
       final hijriDate = DateUtils.dateOnly(date);
       final jd = _gregorianToJulianDay(
@@ -973,7 +650,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
         'ذو الحجة',
       ];
       final mName = (h.$2 >= 1 && h.$2 <= 12) ? months[h.$2 - 1] : '';
-      formattedHijri = '${h.$3} $mName ${h.$1} هـ';
+      final formattedHijri = '${h.$3} $mName ${h.$1} هـ';
 
       String occasion = '';
       if (date.weekday == DateTime.friday) {
@@ -996,9 +673,9 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
         occasion = 'رأس السنة الهجرية المباركة';
       }
 
-      return {'hijri': formattedHijri, 'occasion': occasion};
+      return <String, String>{'hijri': formattedHijri, 'occasion': occasion};
     } catch (_) {
-      return {'hijri': 'التاريخ الهجري', 'occasion': ''};
+      return <String, String>{'hijri': 'التاريخ الهجري', 'occasion': ''};
     }
   }
 
@@ -1440,6 +1117,430 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class MoreSettingsHubTab extends StatelessWidget {
+  final String themeMode;
+  final String fontFamily;
+  final double appFontScale;
+  final double largeTextScale;
+  final double smallTextScale;
+  final bool showOrnamentation;
+  final Future<void> Function({
+    String? themeMode,
+    String? fontFamily,
+    double? appFontScale,
+    double? largeTextScale,
+    double? smallTextScale,
+    bool? showOrnamentation,
+  }) onChangeAppearance;
+  final Future<void> Function() onRequestOverlayPermission;
+  final VoidCallback onOpenFullSettings;
+  final VoidCallback onOpenQibla;
+
+  const MoreSettingsHubTab({
+    super.key,
+    required this.themeMode,
+    required this.fontFamily,
+    required this.appFontScale,
+    required this.largeTextScale,
+    required this.smallTextScale,
+    required this.showOrnamentation,
+    required this.onChangeAppearance,
+    required this.onRequestOverlayPermission,
+    required this.onOpenFullSettings,
+    required this.onOpenQibla,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color primary =
+        isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
+    final Color cardColor = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final Color textColor = isDark ? AppColors.darkText : AppColors.lightText;
+    final Color subtextColor =
+        isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        Card(
+          color: cardColor,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'المظهر والخطوط والتكبير (تطبيق فوري)',
+                  style: GoogleFonts.cairo(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15.5 * largeTextScale,
+                    color: textColor,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('أبيض (عادي)'),
+                      selected: themeMode == 'light',
+                      onSelected: (_) =>
+                          onChangeAppearance(themeMode: 'light'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('داكن'),
+                      selected: themeMode == 'dark',
+                      onSelected: (_) =>
+                          onChangeAppearance(themeMode: 'dark'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('تلقائي'),
+                      selected: themeMode == 'system',
+                      onSelected: (_) =>
+                          onChangeAppearance(themeMode: 'system'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: fontFamily,
+                  decoration: const InputDecoration(
+                    labelText: 'نوع الخط',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'Cairo', child: Text('كايرو (Cairo)')),
+                    DropdownMenuItem(value: 'Amiri', child: Text('أميري (Amiri)')),
+                    DropdownMenuItem(
+                        value: 'Tajawal', child: Text('تجوال (Tajawal)')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) onChangeAppearance(fontFamily: v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'حجم الخط العام والتكبير',
+                      style: GoogleFonts.cairo(
+                        fontWeight: FontWeight.w600,
+                        color: textColor,
+                      ),
+                    ),
+                    Text(
+                      '${(appFontScale * 100).round()}%',
+                      style: GoogleFonts.cairo(
+                        fontWeight: FontWeight.bold,
+                        color: primary,
+                      ),
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: appFontScale.clamp(0.8, 1.5),
+                  min: 0.8,
+                  max: 1.5,
+                  onChanged: (v) => onChangeAppearance(appFontScale: v),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          color: cardColor,
+          child: ListTile(
+            leading: Icon(Icons.layers_rounded, color: primary),
+            title: Text(
+              'صلاحية الظهور فوق التطبيقات',
+              style: GoogleFonts.cairo(
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+            ),
+            subtitle: Text(
+              'فتح إعداد الظهور فوق التطبيقات لتفعيل الإشعارات العائمة',
+              style: GoogleFonts.cairo(
+                fontSize: 12 * smallTextScale,
+                color: subtextColor,
+              ),
+            ),
+            trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+            onTap: onRequestOverlayPermission,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          color: cardColor,
+          child: ListTile(
+            leading: Icon(Icons.palette_outlined, color: primary),
+            title: Text(
+              'الإعدادات التفصيلية الكاملة',
+              style: GoogleFonts.cairo(
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+            ),
+            subtitle: Text(
+              'إعدادات الأذان والأوقات والتخصيص المتقدم',
+              style: GoogleFonts.cairo(
+                fontSize: 12 * smallTextScale,
+                color: subtextColor,
+              ),
+            ),
+            trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+            onTap: onOpenFullSettings,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          color: cardColor,
+          child: ListTile(
+            leading: Icon(Icons.explore_rounded, color: primary),
+            title: Text(
+              'بوصلة القبلة وتحديد الموقع',
+              style: GoogleFonts.cairo(
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+            ),
+            trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+            onTap: onOpenQibla,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          color: cardColor,
+          child: ListTile(
+            leading: Icon(Icons.share_rounded, color: primary),
+            title: Text(
+              'مشاركة التطبيق للأجر',
+              style: GoogleFonts.cairo(
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+            ),
+            trailing: const Icon(Icons.share_outlined),
+            onTap: () => Share.share(
+              'تطبيق أذكاري — للأذكار اليومية، المسبحة، الورد، والقبلة.',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class QiblaCompassTab extends StatefulWidget {
+  const QiblaCompassTab({super.key});
+
+  @override
+  State<QiblaCompassTab> createState() => _QiblaCompassTabState();
+}
+
+class _QiblaCompassTabState extends State<QiblaCompassTab> {
+  double? _qiblaBearing;
+  String _locationStatus = 'جارٍ تحديد الموقع تلقائياً...';
+  bool _loadingLocation = true;
+
+  static const double _kaabaLat = 21.422487;
+  static const double _kaabaLng = 39.826206;
+
+  @override
+  void initState() {
+    super.initState();
+    _initAutoQibla();
+  }
+
+  Future<void> _initAutoQibla() async {
+    setState(() {
+      _loadingLocation = true;
+      _locationStatus = 'جارٍ التحقق من خدمة الموقع...';
+    });
+
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        setState(() {
+          _loadingLocation = false;
+          _locationStatus =
+              'يرجى تفعيل خدمة الموقع (GPS) لتحديد القبلة تلقائياً';
+        });
+        return;
+      }
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        setState(() {
+          _loadingLocation = false;
+          _locationStatus = 'لم يتم منح صلاحية الموقع لتحديد اتجاه القبلة';
+        });
+        return;
+      }
+
+      final pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+      final bearing = _calculateQiblaBearing(pos.latitude, pos.longitude);
+      if (!mounted) return;
+      setState(() {
+        _qiblaBearing = bearing;
+        _loadingLocation = false;
+        _locationStatus =
+            'الموقع: (${pos.latitude.toStringAsFixed(3)}°، ${pos.longitude.toStringAsFixed(3)}°)';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingLocation = false;
+        _locationStatus = 'تعذر تحديد الموقع تلقائياً: $e';
+      });
+    }
+  }
+
+  double _calculateQiblaBearing(double lat, double lng) {
+    final lat1 = _degToRad(lat);
+    final lng1 = _degToRad(lng);
+    final lat2 = _degToRad(_kaabaLat);
+    final lng2 = _degToRad(_kaabaLng);
+
+    final dLng = lng2 - lng1;
+    final y = math.sin(dLng) * math.cos(lat2);
+    final x = math.cos(lat1) * math.sin(lat2) -
+        math.sin(lat1) * math.cos(lat2) * math.cos(dLng);
+    final brng = _radToDeg(math.atan2(y, x));
+    return (brng + 360) % 360;
+  }
+
+  double _degToRad(double deg) => deg * math.pi / 180.0;
+  double _radToDeg(double rad) => rad * 180.0 / math.pi;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color primary =
+        isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
+    final Color gold = isDark ? AppColors.darkGold : AppColors.warmGold;
+    final Color cardColor = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final Color textColor = isDark ? AppColors.darkText : AppColors.lightText;
+
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: cardColor,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: primary.withOpacity(0.25)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.my_location_rounded, color: primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _locationStatus,
+                    style: GoogleFonts.cairo(fontSize: 13, color: textColor),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'تحديث الموقع',
+                  icon: Icon(Icons.refresh, color: primary),
+                  onPressed: _initAutoQibla,
+                ),
+              ],
+            ),
+          ),
+          const Spacer(),
+          if (_loadingLocation)
+            const CircularProgressIndicator()
+          else
+            StreamBuilder<CompassEvent>(
+              stream: FlutterCompass.events,
+              builder: (_, snapshot) {
+                final heading = snapshot.data?.heading;
+                if (heading == null || _qiblaBearing == null) {
+                  return Text(
+                    'مستشعر البوصلة غير متوفر أو بانتظار إشارة المستشعر',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.cairo(color: textColor),
+                  );
+                }
+
+                final qiblaAngle = ((_qiblaBearing! - heading) % 360) *
+                    (math.pi / 180.0);
+
+                return Column(
+                  children: [
+                    Transform.rotate(
+                      angle: qiblaAngle,
+                      child: Container(
+                        width: 236,
+                        height: 236,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: cardColor,
+                          border: Border.all(color: gold, width: 3.5),
+                          boxShadow: [
+                            BoxShadow(
+                              color: primary.withOpacity(0.18),
+                              blurRadius: 20,
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.mosque_rounded, size: 32, color: gold),
+                            const SizedBox(height: 4),
+                            Icon(
+                              Icons.navigation_rounded,
+                              size: 74,
+                              color: primary,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'القبلة',
+                              style: GoogleFonts.cairo(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 17,
+                                color: primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      'زاوية القبلة: ${_qiblaBearing!.toStringAsFixed(1)}° | اتجاه الجهاز: ${heading.toStringAsFixed(1)}°',
+                      style: GoogleFonts.cairo(
+                        fontWeight: FontWeight.w600,
+                        color: textColor,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          const Spacer(),
+        ],
       ),
     );
   }
