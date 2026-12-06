@@ -87,6 +87,9 @@ class AzkariHubService {
   static double _userLat = 21.4225;
   static double _userLng = 39.8262;
   static bool _hasRealLocation = false;
+  static double _lastAccelX = 0.0;
+  static double _lastAccelY = 0.0;
+  static double _lastAccelZ = 9.8;
 
   static CompassMotionState _latestCompassState = const CompassMotionState(
     rawHeadingDeg: 0,
@@ -127,9 +130,9 @@ class AzkariHubService {
     _hasRealLocation = true;
     updateCompassWithPhoneMotion(
       headingDegrees: _latestCompassState.rawHeadingDeg,
-      accelX: _latestCompassState.tiltDeg == 0 ? 0.0 : 0.0,
-      accelY: 0.0,
-      accelZ: 9.8,
+      accelX: _lastAccelX,
+      accelY: _lastAccelY,
+      accelZ: _lastAccelZ,
     );
   }
 
@@ -156,6 +159,10 @@ class AzkariHubService {
     double accelY = 0.0,
     double accelZ = 9.8,
   }) {
+    _lastAccelX = accelX;
+    _lastAccelY = accelY;
+    _lastAccelZ = accelZ;
+
     final double normalizedHeading = (headingDegrees % 360.0 + 360.0) % 360.0;
     final double qibla = calculateQiblaBearing(
       latitude: _userLat,
