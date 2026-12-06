@@ -17,8 +17,6 @@ void main() async {
       if (nav == null) return;
       if (routeName == '/settings') {
         nav.pushNamed('/settings');
-      } else if (routeName == '/home' || routeName == '/') {
-        nav.pushNamedAndRemoveUntil('/', (route) => false);
       } else {
         nav.pushNamedAndRemoveUntil('/', (route) => false);
       }
@@ -82,7 +80,7 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
         }
       }
     } catch (_) {}
-    return ThemeMode.light;
+    return ThemeMode.system;
   }
 
   @override
