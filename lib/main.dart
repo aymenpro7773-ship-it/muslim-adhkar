@@ -17,6 +17,8 @@ void main() async {
       if (nav == null) return;
       if (routeName == '/settings') {
         nav.pushNamed('/settings');
+      } else if (routeName == '/home' || routeName == '/') {
+        nav.pushNamedAndRemoveUntil('/', (route) => false);
       } else {
         nav.pushNamedAndRemoveUntil('/', (route) => false);
       }
@@ -68,15 +70,19 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
       }
       if (modeVal is String) {
         final lower = modeVal.toLowerCase();
-        if (lower.contains('dark') || lower.contains('داكن') || lower.contains('ليل')) {
+        if (lower.contains('dark') ||
+            lower.contains('داكن') ||
+            lower.contains('ليل')) {
           return ThemeMode.dark;
         }
-        if (lower.contains('light') || lower.contains('نهار') || lower.contains('أبيض')) {
+        if (lower.contains('light') ||
+            lower.contains('نهار') ||
+            lower.contains('أبيض')) {
           return ThemeMode.light;
         }
       }
     } catch (_) {}
-    return ThemeMode.system;
+    return ThemeMode.light;
   }
 
   @override
@@ -112,33 +118,24 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
                 config: _config,
                 onDismiss: NotificationService.dismissCurrentAlert,
                 onLater: alert.allowLater
-                    ? () => NotificationService.snoozeWirdReminder(minutes: 15)
+                    ? () async {
+                        await NotificationService.snoozeWirdReminder(
+                          minutes: 15,
+                        );
+                      }
                     : null,
                 onTapDecrementWird: alert.remainingWird != null
                     ? () async {
-                        final updated =
-                            await NotificationService.decrementWirdOnTap(
+                        await NotificationService.decrementWirdOnTap(
                           openAlertCard: false,
+                          updateActiveAlert: true,
                         );
-                        if (!mounted) return;
-                        setState(() {
-                          _activeAlert = ActiveDhikrAlert(
-                            id: alert.id,
-                            routeTarget: alert.routeTarget,
-                            categoryTitle: alert.categoryTitle,
-                            title: alert.title,
-                            body: alert.body,
-                            remainingWird: updated.remainingCount,
-                            targetWird: updated.targetCount,
-                            allowLater: alert.allowLater,
-                            dismissOnTap: alert.dismissOnTap,
-                          );
-                        });
                       }
                     : null,
                 onOpenTarget: () {
+                  final target = alert.routeTarget;
                   NotificationService.dismissCurrentAlert();
-                  if (alert.routeTarget == '/settings') {
+                  if (target == '/settings') {
                     appNavigatorKey.currentState?.pushNamed('/settings');
                   } else {
                     appNavigatorKey.currentState
