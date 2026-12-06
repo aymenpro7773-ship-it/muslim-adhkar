@@ -130,10 +130,11 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static Future<void> setMasterEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_adhanMasterEnabledKey, enabled);
+    final provider = _loadPrayerTimesProvider;
     if (!enabled) {
       await dismissActiveAlert(stopAudio: true);
-    } else if (_loadPrayerTimesProvider != null) {
-      await _checkAndTriggerDueAdhan(_loadPrayerTimesProvider!);
+    } else if (provider != null) {
+      await _checkAndTriggerDueAdhan(provider);
     }
   }
 
