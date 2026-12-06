@@ -58,6 +58,27 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
     setState(() => _config = cfg);
   }
 
+  ThemeMode _resolveThemeMode(AzkariSettingsConfig cfg) {
+    try {
+      final dynamic dynCfg = cfg;
+      final dynamic modeVal = dynCfg.themeMode ?? dynCfg.isDarkMode;
+      if (modeVal is ThemeMode) return modeVal;
+      if (modeVal is bool) {
+        return modeVal ? ThemeMode.dark : ThemeMode.light;
+      }
+      if (modeVal is String) {
+        final lower = modeVal.toLowerCase();
+        if (lower.contains('dark') || lower.contains('داكن') || lower.contains('ليل')) {
+          return ThemeMode.dark;
+        }
+        if (lower.contains('light') || lower.contains('نهار') || lower.contains('أبيض')) {
+          return ThemeMode.light;
+        }
+      }
+    } catch (_) {}
+    return ThemeMode.system;
+  }
+
   @override
   void dispose() {
     _settingsSub?.cancel();
@@ -73,6 +94,7 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
       title: 'أذكاري',
       theme: AppTheme.lightTheme(_config.appFontScale),
       darkTheme: AppTheme.darkTheme(_config.appFontScale),
+      themeMode: _resolveThemeMode(_config),
       routes: {
         '/': (_) => const HomeScreen(),
         '/home': (_) => const HomeScreen(),
