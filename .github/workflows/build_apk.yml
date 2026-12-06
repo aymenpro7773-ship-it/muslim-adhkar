@@ -32,22 +32,23 @@ jobs:
             ~/.pub-cache
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-flutter-gradle-v11-${{ hashFiles('**/pubspec.yaml') }}
+          key: ${{ runner.os }}-flutter-gradle-v12-${{ hashFiles('**/pubspec.yaml') }}
           restore-keys: |
-            ${{ runner.os }}-flutter-gradle-v11-
+            ${{ runner.os }}-flutter-gradle-v12-
 
       - name: Ensure Android project is supported
         run: flutter create --platforms=android --project-name muslim_adhkar .
 
-      - name: Install Android SDK Platform 35 & Build-Tools
+      - name: Ensure Android SDK Platform 35 is intact
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          rm -rf "$SDK_ROOT/platforms/android-35"
           SDKMANAGER_BIN="$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)"
           if [ -n "$SDKMANAGER_BIN" ]; then
             yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+            yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
           fi
-          ls -la "$SDK_ROOT/platforms/android-35/android.jar"
+          ls -lh "$SDK_ROOT/platforms/android-35/android.jar"
 
       - name: Align Android SDK 35 and Kotlin 1.9.24
         run: |
