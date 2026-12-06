@@ -35,7 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onRequestOverlayPermission: _requestOverlayPermission,
         onTriggerFloatingNotification: _triggerFloatingAdhkarPopup,
       ),
-      const StoriesTab(),
+      StoriesTab(),
       const TasbihTab(),
       const QiblaCompassTab(),
     ];
@@ -608,10 +608,10 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
 }
 
 class StoriesTab extends StatelessWidget {
-  const StoriesTab({super.key});
+  StoriesTab({super.key});
 
-  List> _extractStories() {
-    final List> result = [];
+  List<Map<String, String>> _extractStories() {
+    final List<Map<String, String>> result = [];
     try {
       final dynamic mod = stories_mod;
       final candidates = [
@@ -740,7 +740,7 @@ class _TasbihTabState extends State<TasbihTab> {
   int _count = 0;
   int _target = 33;
   String _currentPhrase = 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ';
-  List> _wirdPresets = [];
+  List<Map<String, dynamic>> _wirdPresets = [];
 
   @override
   void initState() {
@@ -750,7 +750,7 @@ class _TasbihTabState extends State<TasbihTab> {
   }
 
   void _loadWirdPresets() {
-    final List> list = [];
+    final List<Map<String, dynamic>> list = [];
     try {
       final dynamic mod = wird_mod;
       final candidates = [mod.wirdItems, mod.wirdList, mod.defaultWirdItems];
