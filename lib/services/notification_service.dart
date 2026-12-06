@@ -931,11 +931,10 @@ class NotificationService {
 
       try {
         await _plugin.show(
-          _wirdCountdownNotifId,
-          '${state.title} • متبقي ${state.remainingCount}',
-          '${state.text}
-$statusLine',
-          const NotificationDetails(android: details),
+          id: _wirdCountdownNotifId,
+          title: '${state.title} • متبقي ${state.remainingCount}',
+          body: '${state.text}\n$statusLine',
+          notificationDetails: const NotificationDetails(android: details),
           payload: 'route:/wird',
         );
       } catch (_) {}
@@ -1021,11 +1020,11 @@ $statusLine',
 
     try {
       await _plugin.zonedSchedule(
-        _wirdScheduledId,
-        'تذكير الورد (لاحقاً) • متبقي ${state.remainingCount}',
-        state.text,
-        snoozeTime,
-        const NotificationDetails(android: details),
+        id: _wirdScheduledId,
+        title: 'تذكير الورد (لاحقاً) • متبقي ${state.remainingCount}',
+        body: state.text,
+        scheduledDate: snoozeTime,
+        notificationDetails: const NotificationDetails(android: details),
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
@@ -1065,11 +1064,10 @@ $statusLine',
         ],
       );
       await _plugin.show(
-        _wirdCountdownNotifId,
-        '${state.title} • متبقي ${state.remainingCount}',
-        '${state.text}
-(المتبقي: ${state.remainingCount} — اختر «لاحقاً» للتأجيل)',
-        const NotificationDetails(android: details),
+        id: _wirdCountdownNotifId,
+        title: '${state.title} • متبقي ${state.remainingCount}',
+        body: '${state.text}\n(المتبقي: ${state.remainingCount} — اختر «لاحقاً» للتأجيل)',
+        notificationDetails: const NotificationDetails(android: details),
         payload: 'route:/wird',
       );
     }
@@ -1107,10 +1105,10 @@ $statusLine',
         styleInformation: BigTextStyleInformation(body),
       );
       await _plugin.show(
-        _morningId,
-        title,
-        body,
-        const NotificationDetails(android: details),
+        id: _morningId,
+        title: title,
+        body: body,
+        notificationDetails: const NotificationDetails(android: details),
         payload: 'route:/morning',
       );
     }
@@ -1148,10 +1146,10 @@ $statusLine',
         styleInformation: BigTextStyleInformation(body),
       );
       await _plugin.show(
-        _eveningId,
-        title,
-        body,
-        const NotificationDetails(android: details),
+        id: _eveningId,
+        title: title,
+        body: body,
+        notificationDetails: const NotificationDetails(android: details),
         payload: 'route:/evening',
       );
     }
@@ -1188,10 +1186,10 @@ $statusLine',
     );
 
     await _plugin.show(
-      id,
-      title,
-      body,
-      const NotificationDetails(android: details),
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: const NotificationDetails(android: details),
       payload: 'dismiss_route:$routeTarget',
     );
   }
@@ -1259,10 +1257,10 @@ $statusLine',
     );
 
     await _plugin.show(
-      _persistentLauncherId,
-      'أذكاري — جاهز للتشغيل',
-      'اضغط لفتح أذكار الصباح والمساء والرقية الشرعية وسورة الجمعة',
-      const NotificationDetails(android: details),
+      id: _persistentLauncherId,
+      title: 'أذكاري — جاهز للتشغيل',
+      body: 'اضغط لفتح أذكار الصباح والمساء والرقية الشرعية وسورة الجمعة',
+      notificationDetails: const NotificationDetails(android: details),
       payload: 'route:/home',
     );
   }
@@ -1312,11 +1310,11 @@ $statusLine',
 
       try {
         await _plugin.zonedSchedule(
-          _prayerBaseId + (idx++),
-          'حان الآن وقت صلاة $prayerName',
-          'استقبل القبلة وتوجه إلى الصلاة — اضغط لفتح البوصلة وأوقات الصلاة',
-          atTime,
-          const NotificationDetails(android: details),
+          id: _prayerBaseId + (idx++),
+          title: 'حان الآن وقت صلاة $prayerName',
+          body: 'استقبل القبلة وتوجه إلى الصلاة — اضغط لفتح البوصلة وأوقات الصلاة',
+          scheduledDate: atTime,
+          notificationDetails: const NotificationDetails(android: details),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           uiLocalNotificationDateInterpretation:
               UILocalNotificationDateInterpretation.absoluteTime,
@@ -1330,11 +1328,11 @@ $statusLine',
             atTime.subtract(Duration(minutes: minutesBefore));
         try {
           await _plugin.zonedSchedule(
-            _prayerBaseId + (idx++),
-            'يقترب وقت صلاة $prayerName',
-            'متبقي $minutesBefore دقائق على صلاة $prayerName',
-            beforeTime,
-            const NotificationDetails(android: details),
+            id: _prayerBaseId + (idx++),
+            title: 'يقترب وقت صلاة $prayerName',
+            body: 'متبقي $minutesBefore دقائق على صلاة $prayerName',
+            scheduledDate: beforeTime,
+            notificationDetails: const NotificationDetails(android: details),
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             uiLocalNotificationDateInterpretation:
                 UILocalNotificationDateInterpretation.absoluteTime,
@@ -1404,11 +1402,11 @@ $statusLine',
       );
       try {
         await _plugin.zonedSchedule(
-          _morningId,
-          'أذكار الصباح',
-          '$morningBody — حان وقت أذكار الصباح',
-          morningDate,
-          const NotificationDetails(android: morningDetails),
+          id: _morningId,
+          title: 'أذكار الصباح',
+          body: '$morningBody — حان وقت أذكار الصباح',
+          scheduledDate: morningDate,
+          notificationDetails: const NotificationDetails(android: morningDetails),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           uiLocalNotificationDateInterpretation:
               UILocalNotificationDateInterpretation.absoluteTime,
@@ -1436,11 +1434,11 @@ $statusLine',
       );
       try {
         await _plugin.zonedSchedule(
-          _eveningId,
-          'أذكار المساء',
-          '$eveningBody — حان وقت أذكار المساء',
-          eveningDate,
-          const NotificationDetails(android: eveningDetails),
+          id: _eveningId,
+          title: 'أذكار المساء',
+          body: '$eveningBody — حان وقت أذكار المساء',
+          scheduledDate: eveningDate,
+          notificationDetails: const NotificationDetails(android: eveningDetails),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           uiLocalNotificationDateInterpretation:
               UILocalNotificationDateInterpretation.absoluteTime,
@@ -1467,11 +1465,11 @@ $statusLine',
       );
       try {
         await _plugin.zonedSchedule(
-          _wirdScheduledId,
-          '${wirdState.title} • متبقي ${wirdState.remainingCount}',
-          wirdState.text,
-          wirdDate,
-          const NotificationDetails(android: wirdDetails),
+          id: _wirdScheduledId,
+          title: '${wirdState.title} • متبقي ${wirdState.remainingCount}',
+          body: wirdState.text,
+          scheduledDate: wirdDate,
+          notificationDetails: const NotificationDetails(android: wirdDetails),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           uiLocalNotificationDateInterpretation:
               UILocalNotificationDateInterpretation.absoluteTime,
@@ -1499,11 +1497,11 @@ $statusLine',
         final String dhikrText = pool[(i - 1) % pool.length];
         try {
           await _plugin.zonedSchedule(
-            _periodicBaseId + i,
-            'أذكاري • كل $intervalMinutes دقائق',
-            dhikrText,
-            triggerTime,
-            const NotificationDetails(android: periodicDetails),
+            id: _periodicBaseId + i,
+            title: 'أذكاري • كل $intervalMinutes دقائق',
+            body: dhikrText,
+            scheduledDate: triggerTime,
+            notificationDetails: const NotificationDetails(android: periodicDetails),
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             uiLocalNotificationDateInterpretation:
                 UILocalNotificationDateInterpretation.absoluteTime,
