@@ -47,7 +47,7 @@ override fun onStartCommand(
         }
     }
 
-    stopSelf(startId)
+    
     return START_NOT_STICKY
 }
 
