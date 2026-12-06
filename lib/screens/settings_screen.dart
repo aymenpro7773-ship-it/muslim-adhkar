@@ -343,9 +343,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 SwitchListTile(
                   title: const Text('تذكير الأيام والمناسبات الدينية'),
-                  value: _config.occasionsReminderEnabled,
+                  value: _config.fridayReminderEnabled || _config.ramadanReminderEnabled,
                   onChanged: (v) =>
-                      _save(_config.copyWith(occasionsReminderEnabled: v)),
+                      _save(_config.copyWith(fridayReminderEnabled: v, ramadanReminderEnabled: v)),
                 ),
               ],
             ),
