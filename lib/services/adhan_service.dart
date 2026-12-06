@@ -1,1 +1,402 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class AdhanPrayerConfig {
+  final bool enabled;
+  final bool playAdhanAudio;
+  final int minutesBefore;
+  final String prayerName;
+  final TimeOfDay time;
+
+  const AdhanPrayerConfig({
+    this.enabled = true,
+    this.playAdhanAudio = true,
+    this.minutesBefore = 0,
+    required this.prayerName,
+    required this.time,
+  });
+
+  AdhanPrayerConfig copyWith({
+    bool? enabled,
+    bool? playAdhanAudio,
+    int? minutesBefore,
+    String? prayerName,
+    TimeOfDay? time,
+  }) {
+    return AdhanPrayerConfig(
+      enabled: enabled ?? this.enabled,
+      playAdhanAudio: playAdhanAudio ?? this.playAdhanAudio,
+      minutesBefore: minutesBefore ?? this.minutesBefore,
+      prayerName: prayerName ?? this.prayerName,
+      time: time ?? this.time,
+    );
+  }
+}
+
+class AdhanAudioRegistry {
+  // الاسم المعتمد لملف الأذان داخل مجلد الأوديو
+  static const String adhanFileName = 'adhan_call.mp3';
+
+  // المسار داخل مشروع Flutter assets (لاستخدامه في pubspec.yaml و AudioPlayer)
+  static const String adhanAssetPath = 'assets/audio/adhan_call.mp3';
+  static const String adhanPlayerSourcePath = 'audio/adhan_call.mp3';
+
+  static const Map<String, String> prayerVirtueAndReward = {
+    'الفجر':
+        'مَنْ صَلَّى الْفَجْرَ فِي جَمَاعَةٍ فَهُوَ فِي ذِمَّةِ اللَّهِ، وَمَنْ صَلَّى الْبَرْدَيْنِ دَخَلَ الْجَنَّةَ.',
+    'الظهر':
+        'حَافِظُوا عَلَى الصَّلَوَاتِ وَالصَّلَاةِ الْوُسْطَى، وَالْقَامُ لِلَّهِ قَانِتِينَ • أَذْكَارُ مَا بَعْدَ الصَّلَاةِ تَسْبِيحُ اللَّهِ وَتَحْمِيدُهُ وَتَكْبِيرُهُ.',
+    'العصر':
+        'مَنْ صَلَّى الْبَرْدَيْنِ (الْفَجْرَ وَالْعَصْرَ) دَخَلَ الْجَنَّةَ، وَاسْتَغْفِرْ وَسَبِّحْ قَبْلَ غُرُوبِ الشَّمْسِ.',
+    'المغرب':
+        'اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ، وَبَادِرْ بِالصَّلَاةِ وَأَذْكَارِ الْمَسَاءِ.',
+    'العشاء':
+        'مَنْ صَلَّى الْعِشَاءَ فِي جَمَاعَةٍ فَكَأَنَّمَا قَامَ نِصْفَ اللَّيْلِ، وَاخْتِمْ يَوْمَكَ بِذِكْرٍ وَاسْتِغْفَارٍ.',
+  };
+
+  static const Map<String, String> postPrayerSunnahDhikr = {
+    'الفجر':
+        'أَسْتَغْفِرُ اللَّهَ (3) • اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ • اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْماً نَافِعاً وَرِزْقاً طَيِّباً وَعَمَلاً مُتَقَبَّلاً.',
+    'الظهر':
+        'سُبْحَانَ اللَّهِ (33) • الْحَمْدُ لِلَّهِ (33) • اللَّهُ أَكْبَرُ (33) • لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.',
+    'العصر':
+        'أَسْتَغْفِرُ اللَّهِ الْعَظِيمَ الَّذِي لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ وَأَتُوبُ إِلَيْهِ • أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ.',
+    'المغرب':
+        'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ • اللَّهُمَّ أَجِرْنِي مِنَ النَّارِ (7 مرات بعد المغرب والفجر).',
+    'العشاء':
+        'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ • اللَّهُمَّ اغْفِرْ لِي ذَنْبِي كُلَّهُ دِقَّهُ وَجِلَّهُ.',
+  };
+}
+
+class AdhanAlertPayload {
+  final String id;
+  final String prayerName;
+  final String scheduledTimeLabel;
+  final String rewardText;
+  final String sunnahDhikrText;
+  final bool playAudio;
+
+  const AdhanAlertPayload({
+    required this.id,
+    required this.prayerName,
+    required this.scheduledTimeLabel,
+    required this.rewardText,
+    required this.sunnahDhikrText,
+    required this.playAudio,
+  });
+}
+
+class AdhanNotificationController {
+  static const String _adhanMasterEnabledKey = 'azkari_adhan_master_enabled_v1';
+  static const String _adhanDisabledPrayersKey = 'azkari_adhan_disabled_prayers_v1';
+  static const String _adhanAudioEnabledKey = 'azkari_adhan_audio_enabled_v1';
+
+  static final AudioPlayer _player = AudioPlayer();
+  static final StreamController<AdhanAlertPayload?> _activeAlertController =
+      StreamController<AdhanAlertPayload?>.broadcast();
+
+  static Timer? _backgroundWatchTimer;
+  static String? _lastTriggeredSlotKey;
+  static AdhanAlertPayload? _currentAlert;
+
+  static Stream<AdhanAlertPayload?> get activeAlertStream =>
+      _activeAlertController.stream;
+
+  static AdhanAlertPayload? get currentAlert => _currentAlert;
+
+  static Future<bool> isMasterEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_adhanMasterEnabledKey) ?? true;
+  }
+
+  static Future<void> setMasterEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_adhanMasterEnabledKey, enabled);
+    if (!enabled) {
+      await dismissActiveAlert(stopAudio: true);
+    }
+  }
+
+  static Future<bool> isAdhanAudioEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_adhanAudioEnabledKey) ?? true;
+  }
+
+  static Future<void> setAdhanAudioEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_adhanAudioEnabledKey, enabled);
+    if (!enabled) {
+      await _player.stop();
+    }
+  }
+
+  static Future<Set<String>> getDisabledPrayers() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_adhanDisabledPrayersKey);
+    if (raw == null || raw.isEmpty) return <String>{};
+    try {
+      final list = jsonDecode(raw);
+      if (list is List) {
+        return list.map((e) => e.toString()).toSet();
+      }
+    } catch (_) {}
+    return <String>{};
+  }
+
+  static Future<void> setPrayerEnabled(String prayerName, bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    final disabled = await getDisabledPrayers();
+    if (enabled) {
+      disabled.remove(prayerName);
+    } else {
+      disabled.add(prayerName);
+      if (_currentAlert?.prayerName == prayerName) {
+        await dismissActiveAlert(stopAudio: true);
+      }
+    }
+    await prefs.setString(_adhanDisabledPrayersKey, jsonEncode(disabled.toList()));
+  }
+
+  static Future<bool> isPrayerEnabled(String prayerName) async {
+    final master = await isMasterEnabled();
+    if (!master) return false;
+    final disabled = await getDisabledPrayers();
+    return !disabled.contains(prayerName);
+  }
+
+  // تشغيل مراقبة الوقت في الخلفية أثناء عمل التطبيق
+  static void startBackgroundWatch({
+    required Future<Map<String, TimeOfDay>> Function() loadPrayerTimesFn,
+  }) {
+    _backgroundWatchTimer?.cancel();
+    _backgroundWatchTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
+      await _checkAndTriggerDueAdhan(loadPrayerTimesFn);
+    });
+    // فحص فوري عند البدء
+    _checkAndTriggerDueAdhan(loadPrayerTimesFn);
+  }
+
+  static void stopBackgroundWatch() {
+    _backgroundWatchTimer?.cancel();
+    _backgroundWatchTimer = null;
+  }
+
+  static Future<void> _checkAndTriggerDueAdhan(
+    Future<Map<String, TimeOfDay>> Function() loadPrayerTimesFn,
+  ) async {
+    final masterEnabled = await isMasterEnabled();
+    if (!masterEnabled) return;
+
+    final now = DateTime.now();
+    final prayerTimes = await loadPrayerTimesFn();
+
+    for (final entry in prayerTimes.entries) {
+      final prayerName = entry.key;
+      final tod = entry.value;
+      if (tod.hour == now.hour && tod.minute == now.minute) {
+        final slotKey =
+            '${now.year}-${now.month}-${now.day}_${prayerName}_${tod.hour}:${tod.minute}';
+        if (_lastTriggeredSlotKey == slotKey) continue;
+
+        final enabledForPrayer = await isPrayerEnabled(prayerName);
+        if (!enabledForPrayer) continue;
+
+        _lastTriggeredSlotKey = slotKey;
+        final label =
+            '${tod.hour.toString().padLeft(2, '0')}:${tod.minute.toString().padLeft(2, '0')}';
+        await triggerAdhanAlert(
+          prayerName: prayerName,
+          scheduledTimeLabel: label,
+        );
+        break;
+      }
+    }
+  }
+
+  static Future<void> triggerAdhanAlert({
+    required String prayerName,
+    required String scheduledTimeLabel,
+  }) async {
+    final enabled = await isPrayerEnabled(prayerName);
+    if (!enabled) return;
+
+    final audioAllowed = await isAdhanAudioEnabled();
+    final reward = AdhanAudioRegistry.prayerVirtueAndReward[prayerName] ??
+        'حَيَّ عَلَى الصَّلَاةِ • حَيَّ عَلَى الْفَلَاحِ • أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ.';
+    final sunnah = AdhanAudioRegistry.postPrayerSunnahDhikr[prayerName] ??
+        'أَسْتَغْفِرُ اللَّهَ • سُبْحَانَ اللَّهِ • الْحَمْدُ لِلَّهِ • اللَّهُ أَكْبَرُ.';
+
+    final payload = AdhanAlertPayload(
+      id: 'adhan_${prayerName}_${DateTime.now().millisecondsSinceEpoch}',
+      prayerName: prayerName,
+      scheduledTimeLabel: scheduledTimeLabel,
+      rewardText: reward,
+      sunnahDhikrText: sunnah,
+      playAudio: audioAllowed,
+    );
+
+    _currentAlert = payload;
+    if (!_activeAlertController.isClosed) {
+      _activeAlertController.add(payload);
+    }
+
+    if (audioAllowed) {
+      await playAdhanAudio();
+    }
+  }
+
+  static Future<void> playAdhanAudio() async {
+    try {
+      await _player.stop();
+      await _player.play(AssetSource(AdhanAudioRegistry.adhanPlayerSourcePath));
+    } catch (_) {}
+  }
+
+  static Future<void> stopAdhanAudio() async {
+    try {
+      await _player.stop();
+    } catch (_) {}
+  }
+
+  // إلغاء وإيقاف الأذان والإشعار من داخل الإشعار نفسه
+  static Future<void> dismissActiveAlert({bool stopAudio = true}) async {
+    if (stopAudio) {
+      await stopAdhanAudio();
+    }
+    _currentAlert = null;
+    if (!_activeAlertController.isClosed) {
+      _activeAlertController.add(null);
+    }
+  }
+
+  // إلغاء تنبيه هذه الصلاة تحديداً من داخل بطاقة الإشعار
+  static Future<void> disableThisPrayerFromAlert(String prayerName) async {
+    await setPrayerEnabled(prayerName, false);
+    await dismissActiveAlert(stopAudio: true);
+  }
+}
+
+class AdhanBannerCard extends StatelessWidget {
+  final AdhanAlertPayload alert;
+  final VoidCallback onDismissOnly;
+  final VoidCallback onDisablePrayer;
+  final VoidCallback onOpenTasbihOrDhikr;
+
+  const AdhanBannerCard({
+    super.key,
+    required this.alert,
+    required this.onDismissOnly,
+    required this.onDisablePrayer,
+    required this.onOpenTasbihOrDhikr,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Material(
+        elevation: 10,
+        borderRadius: BorderRadius.circular(22),
+        color: theme.cardColor,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: primary.withOpacity(0.65), width: 1.6),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: primary.withOpacity(0.14),
+                    child: Icon(Icons.mosque_rounded, color: primary),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'حان الآن موعد أذان ${alert.prayerName} (${alert.scheduledTimeLabel})',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'استعد للصلاة واغتنم أجر الوقت والذكر',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'إغلاق وإيقاف الصوت',
+                    onPressed: onDismissOnly,
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: primary.withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'فضل الوقت: ${alert.rewardText}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'ذكر ما بعد الصلاة: ${alert.sunnahDhikrText}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.end,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: onDisablePrayer,
+                    icon: const Icon(Icons.notifications_off_outlined, size: 18),
+                    label: Text('إلغاء أذان ${alert.prayerName}'),
+                  ),
+                  TextButton.icon(
+                    onPressed: onDismissOnly,
+                    icon: const Icon(Icons.volume_off_rounded, size: 18),
+                    label: const Text('إيقاف الأذان الآن'),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: onOpenTasbihOrDhikr,
+                    icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                    label: const Text('أذكار ما بعد الصلاة'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
