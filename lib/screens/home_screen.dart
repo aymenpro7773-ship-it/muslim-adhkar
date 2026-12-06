@@ -10,14 +10,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../data/adhkar/after_prayer_adhkar.dart' as after_prayer_mod;
-import '../data/adhkar/evening_adhkar.dart' as evening_mod;
-import '../data/adhkar/istikhara_adhkar.dart' as istikhara_mod;
-import '../data/adhkar/kahf_friday_adhkar.dart' as friday_mod;
-import '../data/adhkar/maathura_supplications.dart' as maathura_mod;
-import '../data/adhkar/morning_adhkar.dart' as morning_mod;
-import '../data/adhkar/ruqyah_adhkar.dart' as ruqyah_mod;
-import '../data/adhkar/travel_adhkar.dart' as travel_mod;
+import '../data/adhkar/adhkar_bundle.dart';
 import '../services/adhan_service.dart';
 import '../services/azkari_hub_service.dart';
 import '../services/notification_service.dart';
@@ -535,11 +528,15 @@ class AdhkarSectionTab extends StatefulWidget {
 
 class _AdhkarSectionTabState extends State<AdhkarSectionTab> {
   int _selectedSection = 0;
+  bool _loading = true;
+  List<DhikrRecord> _allRecords = const [];
 
   @override
   void initState() {
     super.initState();
-    _selectedSection = widget.initialSectionIndex.clamp(0, 6);
+    _selectedSection =
+        widget.initialSectionIndex.clamp(0, AdhkarBundleRepository.categories.length - 1);
+    _loadBundle();
   }
 
   @override
@@ -547,44 +544,39 @@ class _AdhkarSectionTabState extends State<AdhkarSectionTab> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialSectionIndex != widget.initialSectionIndex) {
       setState(() {
-        _selectedSection = widget.initialSectionIndex.clamp(0, 6);
+        _selectedSection = widget.initialSectionIndex
+            .clamp(0, AdhkarBundleRepository.categories.length - 1);
       });
     }
   }
 
-  List<String> _sectionTexts(int idx) {
-    switch (idx) {
-      case 0:
-        return morning_mod.morningAdhkar
-            .map((e) => e.text)
-            .toList(growable: false);
-      case 1:
-        return evening_mod.eveningAdhkar
-            .map((e) => e.text)
-            .toList(growable: false);
-      case 2:
-        return [
-          ...after_prayer_mod.afterPrayerAdhkar.map((e) => e.text),
-          ...maathura_mod.maathuraSupplications.map((e) => e.text),
-        ];
-      case 3:
-        return travel_mod.travelAdhkar
-            .map((e) => e.text)
-            .toList(growable: false);
-      case 4:
-        return istikhara_mod.istikharaAdhkar
-            .map((e) => e.text)
-            .toList(growable: false);
-      case 5:
-        return friday_mod.kahfFridayAdhkar
-            .map((e) => e.text)
-            .toList(growable: false);
-      case 6:
-      default:
-        return ruqyah_mod.ruqyahAdhkar
-            .map((e) => e.text)
-            .toList(growable: false);
+  Future<void> _loadBundle() async {
+    setState(() => _loading = true);
+    try {
+      final records = await AdhkarBundleRepository.loadAll();
+      if (!mounted) return;
+      setState(() {
+        _allRecords = records;
+        _loading = false;
+      });
+    } catch (_) {
+      final fallback = AdhkarBundleRepository.buildDefaultBundle();
+      if (!mounted) return;
+      setState(() {
+        _allRecords = fallback;
+        _loading = false;
+      });
     }
+  }
+
+  Future<void> _restoreDefaultBundle() async {
+    setState(() => _loading = true);
+    final restored = await AdhkarBundleRepository.restoreDefaults();
+    if (!mounted) return;
+    setState(() {
+      _allRecords = restored;
+      _loading = false;
+    });
   }
 
   @override
@@ -594,17 +586,14 @@ class _AdhkarSectionTabState extends State<AdhkarSectionTab> {
         isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
     final Color cardColor = isDark ? AppColors.darkCard : AppColors.lightCard;
     final Color textColor = isDark ? AppColors.darkText : AppColors.lightText;
+    final Color subtextColor =
+        isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
-    const titles = [
-      'أذكار الصباح',
-      'أذكار المساء',
-      'الأدعية المأثورة',
-      'دعاء السفر',
-      'دعاء الاستخارة',
-      'أذكار الجمعة',
-      'الرقية الشرعية',
-    ];
-    final items = _sectionTexts(_selectedSection);
+    final categories = AdhkarBundleRepository.categories;
+    final activeCategory = categories[_selectedSection];
+    final items = _allRecords
+        .where((r) => r.category == activeCategory)
+        .toList(growable: false);
 
     return Column(
       children: [
@@ -613,12 +602,12 @@ class _AdhkarSectionTabState extends State<AdhkarSectionTab> {
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             scrollDirection: Axis.horizontal,
-            itemCount: titles.length,
+            itemCount: categories.length,
             separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (_, i) {
               final selected = i == _selectedSection;
               return ChoiceChip(
-                label: Text(titles[i]),
+                label: Text(categories[i]),
                 selected: selected,
                 selectedColor: primary.withOpacity(0.2),
                 onSelected: (_) => setState(() => _selectedSection = i),
@@ -626,42 +615,93 @@ class _AdhkarSectionTabState extends State<AdhkarSectionTab> {
             },
           ),
         ),
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.all(14),
-            itemCount: items.length,
-            itemBuilder: (_, i) {
-              return Card(
-                color: cardColor,
-                margin: const EdgeInsets.only(bottom: 10),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        items[i],
-                        style: GoogleFonts.amiri(
-                          fontSize: 19,
-                          height: 1.7,
-                          color: textColor,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: widget.onDhikrCompleted,
-                          icon: const Icon(Icons.check_circle_outline),
-                          label: const Text('تم الذكر'),
-                        ),
-                      ),
-                    ],
-                  ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '$activeCategory (${items.length})',
+                style: GoogleFonts.cairo(
+                  fontWeight: FontWeight.bold,
+                  color: primary,
                 ),
-              );
-            },
+              ),
+              TextButton.icon(
+                onPressed: _restoreDefaultBundle,
+                icon: const Icon(Icons.restore_rounded, size: 18),
+                label: const Text('استعادة الأذكار الافتراضية'),
+              ),
+            ],
           ),
+        ),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : items.isEmpty
+                  ? Center(
+                      child: Text(
+                        'لا توجد أذكار في هذا القسم حالياً',
+                        style: GoogleFonts.cairo(color: subtextColor),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.all(14),
+                      itemCount: items.length,
+                      itemBuilder: (_, i) {
+                        final entry = items[i];
+                        return Card(
+                          color: cardColor,
+                          margin: const EdgeInsets.only(bottom: 10),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  entry.text,
+                                  style: GoogleFonts.amiri(
+                                    fontSize: 19,
+                                    height: 1.75,
+                                    color: textColor,
+                                  ),
+                                ),
+                                if (entry.reward.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    entry.reward,
+                                    style: GoogleFonts.cairo(
+                                      fontSize: 12,
+                                      color: subtextColor,
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 8),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'التكرار: ${entry.count}',
+                                      style: GoogleFonts.cairo(
+                                        fontWeight: FontWeight.bold,
+                                        color: primary,
+                                      ),
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: widget.onDhikrCompleted,
+                                      icon: const Icon(
+                                          Icons.check_circle_outline),
+                                      label: const Text('تم الذكر'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
         ),
       ],
     );
@@ -683,12 +723,14 @@ class TasbihCounterTab extends StatefulWidget {
 }
 
 class _TasbihCounterTabState extends State<TasbihCounterTab> {
+  static const String _tasbihPrefsKey = 'azkari_tasbih_counter_v1';
   int _count = 0;
 
   @override
   void initState() {
     super.initState();
     _count = widget.initialCount;
+    _loadSavedCount();
   }
 
   @override
@@ -699,16 +741,31 @@ class _TasbihCounterTabState extends State<TasbihCounterTab> {
     }
   }
 
+  Future<void> _loadSavedCount() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getInt(_tasbihPrefsKey) ?? 0;
+    final fromHub = await AzkariHubService.getTasbihCount();
+    final best = saved > fromHub ? saved : fromHub;
+    if (!mounted) return;
+    if (best > _count) {
+      setState(() => _count = best);
+      widget.onCountChanged(_count);
+    }
+  }
+
   Future<void> _increment() async {
-    setState(() => _count++);
-    await AzkariHubService.setTasbihCount(_count);
+    final next = _count + 1;
+    setState(() => _count = next);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_tasbihPrefsKey, next);
     await AzkariHubService.recordDailyActivity(tasbihDelta: 1);
-    widget.onCountChanged(_count);
+    widget.onCountChanged(next);
   }
 
   Future<void> _reset() async {
     setState(() => _count = 0);
-    await AzkariHubService.setTasbihCount(0);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_tasbihPrefsKey, 0);
     widget.onCountChanged(0);
   }
 
@@ -731,7 +788,7 @@ class _TasbihCounterTabState extends State<TasbihCounterTab> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+                  'سبحان الله وبحمده',
                   style: GoogleFonts.amiri(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
@@ -1119,11 +1176,12 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
     const quickSections = [
       ('أذكار الصباح', Icons.wb_sunny_outlined, 0),
       ('أذكار المساء', Icons.nights_stay_outlined, 1),
-      ('الأدعية المأثورة', Icons.auto_awesome_outlined, 2),
-      ('دعاء السفر', Icons.flight_takeoff_rounded, 3),
-      ('دعاء الاستخارة', Icons.star_outline_rounded, 4),
-      ('أذكار الجمعة', Icons.mosque_outlined, 5),
-      ('الرقية الشرعية', Icons.shield_outlined, 6),
+      ('أذكار بعد الصلاة', Icons.mosque_outlined, 2),
+      ('الرقية الشرعية', Icons.shield_outlined, 3),
+      ('الكهف والجمعة', Icons.menu_book_outlined, 4),
+      ('أدعية مأثورة', Icons.auto_awesome_outlined, 5),
+      ('الاستخارة', Icons.star_outline_rounded, 6),
+      ('دعاء السفر', Icons.flight_takeoff_rounded, 7),
     ];
 
     return ListView(
