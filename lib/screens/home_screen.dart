@@ -10,14 +10,19 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/adhkar/after_prayer_adhkar.dart' as after_prayer_mod;
+import '../data/adhkar/evening_adhkar.dart' as evening_mod;
+import '../data/adhkar/istikhara_adhkar.dart' as istikhara_mod;
+import '../data/adhkar/kahf_friday_adhkar.dart' as friday_mod;
+import '../data/adhkar/maathura_supplications.dart' as maathura_mod;
+import '../data/adhkar/morning_adhkar.dart' as morning_mod;
+import '../data/adhkar/ruqyah_adhkar.dart' as ruqyah_mod;
+import '../data/adhkar/travel_adhkar.dart' as travel_mod;
 import '../services/adhan_service.dart';
 import '../services/azkari_hub_service.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
-import 'adhkar_list_screen.dart';
-import 'alerts_screen.dart';
 import 'settings_screen.dart';
-import 'tasbih_screen.dart';
 
 class DailyStoryItem {
   final String title;
@@ -191,6 +196,16 @@ class _HomeScreenState extends State<HomeScreen> {
     await prefs.setString(_prefsKey, jsonEncode(payload));
   }
 
+  Future<void> _recordDhikrCompletion() async {
+    await AzkariHubService.recordDailyActivity(adhkarDelta: 1);
+    final stats = await AzkariHubService.getTotalStats();
+    if (!mounted) return;
+    setState(() {
+      _completedDhikrCount =
+          stats['adhkarCompleted'] ?? (_completedDhikrCount + 1);
+    });
+  }
+
   Future<void> _requestOverlayPermission() async {
     try {
       await _overlayChannel.invokeMethod('requestOverlayPermission');
@@ -327,9 +342,26 @@ class _HomeScreenState extends State<HomeScreen> {
         onOpenAlerts: () => setState(() => _currentIndex = 3),
         onOpenQibla: _openQiblaSheet,
       ),
-      AdhkarListScreen(initialCategoryIndex: _adhkarSectionIndex),
-      const TasbihScreen(),
-      const AlertsScreen(),
+      AdhkarSectionTab(
+        initialSectionIndex: _adhkarSectionIndex,
+        onDhikrCompleted: _recordDhikrCompletion,
+      ),
+      TasbihCounterTab(
+        initialCount: _totalTasbihCount,
+        onCountChanged: (newTotal) {
+          if (mounted) setState(() => _totalTasbihCount = newTotal);
+        },
+      ),
+      AlertsControlTab(
+        config: _config,
+        onRequestOverlayPermission: _requestOverlayPermission,
+        onOpenFullSettings: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const SettingsScreen()),
+          ).then((_) => _loadStatsAndConfig());
+        },
+      ),
       MoreSettingsHubTab(
         themeMode: _themeMode,
         fontFamily: _fontFamily,
@@ -483,6 +515,330 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class AdhkarSectionTab extends StatefulWidget {
+  final int initialSectionIndex;
+  final Future<void> Function() onDhikrCompleted;
+
+  const AdhkarSectionTab({
+    super.key,
+    required this.initialSectionIndex,
+    required this.onDhikrCompleted,
+  });
+
+  @override
+  State<AdhkarSectionTab> createState() => _AdhkarSectionTabState();
+}
+
+class _AdhkarSectionTabState extends State<AdhkarSectionTab> {
+  int _selectedSection = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedSection = widget.initialSectionIndex.clamp(0, 6);
+  }
+
+  @override
+  void didUpdateWidget(covariant AdhkarSectionTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialSectionIndex != widget.initialSectionIndex) {
+      setState(() {
+        _selectedSection = widget.initialSectionIndex.clamp(0, 6);
+      });
+    }
+  }
+
+  List<String> _sectionTexts(int idx) {
+    switch (idx) {
+      case 0:
+        return morning_mod.morningAdhkar
+            .map((e) => e.text)
+            .toList(growable: false);
+      case 1:
+        return evening_mod.eveningAdhkar
+            .map((e) => e.text)
+            .toList(growable: false);
+      case 2:
+        return [
+          ...after_prayer_mod.afterPrayerAdhkar.map((e) => e.text),
+          ...maathura_mod.maathuraSupplications.map((e) => e.text),
+        ];
+      case 3:
+        return travel_mod.travelAdhkar
+            .map((e) => e.text)
+            .toList(growable: false);
+      case 4:
+        return istikhara_mod.istikharaAdhkar
+            .map((e) => e.text)
+            .toList(growable: false);
+      case 5:
+        return friday_mod.kahfFridayAdhkar
+            .map((e) => e.text)
+            .toList(growable: false);
+      case 6:
+      default:
+        return ruqyah_mod.ruqyahAdhkar
+            .map((e) => e.text)
+            .toList(growable: false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color primary =
+        isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
+    final Color cardColor = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final Color textColor = isDark ? AppColors.darkText : AppColors.lightText;
+
+    const titles = [
+      'أذكار الصباح',
+      'أذكار المساء',
+      'الأدعية المأثورة',
+      'دعاء السفر',
+      'دعاء الاستخارة',
+      'أذكار الجمعة',
+      'الرقية الشرعية',
+    ];
+    final items = _sectionTexts(_selectedSection);
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 54,
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            scrollDirection: Axis.horizontal,
+            itemCount: titles.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) {
+              final selected = i == _selectedSection;
+              return ChoiceChip(
+                label: Text(titles[i]),
+                selected: selected,
+                selectedColor: primary.withOpacity(0.2),
+                onSelected: (_) => setState(() => _selectedSection = i),
+              );
+            },
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.all(14),
+            itemCount: items.length,
+            itemBuilder: (_, i) {
+              return Card(
+                color: cardColor,
+                margin: const EdgeInsets.only(bottom: 10),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        items[i],
+                        style: GoogleFonts.amiri(
+                          fontSize: 19,
+                          height: 1.7,
+                          color: textColor,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: widget.onDhikrCompleted,
+                          icon: const Icon(Icons.check_circle_outline),
+                          label: const Text('تم الذكر'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class TasbihCounterTab extends StatefulWidget {
+  final int initialCount;
+  final ValueChanged<int> onCountChanged;
+
+  const TasbihCounterTab({
+    super.key,
+    required this.initialCount,
+    required this.onCountChanged,
+  });
+
+  @override
+  State<TasbihCounterTab> createState() => _TasbihCounterTabState();
+}
+
+class _TasbihCounterTabState extends State<TasbihCounterTab> {
+  int _count = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _count = widget.initialCount;
+  }
+
+  @override
+  void didUpdateWidget(covariant TasbihCounterTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialCount > _count) {
+      _count = widget.initialCount;
+    }
+  }
+
+  Future<void> _increment() async {
+    setState(() => _count++);
+    await AzkariHubService.setTasbihCount(_count);
+    await AzkariHubService.recordDailyActivity(tasbihDelta: 1);
+    widget.onCountChanged(_count);
+  }
+
+  Future<void> _reset() async {
+    setState(() => _count = 0);
+    await AzkariHubService.setTasbihCount(0);
+    widget.onCountChanged(0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color primary =
+        isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
+    final Color cardColor = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final Color textColor = isDark ? AppColors.darkText : AppColors.lightText;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Card(
+          color: cardColor,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+                  style: GoogleFonts.amiri(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: primary,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  '$_count',
+                  style: GoogleFonts.cairo(
+                    fontSize: 44,
+                    fontWeight: FontWeight.bold,
+                    color: textColor,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton.icon(
+                  onPressed: _increment,
+                  icon: const Icon(Icons.fingerprint, size: 26),
+                  label: const Text('تسبيح'),
+                ),
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: _reset,
+                  child: const Text('تصفير العداد'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AlertsControlTab extends StatelessWidget {
+  final AzkariSettingsConfig config;
+  final Future<void> Function() onRequestOverlayPermission;
+  final VoidCallback onOpenFullSettings;
+
+  const AlertsControlTab({
+    super.key,
+    required this.config,
+    required this.onRequestOverlayPermission,
+    required this.onOpenFullSettings,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color primary =
+        isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
+    final Color cardColor = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final Color textColor = isDark ? AppColors.darkText : AppColors.lightText;
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        Card(
+          color: cardColor,
+          child: ListTile(
+            leading: Icon(Icons.mosque_rounded, color: primary),
+            title: Text(
+              'تجربة تنبيه الأذان الآن',
+              style: GoogleFonts.cairo(
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+            ),
+            subtitle: const Text('عرض بطاقة الأذان والفضل والذكر فوراً'),
+            onTap: () => AdhanNotificationController.triggerAdhanAlert(
+              prayerName: 'المغرب',
+              scheduledTimeLabel: '05:36 م',
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          color: cardColor,
+          child: ListTile(
+            leading: Icon(Icons.layers_rounded, color: primary),
+            title: Text(
+              'صلاحية الظهور فوق التطبيقات',
+              style: GoogleFonts.cairo(
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+            ),
+            onTap: onRequestOverlayPermission,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          color: cardColor,
+          child: ListTile(
+            leading: Icon(Icons.settings_rounded, color: primary),
+            title: Text(
+              'فتح إعدادات الأذان والتنبيهات التفصيلية',
+              style: GoogleFonts.cairo(
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+            ),
+            onTap: onOpenFullSettings,
+          ),
+        ),
+      ],
     );
   }
 }
