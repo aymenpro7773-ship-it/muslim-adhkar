@@ -2,37 +2,35 @@ import 'dart:convert';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../theme/app_theme.dart';
+import '../../data/adhkar/adhkar_bundle.dart';
 
 class AdhkarTextFileSpec {
   final String key;
   final String title;
   final String fileName;
-  final List<String> candidatePaths;
+  final String category;
   final String? audioTitle;
   final String? reciterName;
-  final String? defaultAudioUrl;
   final String? localAudioAsset;
 
   const AdhkarTextFileSpec({
     required this.key,
     required this.title,
     required this.fileName,
-    required this.candidatePaths,
+    required this.category,
     this.audioTitle,
     this.reciterName,
-    this.defaultAudioUrl,
     this.localAudioAsset,
   });
 
   bool get hasDedicatedTopAudio =>
       audioTitle != null &&
       reciterName != null &&
-      (defaultAudioUrl != null || localAudioAsset != null);
+      localAudioAsset != null;
 }
 
 class AdhkarEntryRecord {
@@ -119,140 +117,84 @@ class _AdhkarTabState extends State<AdhkarTab> {
   static const String _customAudiosKey =
       'azkari_custom_adhkar_audios_v1';
 
-  // الملفات النصية الأحد عشر والصوتيات الأربعة
-  static const List<AdhkarTextFileSpec> _elevenTextFiles = [
+  static const String _replacedEntriesKey =
+      'azkari_replaced_adhkar_entries_v1';
+
+  static const List<AdhkarTextFileSpec> _adhkarFiles = [
     AdhkarTextFileSpec(
       key: 'morning',
       title: 'أذكار الصباح',
-      fileName: 'morning_adhkar.txt',
-      candidatePaths: [
-        'assets/adhkar/morning_adhkar.txt',
-        'assets/texts/morning_adhkar.txt',
-        'assets/data/morning_adhkar.txt',
-      ],
+      category: 'أذكار الصباح',
+      fileName: 'morning_adhkar.dart',
       audioTitle: 'تشغيل صوت أذكار الصباح',
-      reciterName: 'الشيخ العفاسي',
-      defaultAudioUrl: 'https://server8.mp3quran.net/afs/112.mp3',
-      localAudioAsset: 'audio/morning_afasy.mp3',
+      reciterName: 'مشاري العفاسي',
+      localAudioAsset: 'audio/morning_adhkar.mp3',
     ),
     AdhkarTextFileSpec(
       key: 'evening',
       title: 'أذكار المساء',
-      fileName: 'evening_adhkar.txt',
-      candidatePaths: [
-        'assets/adhkar/evening_adhkar.txt',
-        'assets/texts/evening_adhkar.txt',
-        'assets/data/evening_adhkar.txt',
-      ],
+      category: 'أذكار المساء',
+      fileName: 'evening_adhkar.dart',
       audioTitle: 'تشغيل صوت أذكار المساء',
-      reciterName: 'الشيخ العفاسي',
-      defaultAudioUrl: 'https://server8.mp3quran.net/afs/113.mp3',
-      localAudioAsset: 'audio/evening_afasy.mp3',
-    ),
-    AdhkarTextFileSpec(
-      key: 'ruqyah',
-      title: 'الرقية الشرعية',
-      fileName: 'ruqyah_adhkar.txt',
-      candidatePaths: [
-        'assets/adhkar/ruqyah_adhkar.txt',
-        'assets/texts/ruqyah_adhkar.txt',
-        'assets/data/ruqyah_adhkar.txt',
-      ],
-      audioTitle: 'تشغيل الرقية الشرعية',
-      reciterName: 'الشيخ طارق محمد',
-      defaultAudioUrl: 'https://server12.mp3quran.net/maher/114.mp3',
-      localAudioAsset: 'audio/ruqyah_tariq.mp3',
-    ),
-    AdhkarTextFileSpec(
-      key: 'friday_kahf',
-      title: 'الجمعة وسورة الكهف',
-      fileName: 'friday_kahf_adhkar.txt',
-      candidatePaths: [
-        'assets/adhkar/friday_kahf_adhkar.txt',
-        'assets/texts/friday_kahf_adhkar.txt',
-        'assets/data/friday_kahf_adhkar.txt',
-      ],
-      audioTitle: 'تشغيل الجمعة / سورة الكهف',
-      reciterName: 'الشيخ محمد ديبروف',
-      defaultAudioUrl: 'https://server8.mp3quran.net/018.mp3',
-      localAudioAsset: 'audio/friday_dibrov.mp3',
+      reciterName: 'مشاري العفاسي',
+      localAudioAsset: 'audio/evening_adhkar.mp3',
     ),
     AdhkarTextFileSpec(
       key: 'after_prayer',
       title: 'أذكار بعد الصلاة',
-      fileName: 'after_prayer_adhkar.txt',
-      candidatePaths: [
-        'assets/adhkar/after_prayer_adhkar.txt',
-        'assets/texts/after_prayer_adhkar.txt',
-        'assets/data/after_prayer_adhkar.txt',
-      ],
+      category: 'أذكار بعد الصلاة',
+      fileName: 'after_prayer_adhkar.dart',
     ),
     AdhkarTextFileSpec(
-      key: 'sleep_wake',
-      title: 'النوم والاستيقاظ',
-      fileName: 'sleep_wake_adhkar.txt',
-      candidatePaths: [
-        'assets/adhkar/sleep_wake_adhkar.txt',
-        'assets/texts/sleep_wake_adhkar.txt',
-        'assets/data/sleep_wake_adhkar.txt',
-      ],
+      key: 'ruqyah',
+      title: 'الرقية الشرعية',
+      category: 'الرقية الشرعية',
+      fileName: 'ruqyah_adhkar.dart',
+      audioTitle: 'تشغيل الرقية الشرعية',
+      reciterName: 'طارق محمد',
+      localAudioAsset: 'audio/ruqyah.mp3',
     ),
     AdhkarTextFileSpec(
-      key: 'quran_prophetic',
-      title: 'أدعية قرآنية ونبوية',
-      fileName: 'quran_prophetic_duas.txt',
-      candidatePaths: [
-        'assets/adhkar/quran_prophetic_duas.txt',
-        'assets/texts/quran_prophetic_duas.txt',
-        'assets/data/quran_prophetic_duas.txt',
-      ],
+      key: 'friday_kahf',
+      title: 'الكهف والجمعة',
+      category: 'الكهف والجمعة',
+      fileName: 'kahf_friday_adhkar.dart',
+      audioTitle: 'تشغيل سورة الكهف',
+      reciterName: 'محمد ديبروف',
+      localAudioAsset: 'audio/kahf_dibrov.mp3',
     ),
     AdhkarTextFileSpec(
-      key: 'enter_exit',
-      title: 'دخول وخروج المنزل والمسجد',
-      fileName: 'enter_exit_adhkar.txt',
-      candidatePaths: [
-        'assets/adhkar/enter_exit_adhkar.txt',
-        'assets/texts/enter_exit_adhkar.txt',
-        'assets/data/enter_exit_adhkar.txt',
-      ],
+      key: 'maathura',
+      title: 'أدعية مأثورة',
+      category: 'أدعية مأثورة',
+      fileName: 'maathura_supplications.dart',
     ),
     AdhkarTextFileSpec(
-      key: 'food_travel',
-      title: 'الطعام والسفر',
-      fileName: 'food_travel_adhkar.txt',
-      candidatePaths: [
-        'assets/adhkar/food_travel_adhkar.txt',
-        'assets/texts/food_travel_adhkar.txt',
-        'assets/data/food_travel_adhkar.txt',
-      ],
+      key: 'istikhara',
+      title: 'الاستخارة',
+      category: 'الاستخارة',
+      fileName: 'istikhara_adhkar.dart',
     ),
     AdhkarTextFileSpec(
-      key: 'istighfar_tasbih',
-      title: 'الاستغفار والتسبيح',
-      fileName: 'istighfar_tasbih_adhkar.txt',
-      candidatePaths: [
-        'assets/adhkar/istighfar_tasbih_adhkar.txt',
-        'assets/texts/istighfar_tasbih_adhkar.txt',
-        'assets/data/istighfar_tasbih_adhkar.txt',
-      ],
+      key: 'travel',
+      title: 'دعاء السفر',
+      category: 'دعاء السفر',
+      fileName: 'travel_adhkar.dart',
     ),
     AdhkarTextFileSpec(
-      key: 'general',
-      title: 'أذكار متنوعة',
-      fileName: 'general_adhkar.txt',
-      candidatePaths: [
-        'assets/adhkar/general_adhkar.txt',
-        'assets/texts/general_adhkar.txt',
-        'assets/data/general_adhkar.txt',
-      ],
+      key: 'my_notifications',
+      title: 'أذكاري',
+      category: 'أذكاري',
+      fileName: 'adhkar_my_notifications.dart',
     ),
   ];
 
   final AudioPlayer _player = AudioPlayer();
 
   int _selectedIndex = 0;
+
   bool _loading = true;
+  bool _isPaused = false;
 
   Map<String, bool> _fileLinkedStatus = {};
   Map<String, String> _resolvedFilePaths = {};
@@ -261,6 +203,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   Map<String, String> _customAudioUrlsByFileKey = {};
 
+  Map<String, List<AdhkarEntryRecord>> _unmappedLegacyEntries = {};
+
+  Map<String, List<String>> _replacedBaseIds = {};
+
   String? _playingKey;
 
   @override
@@ -268,14 +214,17 @@ class _AdhkarTabState extends State<AdhkarTab> {
     super.initState();
 
     _selectedIndex = widget.initialCategoryIndex
-        .clamp(0, _elevenTextFiles.length - 1)
+        .clamp(0, _adhkarFiles.length - 1)
         .toInt();
 
-    _loadAllElevenFilesAndOverrides();
+    _loadAllAdhkar();
 
     _player.onPlayerComplete.listen((_) {
       if (mounted) {
-        setState(() => _playingKey = null);
+        setState(() {
+          _playingKey = null;
+          _isPaused = false;
+        });
       }
     });
   }
@@ -288,7 +237,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         widget.initialCategoryIndex) {
       setState(() {
         _selectedIndex = widget.initialCategoryIndex
-            .clamp(0, _elevenTextFiles.length - 1)
+            .clamp(0, _adhkarFiles.length - 1)
             .toInt();
       });
     }
@@ -296,283 +245,209 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   @override
   void dispose() {
-    _player.stop();
     _player.dispose();
     super.dispose();
   }
 
-  List<AdhkarEntryRecord> _parseTextFileContent(
-    String rawText,
-    String fileKey,
-  ) {
-    final blocks = rawText
-        .split(RegExp(r'\n\s*\n+|---+\s*\n'))
-        .map((b) => b.trim())
-        .where((b) => b.isNotEmpty)
-        .toList();
+  String _keyForCategory(String category) {
+    for (final spec in _adhkarFiles) {
+      if (spec.category == category) {
+        return spec.key;
+      }
+    }
 
-    final parsed = <AdhkarEntryRecord>[];
+    return '';
+  }
 
-    for (int i = 0; i < blocks.length; i++) {
-      final lines = blocks[i]
-          .split('\n')
-          .map((l) => l.trim())
-          .where((l) => l.isNotEmpty)
-          .toList();
+  Future<void> _loadAllAdhkar() async {
+    if (mounted) {
+      setState(() => _loading = true);
+    }
 
-      if (lines.isEmpty) continue;
+    try {
+      final prefs = await SharedPreferences.getInstance();
 
-      int count = 1;
-      String reward = '';
+      // تحميل البيانات الأصلية من ملفات Dart.
+      final defaultBundle =
+          AdhkarBundleRepository.buildDefaultBundle();
 
-      final bodyLines = <String>[];
+      final entriesMap = <String, List<AdhkarEntryRecord>>{};
 
-      for (final line in lines) {
-        final countMatch = RegExp(
-          r'^(?:العدد|التكرار|عدد)\s*[:：]\s*(\d+)',
-        ).firstMatch(line);
-
-        if (countMatch != null) {
-          count = int.tryParse(countMatch.group(1) ?? '1') ?? 1;
-          continue;
-        }
-
-        if (line.startsWith('الفضل') ||
-            line.startsWith('المصدر') ||
-            line.startsWith('فائدة')) {
-          reward = reward.isEmpty ? line : '$reward • $line';
-          continue;
-        }
-
-        bodyLines.add(line);
+      for (final spec in _adhkarFiles) {
+        entriesMap[spec.key] = [];
       }
 
-      final text = bodyLines.join('\n').trim();
+      for (final item in defaultBundle) {
+        final key = _keyForCategory(item.category);
 
-      if (text.isNotEmpty) {
-        parsed.add(
+        if (key.isEmpty) continue;
+
+        entriesMap[key]!.add(
           AdhkarEntryRecord(
-            id: '${fileKey}_txt_$i',
-            fileKey: fileKey,
-            text: text,
-            count: count < 1 ? 1 : count,
-            reward: reward,
+            id: item.id,
+            fileKey: key,
+            text: item.text,
+            count: item.count,
+            reward: item.reward,
           ),
         );
       }
-    }
 
-    return parsed;
-  }
+      // تحميل الأذكار المخصصة القديمة.
+      final customEntriesByKey =
+          <String, List<AdhkarEntryRecord>>{};
 
-  Future<List<AdhkarEntryRecord>> _loadFallbackFromJson(
-    AdhkarTextFileSpec spec,
-  ) async {
-    try {
-      final rawJson =
-          await rootBundle.loadString('assets/data/adhkar.json');
+      final customEntriesRaw =
+          prefs.getString(_customEntriesKey);
 
-      final decoded = jsonDecode(rawJson);
+      if (customEntriesRaw != null &&
+          customEntriesRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(customEntriesRaw);
 
-      if (decoded is! List) return const [];
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              if (value is! List) return;
 
-      final matches = <AdhkarEntryRecord>[];
+              final list = <AdhkarEntryRecord>[];
 
-      for (int i = 0; i < decoded.length; i++) {
-        final row = decoded[i];
-
-        if (row is! Map<String, dynamic>) continue;
-
-        final cat = (row['category'] ?? '').toString();
-        final text = (row['text'] ?? '').toString().trim();
-
-        if (text.isEmpty) continue;
-
-        if (_matchesSpecCategory(spec.key, cat)) {
-          matches.add(
-            AdhkarEntryRecord(
-              id: '${spec.key}_json_$i',
-              fileKey: spec.key,
-              text: text,
-              count: (row['count'] as num?)?.toInt() ?? 1,
-              reward: (row['reward'] ?? '').toString(),
-            ),
-          );
-        }
-      }
-
-      return matches;
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  bool _matchesSpecCategory(String key, String category) {
-    switch (key) {
-      case 'morning':
-        return category.contains('الصباح');
-
-      case 'evening':
-        return category.contains('المساء');
-
-      case 'ruqyah':
-        return category.contains('الرقية');
-
-      case 'friday_kahf':
-        return category.contains('الجمعة') ||
-            category.contains('الكهف');
-
-      case 'after_prayer':
-        return category.contains('الصلاة');
-
-      case 'sleep_wake':
-        return category.contains('النوم') ||
-            category.contains('الاستيقاظ');
-
-      case 'quran_prophetic':
-        return category.contains('قرآنية') ||
-            category.contains('أدعية');
-
-      case 'enter_exit':
-        return category.contains('دخول') ||
-            category.contains('خروج');
-
-      case 'food_travel':
-        return category.contains('الطعام') ||
-            category.contains('السفر');
-
-      case 'istighfar_tasbih':
-        return category.contains('الاستغفار') ||
-            category.contains('التسبيح');
-
-      case 'general':
-      default:
-        return true;
-    }
-  }
-
-  Future<void> _loadAllElevenFilesAndOverrides() async {
-    setState(() => _loading = true);
-
-    final prefs = await SharedPreferences.getInstance();
-
-    final customEntriesRaw = prefs.getString(_customEntriesKey);
-    final customAudiosRaw = prefs.getString(_customAudiosKey);
-
-    final customEntriesByKey =
-        <String, List<AdhkarEntryRecord>>{};
-
-    if (customEntriesRaw != null && customEntriesRaw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(customEntriesRaw);
-
-        if (decoded is Map) {
-          decoded.forEach((k, v) {
-            final keyStr = k.toString();
-
-            if (v is List) {
-              final listForKey = <AdhkarEntryRecord>[];
-
-              for (final item in v) {
+              for (final item in value) {
                 if (item is Map) {
-                  listForKey.add(
+                  list.add(
                     AdhkarEntryRecord.fromJson(
                       Map<String, dynamic>.from(item),
-                      keyStr,
+                      key.toString(),
                     ),
                   );
                 }
               }
 
-              customEntriesByKey[keyStr] = listForKey;
-            }
-          });
-        }
-      } catch (_) {}
-    }
-
-    final customAudios = <String, String>{};
-
-    if (customAudiosRaw != null && customAudiosRaw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(customAudiosRaw);
-
-        if (decoded is Map) {
-          decoded.forEach((k, v) {
-            if (v != null && v.toString().trim().isNotEmpty) {
-              customAudios[k.toString()] = v.toString().trim();
-            }
-          });
-        }
-      } catch (_) {}
-    }
-
-    final statusMap = <String, bool>{};
-    final pathMap = <String, String>{};
-
-    final entriesMap = <String, List<AdhkarEntryRecord>>{};
-
-    for (final spec in _elevenTextFiles) {
-      String? loadedContent;
-
-      String matchedPath = spec.candidatePaths.first;
-
-      for (final p in spec.candidatePaths) {
-        try {
-          final txt = await rootBundle.loadString(p);
-
-          if (txt.trim().isNotEmpty) {
-            loadedContent = txt;
-            matchedPath = p;
-            break;
+              customEntriesByKey[key.toString()] = list;
+            });
           }
         } catch (_) {}
       }
 
-      List<AdhkarEntryRecord> baseList;
+      // الاحتفاظ بالبيانات القديمة للأقسام التي لم تعد ضمن الصفحة.
+      final unmapped = <String, List<AdhkarEntryRecord>>{};
 
-      if (loadedContent != null) {
-        statusMap[spec.key] = true;
-        pathMap[spec.key] = matchedPath;
-
-        baseList = _parseTextFileContent(
-          loadedContent,
-          spec.key,
+      for (final entry in customEntriesByKey.entries) {
+        final isKnown = _adhkarFiles.any(
+          (spec) => spec.key == entry.key,
         );
-      } else {
-        statusMap[spec.key] = false;
 
-        pathMap[spec.key] =
-            '${spec.fileName} (غير مربوط بملف نصي بعد)';
-
-        baseList = await _loadFallbackFromJson(spec);
+        if (!isKnown) {
+          unmapped[entry.key] = entry.value;
+        }
       }
 
-      final customForKey =
-          customEntriesByKey[spec.key] ?? const [];
+      // تحميل الأذكار المخصصة لكل قسم.
+      for (final spec in _adhkarFiles) {
+        final customItems =
+            customEntriesByKey[spec.key] ?? [];
 
-      entriesMap[spec.key] = [
-        ...baseList,
-        ...customForKey,
-      ];
+        entriesMap[spec.key]!.addAll(customItems);
+      }
+
+      // تحميل معرفات الأذكار التي تم تعديلها سابقاً.
+      final replaced = <String, List<String>>{};
+
+      final replacedRaw = prefs.getString(_replacedEntriesKey);
+
+      if (replacedRaw != null) {
+        try {
+          final decoded = jsonDecode(replacedRaw);
+
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              if (value is List) {
+                replaced[key.toString()] =
+                    value.map((e) => e.toString()).toList();
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
+      // إزالة النسخ الأصلية التي استبدلها المستخدم بنسخ معدلة.
+      for (final spec in _adhkarFiles) {
+        final hiddenIds = replaced[spec.key] ?? [];
+
+        entriesMap[spec.key]!.removeWhere(
+          (entry) =>
+              hiddenIds.contains(entry.id) &&
+              !entry.id.startsWith('custom_'),
+        );
+      }
+
+      // تحميل روابط الصوت المخصصة.
+      final customAudios = <String, String>{};
+
+      final customAudiosRaw = prefs.getString(_customAudiosKey);
+
+      if (customAudiosRaw != null &&
+          customAudiosRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(customAudiosRaw);
+
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              if (value != null &&
+                  value.toString().trim().isNotEmpty) {
+                customAudios[key.toString()] =
+                    value.toString().trim();
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
+      final statusMap = <String, bool>{};
+      final pathMap = <String, String>{};
+
+      for (final spec in _adhkarFiles) {
+        statusMap[spec.key] = true;
+
+        pathMap[spec.key] =
+            'lib/data/adhkar/${spec.fileName}';
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _entriesByFileKey = entriesMap;
+        _customAudioUrlsByFileKey = customAudios;
+        _unmappedLegacyEntries = unmapped;
+        _replacedBaseIds = replaced;
+
+        _fileLinkedStatus = statusMap;
+        _resolvedFilePaths = pathMap;
+
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _loading = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تعذر تحميل الأذكار: $e'),
+        ),
+      );
     }
-
-    if (!mounted) return;
-
-    setState(() {
-      _fileLinkedStatus = statusMap;
-      _resolvedFilePaths = pathMap;
-      _entriesByFileKey = entriesMap;
-      _customAudioUrlsByFileKey = customAudios;
-      _loading = false;
-    });
   }
 
-  // تم إصلاح خطأ بناء القائمة هنا
   Future<void> _persistCustomEntries() async {
     final prefs = await SharedPreferences.getInstance();
 
     final savedMap = <String, dynamic>{};
+
+    // الاحتفاظ بالأقسام القديمة التي لم تعد معروضة.
+    for (final entry in _unmappedLegacyEntries.entries) {
+      savedMap[entry.key] =
+          entry.value.map((e) => e.toJson()).toList();
+    }
 
     _entriesByFileKey.forEach((key, list) {
       final serializedItems = <Map<String, dynamic>>[];
@@ -592,6 +467,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
       _customEntriesKey,
       jsonEncode(savedMap),
     );
+
+    await prefs.setString(
+      _replacedEntriesKey,
+      jsonEncode(_replacedBaseIds),
+    );
   }
 
   Future<void> _persistCustomAudios() async {
@@ -603,6 +483,17 @@ class _AdhkarTabState extends State<AdhkarTab> {
     );
   }
 
+  Future<void> _stopAudio() async {
+    await _player.stop();
+
+    if (!mounted) return;
+
+    setState(() {
+      _playingKey = null;
+      _isPaused = false;
+    });
+  }
+
   Future<void> _toggleDedicatedTopAudio(
     AdhkarTextFileSpec spec,
   ) async {
@@ -610,60 +501,63 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
     final key = 'top_${spec.key}';
 
-    if (_playingKey == key) {
-      await _player.stop();
+    // إذا كان الصوت نفسه يعمل، نوقفه مؤقتاً.
+    if (_playingKey == key && !_isPaused) {
+      await _player.pause();
 
       if (mounted) {
-        setState(() => _playingKey = null);
+        setState(() => _isPaused = true);
       }
 
       return;
     }
 
-    final overrideUrl = _customAudioUrlsByFileKey[spec.key];
+    // إذا كان الصوت متوقفاً مؤقتاً، نستأنفه.
+    if (_playingKey == key && _isPaused) {
+      await _player.resume();
+
+      if (mounted) {
+        setState(() => _isPaused = false);
+      }
+
+      return;
+    }
 
     try {
       await _player.stop();
 
+      final overrideUrl =
+          _customAudioUrlsByFileKey[spec.key];
+
       if (overrideUrl != null && overrideUrl.isNotEmpty) {
-        await _player.play(UrlSource(overrideUrl));
-      } else if (spec.localAudioAsset != null) {
+        await _player.play(
+          UrlSource(overrideUrl),
+        );
+      } else {
         await _player.play(
           AssetSource(spec.localAudioAsset!),
         );
-      } else if (spec.defaultAudioUrl != null) {
-        await _player.play(
-          UrlSource(spec.defaultAudioUrl!),
-        );
-      }
-
-      if (mounted) {
-        setState(() => _playingKey = key);
-      }
-    } catch (_) {
-      if (spec.defaultAudioUrl != null) {
-        try {
-          await _player.play(
-            UrlSource(spec.defaultAudioUrl!),
-          );
-
-          if (mounted) {
-            setState(() => _playingKey = key);
-          }
-
-          return;
-        } catch (_) {}
       }
 
       if (!mounted) return;
 
-      setState(() => _playingKey = null);
+      setState(() {
+        _playingKey = key;
+        _isPaused = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _playingKey = null;
+        _isPaused = false;
+      });
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'تعذر تشغيل صوت ${spec.title} '
-            '(${spec.reciterName}) — تحقق من الملف أو الاتصال',
+            'تعذر تشغيل صوت ${spec.title}. '
+            'تأكد من وجود الملف الصوتي في assets/audio.',
           ),
         ),
       );
@@ -768,7 +662,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     if (existing == null) {
       currentList.add(
         AdhkarEntryRecord(
-          id: 'custom_${spec.key}_${DateTime.now().millisecondsSinceEpoch}',
+          id: 'custom_${spec.key}_${DateTime.now().microsecondsSinceEpoch}',
           fileKey: spec.key,
           text: cleanText,
           count: safeCount,
@@ -783,10 +677,25 @@ class _AdhkarTabState extends State<AdhkarTab> {
       if (idx != -1) {
         final target = currentList[idx];
 
+        final newId = target.id.startsWith('custom_')
+            ? target.id
+            : 'custom_${target.id}_${DateTime.now().microsecondsSinceEpoch}';
+
+        // إخفاء الذكر الأصلي عند استبداله بنسخة معدلة.
+        if (!target.id.startsWith('custom_')) {
+          final hidden = List<String>.from(
+            _replacedBaseIds[spec.key] ?? [],
+          );
+
+          if (!hidden.contains(target.id)) {
+            hidden.add(target.id);
+          }
+
+          _replacedBaseIds[spec.key] = hidden;
+        }
+
         currentList[idx] = target.copyWith(
-          id: target.id.startsWith('custom_')
-              ? target.id
-              : 'custom_${target.id}_${DateTime.now().millisecondsSinceEpoch}',
+          id: newId,
           text: cleanText,
           count: safeCount,
           reward: cleanReward,
@@ -805,9 +714,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     AdhkarTextFileSpec spec,
   ) async {
     final urlCtrl = TextEditingController(
-      text: _customAudioUrlsByFileKey[spec.key] ??
-          spec.defaultAudioUrl ??
-          '',
+      text: _customAudioUrlsByFileKey[spec.key] ?? '',
     );
 
     final saved = await showDialog<bool>(
@@ -815,11 +722,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: Text('ربط/تعديل صوت (${spec.title})'),
+          title: Text('ربط أو تعديل صوت (${spec.title})'),
           content: TextField(
             controller: urlCtrl,
+            keyboardType: TextInputType.url,
             decoration: const InputDecoration(
-              labelText: 'رابط الصوت (MP3) أو اتركه للملف الافتراضي',
+              labelText: 'رابط الصوت MP3',
+              hintText: 'https://example.com/audio.mp3',
               border: OutlineInputBorder(),
             ),
           ),
@@ -841,6 +750,23 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
     final val = urlCtrl.text.trim();
 
+    if (val.isNotEmpty) {
+      final uri = Uri.tryParse(val);
+
+      if (uri == null ||
+          !(uri.scheme == 'http' || uri.scheme == 'https')) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('الرابط غير صالح. أدخل رابط HTTP أو HTTPS.'),
+          ),
+        );
+
+        return;
+      }
+    }
+
     setState(() {
       if (val.isEmpty) {
         _customAudioUrlsByFileKey.remove(spec.key);
@@ -857,7 +783,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     Color primary,
   ) {
     final linkedCount =
-        _fileLinkedStatus.values.where((isLinked) => isLinked).length;
+        _fileLinkedStatus.values.where((e) => e).length;
 
     showModalBottomSheet<void>(
       context: context,
@@ -876,7 +802,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'فحص صحة ربط الـ 11 ملفاً نصياً والصوتيات الأربعة',
+                'فحص ربط ملفات الأذكار',
                 style: TextStyle(
                   fontFamily: widget.fontFamily,
                   fontWeight: FontWeight.bold,
@@ -886,20 +812,17 @@ class _AdhkarTabState extends State<AdhkarTab> {
               ),
               const SizedBox(height: 6),
               Text(
-                'الملفات النصية المرتبطة فعلياً: '
-                '$linkedCount من ${_elevenTextFiles.length}',
-                style: TextStyle(
-                  fontFamily: widget.fontFamily,
-                  fontSize: 13,
-                ),
+                'الملفات المرتبطة: '
+                '$linkedCount من ${_adhkarFiles.length}',
+                style: const TextStyle(fontSize: 13),
               ),
               const Divider(height: 16),
               Flexible(
                 child: ListView.builder(
                   shrinkWrap: true,
-                  itemCount: _elevenTextFiles.length,
+                  itemCount: _adhkarFiles.length,
                   itemBuilder: (_, idx) {
-                    final spec = _elevenTextFiles[idx];
+                    final spec = _adhkarFiles[idx];
 
                     final linked =
                         _fileLinkedStatus[spec.key] ?? false;
@@ -909,19 +832,18 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
                     final audioInfo = spec.hasDedicatedTopAudio
                         ? 'صوت: ${spec.reciterName}'
-                        : 'بدون صوت افتراضي';
+                        : 'بدون مشغل صوت';
 
                     return ListTile(
                       dense: true,
                       leading: Icon(
                         linked
                             ? Icons.check_circle_rounded
-                            : Icons.info_outline_rounded,
-                        color: linked ? Colors.green : Colors.orange,
+                            : Icons.error_outline_rounded,
+                        color: linked ? Colors.green : Colors.red,
                       ),
                       title: Text(
-                        '${idx + 1}. ${spec.title} '
-                        '(${spec.fileName})',
+                        '${idx + 1}. ${spec.title}',
                         style: TextStyle(
                           fontFamily: widget.fontFamily,
                           fontWeight: FontWeight.bold,
@@ -968,10 +890,10 @@ class _AdhkarTabState extends State<AdhkarTab> {
         : AppColors.lightSubtext;
 
     final safeIdx = _selectedIndex
-        .clamp(0, _elevenTextFiles.length - 1)
+        .clamp(0, _adhkarFiles.length - 1)
         .toInt();
 
-    final activeSpec = _elevenTextFiles[safeIdx];
+    final activeSpec = _adhkarFiles[safeIdx];
 
     final entries =
         _entriesByFileKey[activeSpec.key] ?? const [];
@@ -980,7 +902,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
         _fileLinkedStatus[activeSpec.key] ?? false;
 
     final resolvedPath =
-        _resolvedFilePaths[activeSpec.key] ?? activeSpec.fileName;
+        _resolvedFilePaths[activeSpec.key] ??
+            activeSpec.fileName;
 
     final topAudioKey = 'top_${activeSpec.key}';
 
@@ -996,11 +919,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
               vertical: 7,
             ),
             scrollDirection: Axis.horizontal,
-            itemCount: _elevenTextFiles.length,
+            itemCount: _adhkarFiles.length,
             separatorBuilder: (_, __) =>
                 const SizedBox(width: 8),
             itemBuilder: (_, i) {
-              final spec = _elevenTextFiles[i];
+              final spec = _adhkarFiles[i];
 
               return ChoiceChip(
                 label: Text(
@@ -1011,7 +934,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   ),
                 ),
                 selected: i == safeIdx,
-                onSelected: (_) {
+                onSelected: (_) async {
+                  if (_playingKey != null) {
+                    await _stopAudio();
+                  }
+
                   setState(() => _selectedIndex = i);
                 },
               );
@@ -1039,9 +966,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                         ? Icons.link_rounded
                         : Icons.link_off_rounded,
                     size: 18,
-                    color: isFileLinked
-                        ? Colors.green
-                        : gold,
+                    color: isFileLinked ? Colors.green : gold,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -1101,8 +1026,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                             style: TextStyle(
                               fontFamily: widget.fontFamily,
                               fontWeight: FontWeight.bold,
-                              fontSize:
-                                  13 * widget.appFontScale,
+                              fontSize: 13 * widget.appFontScale,
                               color: textColor,
                             ),
                           ),
@@ -1110,8 +1034,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                             'القارئ: ${activeSpec.reciterName}',
                             style: TextStyle(
                               fontFamily: widget.fontFamily,
-                              fontSize:
-                                  11.5 * widget.appFontScale,
+                              fontSize: 11.5 * widget.appFontScale,
                               color: gold,
                               fontWeight: FontWeight.w600,
                             ),
@@ -1131,21 +1054,34 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: isTopPlaying
-                            ? Colors.red.shade700
+                            ? Colors.orange.shade800
                             : primary,
                         foregroundColor: Colors.white,
                       ),
                       onPressed: () =>
                           _toggleDedicatedTopAudio(activeSpec),
                       icon: Icon(
-                        isTopPlaying
-                            ? Icons.stop_rounded
+                        isTopPlaying && !_isPaused
+                            ? Icons.pause_rounded
                             : Icons.play_arrow_rounded,
                       ),
                       label: Text(
-                        isTopPlaying ? 'إيقاف' : 'تشغيل',
+                        isTopPlaying && !_isPaused
+                            ? 'إيقاف مؤقت'
+                            : isTopPlaying && _isPaused
+                                ? 'استئناف'
+                                : 'تشغيل',
                       ),
                     ),
+                    if (isTopPlaying)
+                      IconButton(
+                        tooltip: 'إيقاف الصوت',
+                        onPressed: _stopAudio,
+                        icon: const Icon(
+                          Icons.stop_circle_outlined,
+                          color: Colors.red,
+                        ),
+                      ),
                   ],
                 ),
               ],
@@ -1161,7 +1097,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
               : entries.isEmpty
                   ? Center(
                       child: Text(
-                        'لا توجد أذكار مسجلة في هذا الملف حالياً، '
+                        'لا توجد أذكار مسجلة في هذا القسم حالياً، '
                         'يمكنك الضغط على «إضافة».',
                         textAlign: TextAlign.center,
                         style: TextStyle(
