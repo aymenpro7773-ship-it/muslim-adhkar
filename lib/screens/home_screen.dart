@@ -22,7 +22,9 @@ import '../data/adhkar/kahf_friday_adhkar.dart' as friday_mod;
 import '../data/adhkar/maathura_supplications.dart' as maathura_mod;
 import '../data/adhkar/morning_adhkar.dart' as morning_mod;
 import '../data/adhkar/ruqyah_adhkar.dart' as ruqyah_mod;
+import '../data/adhkar/adhkar_my_notifications.dart' as notif_mod;
 import '../data/adhkar/stories_data.dart' as stories_mod;
+import '../data/adhkar/travel_adhkar.dart' as travel_mod;
 import '../data/adhkar/wird_items.dart' as wird_mod;
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
@@ -60,6 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _notificationColorPreset = 'neon_white';
   String _notificationPosition = 'top';
   String _notificationShape = 'cylindrical_neon';
+  String _notificationSize = 'medium'; // 'small' | 'medium' | 'large'
   bool _soundEnabled = true;
   bool _vibrationEnabled = true;
 
@@ -71,6 +74,8 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<AzkariSettingsConfig>? _settingsSub;
   StreamSubscription<AdhanAlertPayload?>? _adhanAlertSub;
   AdhanAlertPayload? _activeAdhanAlert;
+  StreamSubscription<ActiveDhikrAlert?>? _dhikrAlertSub;
+  ActiveDhikrAlert? _activeDhikrAlert;
 
   @override
   void initState() {
@@ -80,6 +85,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _adhanAlertSub = AdhanNotificationController.activeAlertStream.listen((alert) {
       if (!mounted) return;
       setState(() => _activeAdhanAlert = alert);
+    });
+    _activeDhikrAlert = NotificationService.currentAlert;
+    _dhikrAlertSub = NotificationService.activeAlertStream.listen((alert) {
+      if (!mounted) return;
+      setState(() => _activeDhikrAlert = alert);
     });
     AdhanNotificationController.startBackgroundWatch(
       loadPrayerTimesFn: () => AzkariHubService.loadPrayerTimes(),
@@ -98,6 +108,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _simTimer?.cancel();
     _settingsSub?.cancel();
     _adhanAlertSub?.cancel();
+    _dhikrAlertSub?.cancel();
     super.dispose();
   }
 
@@ -424,6 +435,36 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  double _notifSizeScale() {
+    switch (_notificationSize) {
+      case 'small':
+        return 0.85;
+      case 'large':
+        return 1.15;
+      case 'medium':
+      default:
+        return 1.0;
+    }
+  }
+
+  void _triggerAdhanSimulation({
+    String prayerName = 'المغرب',
+    String timeText = '05:36 م',
+  }) {
+    setState(() {
+      _activeAdhanAlert = AdhanAlertPayload(
+        prayerName: prayerName,
+        timeText: timeText,
+      );
+    });
+    try {
+      AdhanNotificationController.triggerTestAdhan(
+        prayerName: prayerName,
+        timeText: timeText,
+      );
+    } catch (_) {}
+  }
+
   Color _notifNeonBorder(String preset) {
     switch (preset) {
       case 'emerald':
@@ -614,60 +655,124 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               if (sim != null)
                 Positioned(
-                  top: simPos == 'top' ? 14 : null,
+                  top: simPos == 'bottom' ? null : (simPos == 'center' ? null : 14),
                   bottom: simPos == 'bottom' ? 16 : null,
                   left: 14,
                   right: 14,
                   child: Center(
-                    child: Container(
-                      width: simShape == 'circle_badge' ? 170 : double.infinity,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: simShape == 'circle_badge' ? 18 : 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: simBg,
-                        borderRadius: BorderRadius.circular(
-                          simShape == 'circle_badge'
-                              ? 999
-                              : (simShape == 'cylindrical_neon' ? 32 : 18),
+                    child: Transform.scale(
+                      scale: _notifSizeScale(),
+                      child: Container(
+                        width: simShape == 'circle_badge' ? 176 : double.infinity,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: simShape == 'circle_badge' ? 18 : 14,
                         ),
-                        border: Border.all(color: simNeon, width: 2.2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: simNeon.withOpacity(0.38),
-                            blurRadius: 16,
-                            spreadRadius: 1,
+                        decoration: BoxDecoration(
+                          color: simBg,
+                          borderRadius: BorderRadius.circular(
+                            simShape == 'circle_badge'
+                                ? 999
+                                : (simShape == 'cylindrical_neon' ? 32 : 18),
                           ),
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  sim['phrase'].toString(),
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.amiri(
-                                    fontSize: 19 * _appFontScale * _largeTextScale,
-                                    fontWeight: FontWeight.bold,
-                                    color: simTextColor,
-                                    height: 1.45,
-                                  ),
-                                ),
-                              ],
+                          border: Border.all(color: simNeon, width: 2.2),
+                          boxShadow: [
+                            BoxShadow(
+                              color: simNeon.withOpacity(0.38),
+                              blurRadius: 16,
+                              spreadRadius: 1,
                             ),
-                          ),
-                          IconButton(
-                            icon: Icon(Icons.close, color: simTextColor, size: 18),
-                            onPressed: () =>
-                                setState(() => _simulatedNotification = null),
-                          ),
-                        ],
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    sim['title'].toString(),
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.cairo(
+                                      fontSize: 12 * _appFontScale,
+                                      fontWeight: FontWeight.bold,
+                                      color: simNeon,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    sim['phrase'].toString(),
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.amiri(
+                                      fontSize: 19 * _appFontScale * _largeTextScale,
+                                      fontWeight: FontWeight.bold,
+                                      color: simTextColor,
+                                      height: 1.45,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: Icon(Icons.close, color: simTextColor, size: 18),
+                              onPressed: () =>
+                                  setState(() => _simulatedNotification = null),
+                            ),
+                          ],
+                        ),
                       ),
+                    ),
+                  ),
+                ),
+              if (_activeDhikrAlert != null)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    ignoring: false,
+                    child: StyledDhikrOverlayBanner(
+                      alert: _activeDhikrAlert!,
+                      config: _config,
+                      onDismiss: () => NotificationService.dismissCurrentAlert(),
+                      onLater: _activeDhikrAlert!.allowLater
+                          ? () => NotificationService.snoozeWirdReminder(minutes: 15)
+                          : null,
+                      onTapDecrementWird: _activeDhikrAlert!.remainingWird != null
+                          ? () async {
+                              final next =
+                                  await NotificationService.decrementWirdOnTap(
+                                openAlertCard: true,
+                              );
+                              if (mounted) {
+                                setState(() {
+                                  _activeDhikrAlert = ActiveDhikrAlert(
+                                    id: _activeDhikrAlert!.id,
+                                    routeTarget: _activeDhikrAlert!.routeTarget,
+                                    categoryTitle:
+                                        _activeDhikrAlert!.categoryTitle,
+                                    title: _activeDhikrAlert!.title,
+                                    body: _activeDhikrAlert!.body,
+                                    remainingWird: next.remainingCount,
+                                    targetWird: next.targetCount,
+                                    allowLater: _activeDhikrAlert!.allowLater,
+                                    dismissOnTap:
+                                        _activeDhikrAlert!.dismissOnTap,
+                                  );
+                                });
+                              }
+                            }
+                          : null,
+                      onOpenTarget: () {
+                        final target = _activeDhikrAlert!.routeTarget;
+                        NotificationService.dismissCurrentAlert();
+                        if (target.contains('morning')) {
+                          _openAdhkarSection(0);
+                        } else if (target.contains('evening')) {
+                          _openAdhkarSection(1);
+                        } else if (target.contains('wird')) {
+                          setState(() => _currentIndex = 3);
+                        } else {
+                          setState(() => _currentIndex = 1);
+                        }
+                      },
                     ),
                   ),
                 ),
@@ -1434,7 +1539,6 @@ class AdhkarLibraryTab extends StatefulWidget {
 class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
   final AudioPlayer _audioPlayer = AudioPlayer();
 
-  // 11 قسماً متكاملاً مع شرح القسم والقارئ لكل قسم
   static const List<Map<String, String>> _sectionMeta = [
     {
       'name': 'أذكار الصباح',
@@ -1449,16 +1553,34 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
       'audio': 'audio/evening_adhkar.mp3',
     },
     {
+      'name': 'أذكار الجمعة',
+      'description': 'سورة الكهف وفضل يوم الجمعة والإكثار من الصلاة على النبي ﷺ.',
+      'reciter': 'الشيخ محمد ديوف',
+      'audio': 'audio/kahf_dibrov.mp3',
+    },
+    {
+      'name': 'الرقية الشرعية',
+      'description': 'آيات وأدعية شرعية مأثورة للتحصين والاستشفاء وطلب العافية بإذن الله.',
+      'reciter': 'الشيخ طارق محمد',
+      'audio': 'audio/ruqyah.mp3',
+    },
+    {
+      'name': 'أذكار بعد الصلاة',
+      'description': 'الأذكار المشروعة عقب الصلوات المكتوبة من استغفار وتسبيح وتهليل.',
+      'reciter': 'الشيخ مشاري العفاسي',
+      'audio': 'https://server8.mp3quran.net/afs/112.mp3',
+    },
+    {
       'name': 'الأدعية المأثورة',
       'description': 'جوامع الأدعية المأثورة من القرآن والسنة لخيري الدنيا والآخرة.',
       'reciter': 'الشيخ مشاري العفاسي',
-      'audio': 'audio/morning_adhkar.mp3',
+      'audio': 'https://server8.mp3quran.net/afs/002.mp3',
     },
     {
       'name': 'دعاء السفر',
       'description': 'ما يقال عند الركوب والتوجه للسفر وطلب العون والحفظ والعودة بالسلامة.',
       'reciter': 'الشيخ مشاري العفاسي',
-      'audio': 'audio/morning_adhkar.mp3',
+      'audio': 'https://server8.mp3quran.net/afs/043.mp3',
     },
     {
       'name': 'دعاء الاستخارة',
@@ -1467,40 +1589,10 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
       'audio': 'audio/morning_adhkar.mp3',
     },
     {
-      'name': 'أذكار الجمعة',
-      'description': 'فضل يوم الجمعة والإكثار من الصلاة على النبي ﷺ والدعاء وتحري ساعة الإجابة.',
-      'reciter': 'الشيخ محمد ديبروف',
-      'audio': 'audio/friday_adhkar.mp3',
-    },
-    {
-      'name': 'الرقية الشرعية',
-      'description': 'آيات وأدعية شرعية مأثورة للتحصين والاستشفاء وطلب العافية بإذن الله.',
-      'reciter': 'الشيخ طارق محمد',
-      'audio': 'audio/ruqyah_shariah.mp3',
-    },
-    {
-      'name': 'أذكار بعد الصلاة',
-      'description': 'الأذكار المشروعة عقب الصلوات المكتوبة من استغفار وتسبيح وتهليل.',
+      'name': 'أذكاري',
+      'description': 'أذكار وأدعية مختارة للتسبيح والاستغفار والسكينة اليومية.',
       'reciter': 'الشيخ مشاري العفاسي',
-      'audio': 'audio/morning_adhkar.mp3',
-    },
-    {
-      'name': 'أذكار النوم',
-      'description': 'ما يقال عند الإيواء إلى الفراش والاستعداد للنوم على طهارة وذكر.',
-      'reciter': 'الشيخ مشاري العفاسي',
-      'audio': 'audio/evening_adhkar.mp3',
-    },
-    {
-      'name': 'أذكار الاستيقاظ',
-      'description': 'حمد الله وشكره على إحيائه لنا بعد النوم والانطلاق للعمل والعبادة.',
-      'reciter': 'الشيخ مشاري العفاسي',
-      'audio': 'audio/morning_adhkar.mp3',
-    },
-    {
-      'name': 'أذكار المنزل والخروج',
-      'description': 'أذكار دخول البيت والخروج منه والتوكل على الله في كل خطوة.',
-      'reciter': 'الشيخ مشاري العفاسي',
-      'audio': 'audio/morning_adhkar.mp3',
+      'audio': 'https://server8.mp3quran.net/afs/112.mp3',
     },
   ];
 
@@ -1717,6 +1809,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
           'text': text,
           'count': count < 1 ? 1 : count,
           'reward': reward,
+          'audioUrl': (entry['audioUrl'] ?? '').toString().trim(),
           'isCustom': false,
         });
       } else if (entry is String && entry.trim().isNotEmpty) {
@@ -1750,12 +1843,17 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                 .toString()
                 .trim();
           } catch (_) {}
+          String audioUrl = '';
+          try {
+            audioUrl = (d.audioUrl ?? '').toString().trim();
+          } catch (_) {}
           result.add({
             'id': '${category}_obj_$idx',
             'category': category,
             'text': text,
             'count': count < 1 ? 1 : count,
             'reward': reward,
+            'audioUrl': audioUrl,
             'isCustom': false,
           });
         } catch (_) {}
@@ -1765,13 +1863,45 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
   }
 
   List<Map<String, dynamic>> _loadCategoryFromFile(String category) {
-    final List<dynamic> candidates = [];
-    if (category == 'أذكار الصباح') {
-      candidates.add(morning_mod.morningAdhkarList);
+    switch (category) {
+      case 'أذكار الصباح':
+        return _extractNormalizedList(morning_mod.morningAdhkarList, category);
+      case 'أذكار المساء':
+        return _extractNormalizedList(evening_mod.eveningAdhkarList, category);
+      case 'أذكار الجمعة':
+        return _extractNormalizedList(
+          friday_mod.kahfFridayAdhkarList,
+          category,
+        );
+      case 'الرقية الشرعية':
+        return _extractNormalizedList(ruqyah_mod.ruqyahAdhkarList, category);
+      case 'أذكار بعد الصلاة':
+        return _extractNormalizedList(
+          after_prayer_mod.afterPrayerAdhkarList,
+          category,
+        );
+      case 'الأدعية المأثورة':
+        return _extractNormalizedList(
+          maathura_mod.maathuraSupplicationsList,
+          category,
+        );
+      case 'دعاء السفر':
+        return _extractNormalizedList(travel_mod.travelAdhkarList, category);
+      case 'دعاء الاستخارة':
+        try {
+          final dynamic ikMod = istikhara_mod;
+          return _extractNormalizedList(ikMod.istikharaAdhkarList, category);
+        } catch (_) {
+          return const [];
+        }
+      case 'أذكاري':
+        return _extractNormalizedList(
+          notif_mod.myNotificationAdhkarList,
+          category,
+        );
+      default:
+        return const [];
     }
-    return candidates.isEmpty
-        ? const []
-        : _extractNormalizedList(candidates.first, category);
   }
 
   void _hydrateAllSectionsFromFiles() {
@@ -1801,13 +1931,33 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
 
   Future<void> _playSingleFromQueue(Map<String, dynamic> item) async {
     final id = item['id'].toString();
-    final assetPath = _currentSectionMeta['audio'] ?? 'audio/morning_adhkar.mp3';
+    String source = (item['audioUrl'] ?? '').toString().trim();
+    if (source.isEmpty) {
+      source = _currentSectionMeta['audio'] ?? 'audio/morning_adhkar.mp3';
+    }
+    if (source.startsWith('assets/')) {
+      source = source.substring('assets/'.length);
+    }
     try {
       await _audioPlayer.stop();
       if (!mounted) return;
       setState(() => _playingItemId = id);
-      await _audioPlayer.play(AssetSource(assetPath));
+      if (source.startsWith('http://') || source.startsWith('https://')) {
+        await _audioPlayer.play(UrlSource(source));
+      } else {
+        await _audioPlayer.play(AssetSource(source));
+      }
     } catch (e) {
+      final fallbackAsset = _currentSectionMeta['audio'];
+      if (fallbackAsset != null &&
+          fallbackAsset.isNotEmpty &&
+          fallbackAsset != source &&
+          !fallbackAsset.startsWith('http')) {
+        try {
+          await _audioPlayer.play(AssetSource(fallbackAsset));
+          return;
+        } catch (_) {}
+      }
       if (!mounted) return;
       setState(() {
         _playingItemId = null;
@@ -2856,6 +3006,43 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                       icon: const Icon(Icons.visibility_rounded),
                       label: Text(
                         'محاكاة ظهور الإشعار الآن',
+                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'حجم الإشعار',
+                      style: GoogleFonts.cairo(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13 * widget.largeTextScale,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'small', label: Text('صغير')),
+                        ButtonSegment(value: 'medium', label: Text('متوسط')),
+                        ButtonSegment(value: 'large', label: Text('كبير')),
+                      ],
+                      selected: {_notificationSize},
+                      onSelectionChanged: (s) {
+                        setState(() => _notificationSize = s.first);
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: primary,
+                        side: BorderSide(color: primary),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                      ),
+                      onPressed: () => _triggerAdhanSimulation(
+                        prayerName: 'المغرب',
+                        timeText: '05:36 م',
+                      ),
+                      icon: const Icon(Icons.mosque_rounded),
+                      label: Text(
+                        'محاكاة الأذان الآن (تجربة التنبيه)',
                         style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                       ),
                     ),
