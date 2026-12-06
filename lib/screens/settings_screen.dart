@@ -1,11 +1,10 @@
-import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/adhan_service.dart';
-import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -16,8 +15,33 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  AzkariSettingsConfig _config = const AzkariSettingsConfig();
+  static const String _prefsKey = 'azkari_user_prefs_v2';
+
   bool _loading = true;
+
+  // المظهر والخطوط
+  String _themeMode = 'system';
+  String _fontFamily = 'Cairo';
+  double _appFontScale = 1.0;
+  double _largeTextScale = 1.05;
+  double _smallTextScale = 0.95;
+  bool _showOrnamentation = true;
+
+  // أوقات وتخصيص الإشعارات
+  int _morningHour = 6;
+  int _morningMinute = 0;
+  int _eveningHour = 17;
+  int _eveningMinute = 0;
+  int _wirdHour = 8;
+  int _wirdMinute = 0;
+  int _periodicIntervalMinutes = 60;
+  String _notificationColorPreset = 'neon_white';
+  String _notificationPosition = 'top';
+  String _notificationShape = 'cylindrical_neon';
+  bool _soundEnabled = true;
+  bool _vibrationEnabled = true;
+
+  // إعدادات الأذان
   bool _adhanMasterEnabled = true;
   bool _adhanAudioEnabled = true;
   Set<String> _disabledPrayers = <String>{};
@@ -29,13 +53,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _load() async {
-    final cfg = await NotificationService.getSettingsConfig();
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_prefsKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final map = jsonDecode(raw);
+        if (map is Map<String, dynamic>) {
+          _themeMode = (map['themeMode'] as String?) ?? 'system';
+          _fontFamily = (map['fontFamily'] as String?) ?? 'Cairo';
+          _appFontScale = ((map['appFontScale'] as num?) ?? 1.0).toDouble();
+          _largeTextScale = ((map['largeTextScale'] as num?) ?? 1.05).toDouble();
+          _smallTextScale = ((map['smallTextScale'] as num?) ?? 0.95).toDouble();
+          _showOrnamentation = (map['showOrnamentation'] as bool?) ?? true;
+          _morningHour = (map['morningHour'] as int?) ?? 6;
+          _morningMinute = (map['morningMinute'] as int?) ?? 0;
+          _eveningHour = (map['eveningHour'] as int?) ?? 17;
+          _eveningMinute = (map['eveningMinute'] as int?) ?? 0;
+          _wirdHour = (map['wirdHour'] as int?) ?? 8;
+          _wirdMinute = (map['wirdMinute'] as int?) ?? 0;
+          _periodicIntervalMinutes =
+              (map['periodicIntervalMinutes'] as int?) ?? 60;
+          _notificationColorPreset =
+              (map['notificationColorPreset'] as String?) ?? 'neon_white';
+          _notificationPosition =
+              (map['notificationPosition'] as String?) ?? 'top';
+          _notificationShape =
+              (map['notificationShape'] as String?) ?? 'cylindrical_neon';
+          _soundEnabled = (map['soundEnabled'] as bool?) ?? true;
+          _vibrationEnabled = (map['vibrationEnabled'] as bool?) ?? true;
+        }
+      } catch (_) {}
+    }
+
     final adhanMaster = await AdhanNotificationController.isMasterEnabled();
     final adhanAudio = await AdhanNotificationController.isAdhanAudioEnabled();
     final disabledSet = await AdhanNotificationController.getDisabledPrayers();
+
     if (!mounted) return;
     setState(() {
-      _config = cfg;
       _adhanMasterEnabled = adhanMaster;
       _adhanAudioEnabled = adhanAudio;
       _disabledPrayers = disabledSet;
@@ -43,17 +98,91 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
-  Future<void> _save(AzkariSettingsConfig next) async {
-    setState(() => _config = next);
-    await NotificationService.saveSettingsConfig(next);
+  Future<void> _savePrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final payload = {
+      'themeMode': _themeMode,
+      'fontFamily': _fontFamily,
+      'appFontScale': _appFontScale,
+      'largeTextScale': _largeTextScale,
+      'smallTextScale': _smallTextScale,
+      'showOrnamentation': _showOrnamentation,
+      'morningHour': _morningHour,
+      'morningMinute': _morningMinute,
+      'eveningHour': _eveningHour,
+      'eveningMinute': _eveningMinute,
+      'wirdHour': _wirdHour,
+      'wirdMinute': _wirdMinute,
+      'periodicIntervalMinutes': _periodicIntervalMinutes,
+      'notificationColorPreset': _notificationColorPreset,
+      'notificationPosition': _notificationPosition,
+      'notificationShape': _notificationShape,
+      'soundEnabled': _soundEnabled,
+      'vibrationEnabled': _vibrationEnabled,
+    };
+    await prefs.setString(_prefsKey, jsonEncode(payload));
+  }
+
+  Future<void> _resetDefaults() async {
+    setState(() {
+      _themeMode = 'system';
+      _fontFamily = 'Cairo';
+      _appFontScale = 1.0;
+      _largeTextScale = 1.05;
+      _smallTextScale = 0.95;
+      _showOrnamentation = true;
+      _morningHour = 6;
+      _morningMinute = 0;
+      _eveningHour = 17;
+      _eveningMinute = 0;
+      _wirdHour = 8;
+      _wirdMinute = 0;
+      _periodicIntervalMinutes = 60;
+      _notificationColorPreset = 'neon_white';
+      _notificationPosition = 'top';
+      _notificationShape = 'cylindrical_neon';
+      _soundEnabled = true;
+      _vibrationEnabled = true;
+    });
+    await _savePrefs();
   }
 
   Future<void> _pickTime({
     required TimeOfDay initial,
-    required ValueChanged<TimeOfDay> onSelected,
+    required void Function(int hour, int minute) onPicked,
   }) async {
     final picked = await showTimePicker(context: context, initialTime: initial);
-    if (picked != null) onSelected(picked);
+    if (picked == null) return;
+    setState(() => onPicked(picked.hour, picked.minute));
+    await _savePrefs();
+  }
+
+  TextStyle _font(
+    double size, {
+    FontWeight weight = FontWeight.normal,
+    Color? color,
+  }) {
+    final scaled = size * _appFontScale;
+    switch (_fontFamily) {
+      case 'Amiri':
+        return GoogleFonts.amiri(
+          fontSize: scaled,
+          fontWeight: weight,
+          color: color,
+        );
+      case 'Tajawal':
+        return GoogleFonts.tajawal(
+          fontSize: scaled,
+          fontWeight: weight,
+          color: color,
+        );
+      default:
+        return GoogleFonts.cairo(
+          fontSize: scaled,
+          fontWeight: weight,
+          color: color,
+        );
+    }
   }
 
   @override
@@ -63,25 +192,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    final Color primary = isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
+    final Color primary =
+        isDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
     final Color gold = isDark ? AppColors.darkGold : AppColors.warmGold;
     final Color cardColor = isDark ? AppColors.darkCard : AppColors.lightCard;
     final Color textColor = isDark ? AppColors.darkText : AppColors.lightText;
     final Color subtextColor =
         isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
-    final morningTime = TimeOfDay(
-      hour: _config.morningHour,
-      minute: _config.morningMinute,
-    );
-    final eveningTime = TimeOfDay(
-      hour: _config.eveningHour,
-      minute: _config.eveningMinute,
-    );
-    final wirdTime = TimeOfDay(
-      hour: _config.wirdHour,
-      minute: _config.wirdMinute,
-    );
+    final morningTime = TimeOfDay(hour: _morningHour, minute: _morningMinute);
+    final eveningTime = TimeOfDay(hour: _eveningHour, minute: _eveningMinute);
+    final wirdTime = TimeOfDay(hour: _wirdHour, minute: _wirdMinute);
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -89,13 +210,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         appBar: AppBar(
           title: Text(
             'إعدادات المظهر والخطوط والتنبيهات',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+            style: _font(17, weight: FontWeight.bold, color: Colors.white),
           ),
           actions: [
             IconButton(
               tooltip: 'استعادة الإعدادات الافتراضية',
               icon: const Icon(Icons.restore),
-              onPressed: () => _save(const AzkariSettingsConfig()),
+              onPressed: _resetDefaults,
             ),
           ],
         ),
@@ -111,10 +232,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 Text(
                   'وضع التطبيق',
-                  style: GoogleFonts.cairo(
-                    fontWeight: FontWeight.w700,
-                    color: textColor,
-                  ),
+                  style: _font(14, weight: FontWeight.w700, color: textColor),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -122,78 +240,94 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     ChoiceChip(
                       label: const Text('تلقائي مع النظام'),
-                      selected: _config.themeMode == 'system',
-                      onSelected: (_) =>
-                          _save(_config.copyWith(themeMode: 'system')),
+                      selected: _themeMode == 'system',
+                      onSelected: (_) async {
+                        setState(() => _themeMode = 'system');
+                        await _savePrefs();
+                      },
                     ),
                     ChoiceChip(
                       label: const Text('أبيض (نهاري)'),
-                      selected: _config.themeMode == 'light',
-                      onSelected: (_) =>
-                          _save(_config.copyWith(themeMode: 'light')),
+                      selected: _themeMode == 'light',
+                      onSelected: (_) async {
+                        setState(() => _themeMode = 'light');
+                        await _savePrefs();
+                      },
                     ),
                     ChoiceChip(
                       label: const Text('داكن'),
-                      selected: _config.themeMode == 'dark',
-                      onSelected: (_) =>
-                          _save(_config.copyWith(themeMode: 'dark')),
+                      selected: _themeMode == 'dark',
+                      onSelected: (_) async {
+                        setState(() => _themeMode = 'dark');
+                        await _savePrefs();
+                      },
                     ),
                   ],
                 ),
                 const SizedBox(height: 14),
                 Text(
                   'نوع الخط العربي',
-                  style: GoogleFonts.cairo(
-                    fontWeight: FontWeight.w700,
-                    color: textColor,
-                  ),
+                  style: _font(14, weight: FontWeight.w700, color: textColor),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: _config.fontFamily,
+                  value: _fontFamily,
                   decoration: const InputDecoration(border: OutlineInputBorder()),
                   items: const [
                     DropdownMenuItem(value: 'Amiri', child: Text('خط أميري (Amiri)')),
                     DropdownMenuItem(value: 'Cairo', child: Text('خط كايرو (Cairo)')),
                     DropdownMenuItem(value: 'Tajawal', child: Text('خط تجوال (Tajawal)')),
                   ],
-                  onChanged: (v) {
-                    if (v != null) _save(_config.copyWith(fontFamily: v));
+                  onChanged: (v) async {
+                    if (v == null) return;
+                    setState(() => _fontFamily = v);
+                    await _savePrefs();
                   },
                 ),
                 const SizedBox(height: 14),
                 _sliderTile(
                   label: 'حجم الخط الكلي للتطبيق',
-                  value: _config.appFontScale,
+                  value: _appFontScale,
                   min: 0.80,
                   max: 1.45,
                   textColor: textColor,
                   subtextColor: subtextColor,
-                  onChanged: (v) => _save(_config.copyWith(appFontScale: v)),
+                  onChanged: (v) async {
+                    setState(() => _appFontScale = v);
+                    await _savePrefs();
+                  },
                 ),
                 _sliderTile(
                   label: 'حجم الخط الكبير (عناوين وأذكار)',
-                  value: _config.largeTextScale,
+                  value: _largeTextScale,
                   min: 0.85,
                   max: 1.60,
                   textColor: textColor,
                   subtextColor: subtextColor,
-                  onChanged: (v) => _save(_config.copyWith(largeTextScale: v)),
+                  onChanged: (v) async {
+                    setState(() => _largeTextScale = v);
+                    await _savePrefs();
+                  },
                 ),
                 _sliderTile(
                   label: 'حجم الخط الصغير (تفاصيل وعدادات)',
-                  value: _config.smallTextScale,
+                  value: _smallTextScale,
                   min: 0.80,
                   max: 1.35,
                   textColor: textColor,
                   subtextColor: subtextColor,
-                  onChanged: (v) => _save(_config.copyWith(smallTextScale: v)),
+                  onChanged: (v) async {
+                    setState(() => _smallTextScale = v);
+                    await _savePrefs();
+                  },
                 ),
                 SwitchListTile(
                   title: const Text('إظهار الزخارف واللمسات الإيمانية'),
-                  value: _config.showOrnamentation,
-                  onChanged: (v) =>
-                      _save(_config.copyWith(showOrnamentation: v)),
+                  value: _showOrnamentation,
+                  onChanged: (v) async {
+                    setState(() => _showOrnamentation = v);
+                    await _savePrefs();
+                  },
                 ),
               ],
             ),
@@ -213,9 +347,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   trailing: const Icon(Icons.schedule),
                   onTap: () => _pickTime(
                     initial: morningTime,
-                    onSelected: (t) => _save(
-                      _config.copyWith(morningHour: t.hour, morningMinute: t.minute),
-                    ),
+                    onPicked: (h, m) {
+                      _morningHour = h;
+                      _morningMinute = m;
+                    },
                   ),
                 ),
                 ListTile(
@@ -225,9 +360,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   trailing: const Icon(Icons.schedule),
                   onTap: () => _pickTime(
                     initial: eveningTime,
-                    onSelected: (t) => _save(
-                      _config.copyWith(eveningHour: t.hour, eveningMinute: t.minute),
-                    ),
+                    onPicked: (h, m) {
+                      _eveningHour = h;
+                      _eveningMinute = m;
+                    },
                   ),
                 ),
                 ListTile(
@@ -237,54 +373,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   trailing: const Icon(Icons.schedule),
                   onTap: () => _pickTime(
                     initial: wirdTime,
-                    onSelected: (t) => _save(
-                      _config.copyWith(wirdHour: t.hour, wirdMinute: t.minute),
-                    ),
+                    onPicked: (h, m) {
+                      _wirdHour = h;
+                      _wirdMinute = m;
+                    },
                   ),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int>(
-                  value: _config.periodicIntervalMinutes,
+                  value: _periodicIntervalMinutes,
                   decoration: const InputDecoration(
                     labelText: 'زمن التكرار الدوري للتذكير',
                     border: OutlineInputBorder(),
                   ),
                   items: const [
-                    DropdownMenuItem(value: 0, child: Text('متوقف (مناسبات وأوقات محددة فقط)')),
+                    DropdownMenuItem(value: 0, child: Text('متوقف (أوقات محددة فقط)')),
                     DropdownMenuItem(value: 15, child: Text('كل 15 دقيقة')),
                     DropdownMenuItem(value: 30, child: Text('كل 30 دقيقة')),
                     DropdownMenuItem(value: 60, child: Text('كل ساعة')),
                     DropdownMenuItem(value: 120, child: Text('كل ساعتين')),
                     DropdownMenuItem(value: 180, child: Text('كل 3 ساعات')),
                   ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      _save(_config.copyWith(periodicIntervalMinutes: v));
-                    }
+                  onChanged: (v) async {
+                    if (v == null) return;
+                    setState(() => _periodicIntervalMinutes = v);
+                    await _savePrefs();
                   },
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: _config.notificationColorPreset,
+                  value: _notificationColorPreset,
                   decoration: const InputDecoration(
                     labelText: 'لون الإشعار والبطاقة المنبثقة',
                     border: OutlineInputBorder(),
                   ),
                   items: const [
+                    DropdownMenuItem(value: 'neon_white', child: Text('أبيض بحواف نيون')),
                     DropdownMenuItem(value: 'emerald', child: Text('زمردي فاخر')),
                     DropdownMenuItem(value: 'gold', child: Text('ذهبي دافئ')),
                     DropdownMenuItem(value: 'night', child: Text('ليلي هادئ')),
-                    DropdownMenuItem(value: 'neon_white', child: Text('أبيض بحواف نيون')),
                   ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      _save(_config.copyWith(notificationColorPreset: v));
-                    }
+                  onChanged: (v) async {
+                    if (v == null) return;
+                    setState(() => _notificationColorPreset = v);
+                    await _savePrefs();
                   },
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: _config.notificationPosition,
+                  value: _notificationPosition,
                   decoration: const InputDecoration(
                     labelText: 'مكان ظهور الإشعار على الشاشة',
                     border: OutlineInputBorder(),
@@ -294,86 +431,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     DropdownMenuItem(value: 'center', child: Text('منتصف الشاشة')),
                     DropdownMenuItem(value: 'bottom', child: Text('أسفل الشاشة')),
                   ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      _save(_config.copyWith(notificationPosition: v));
-                    }
+                  onChanged: (v) async {
+                    if (v == null) return;
+                    setState(() => _notificationPosition = v);
+                    await _savePrefs();
                   },
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: _config.notificationShape,
+                  value: _notificationShape,
                   decoration: const InputDecoration(
                     labelText: 'شكل الإشعار والبطاقة المنبثقة',
                     border: OutlineInputBorder(),
                   ),
                   items: const [
-                    DropdownMenuItem(value: 'rounded_card', child: Text('بطاقة مستديرة')),
-                    DropdownMenuItem(value: 'cylindrical_neon', child: Text('أسطواني بحواف نيون')),
-                    DropdownMenuItem(value: 'circle_badge', child: Text('دائري مختصر')),
+                    DropdownMenuItem(
+                      value: 'cylindrical_neon',
+                      child: Text('أسطواني بحواف نيون'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'rounded_card',
+                      child: Text('بطاقة مستديرة'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'circle_badge',
+                      child: Text('دائري مختصر'),
+                    ),
                   ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      _save(_config.copyWith(notificationShape: v));
-                    }
+                  onChanged: (v) async {
+                    if (v == null) return;
+                    setState(() => _notificationShape = v);
+                    await _savePrefs();
+                  },
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  title: const Text('تفعيل الصوت'),
+                  value: _soundEnabled,
+                  onChanged: (v) async {
+                    setState(() => _soundEnabled = v);
+                    await _savePrefs();
+                  },
+                ),
+                SwitchListTile(
+                  title: const Text('تفعيل الاهتزاز'),
+                  value: _vibrationEnabled,
+                  onChanged: (v) async {
+                    setState(() => _vibrationEnabled = v);
+                    await _savePrefs();
                   },
                 ),
               ],
             ),
             const SizedBox(height: 12),
 
-            _sectionCard(
-              title: 'تنبيهات الأوقات والمناسبات الدينية',
-              icon: Icons.event_available_outlined,
-              primary: primary,
-              cardColor: cardColor,
-              textColor: textColor,
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.wb_sunny_outlined, color: gold),
-                  title: const Text('أذكار الصباح'),
-                  subtitle: Text(
-                    'مضبوطة على ${morningTime.format(context)} — اضغط لتغيير الوقت',
-                  ),
-                  onTap: () => _pickTime(
-                    initial: morningTime,
-                    onSelected: (t) => _save(
-                      _config.copyWith(morningHour: t.hour, morningMinute: t.minute),
-                    ),
-                  ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.nights_stay_outlined, color: gold),
-                  title: const Text('أذكار المساء'),
-                  subtitle: Text(
-                    'مضبوطة على ${eveningTime.format(context)} — اضغط لتغيير الوقت',
-                  ),
-                  onTap: () => _pickTime(
-                    initial: eveningTime,
-                    onSelected: (t) => _save(
-                      _config.copyWith(eveningHour: t.hour, eveningMinute: t.minute),
-                    ),
-                  ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.auto_stories_outlined, color: primary),
-                  title: const Text('الورد اليومي'),
-                  subtitle: Text(
-                    'مضبوطة على ${wirdTime.format(context)} — اضغط لتغيير الوقت',
-                  ),
-                  onTap: () => _pickTime(
-                    initial: wirdTime,
-                    onSelected: (t) => _save(
-                      _config.copyWith(wirdHour: t.hour, wirdMinute: t.minute),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
             _sectionCard(
               title: 'إشعارات الأذان وملف الصوت (adhan_call.mp3)',
               icon: Icons.mosque_rounded,
@@ -383,7 +494,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 SwitchListTile(
                   title: const Text('تفعيل إشعار الأذان عند دخول وقت الصلاة'),
-                  subtitle: const Text('يعمل في الخلفية مع إمكانية الإلغاء من الإشعار'),
+                  subtitle: const Text(
+                    'يعمل في الخلفية مع إمكانية الإلغاء من الإشعار',
+                  ),
                   value: _adhanMasterEnabled,
                   onChanged: (v) async {
                     await AdhanNotificationController.setMasterEnabled(v);
@@ -417,7 +530,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               v,
                             );
                             final nextDisabled =
-                                await AdhanNotificationController.getDisabledPrayers();
+                                await AdhanNotificationController
+                                    .getDisabledPrayers();
                             if (!mounted) return;
                             setState(() => _disabledPrayers = nextDisabled);
                           },
@@ -453,11 +567,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Expanded(
                   child: Text(
                     title,
-                    style: GoogleFonts.cairo(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: textColor,
-                    ),
+                    style: _font(15.5, weight: FontWeight.bold, color: textColor),
                   ),
                 ),
               ],
@@ -488,19 +598,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Expanded(
               child: Text(
                 label,
-                style: GoogleFonts.cairo(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13.5,
-                  color: textColor,
-                ),
+                style: _font(13.5, weight: FontWeight.w600, color: textColor),
               ),
             ),
             Text(
               '${(value * 100).round()}%',
-              style: GoogleFonts.cairo(
-                fontWeight: FontWeight.bold,
-                color: subtextColor,
-              ),
+              style: _font(13, weight: FontWeight.bold, color: subtextColor),
             ),
           ],
         ),
