@@ -323,35 +323,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 12),
 
             _sectionCard(
-              title: 'الصوت والاهتزاز والمناسبات الدينية',
-              icon: Icons.vibration_outlined,
+              title: 'تنبيهات الأوقات والمناسبات الدينية',
+              icon: Icons.event_available_outlined,
               primary: primary,
               cardColor: cardColor,
               textColor: textColor,
               children: [
-                SwitchListTile(
-                  title: const Text('تفعيل صوت الإشعارات والتنبيهات'),
-                  value: _config.soundEnabled,
-                  onChanged: (v) => _save(_config.copyWith(soundEnabled: v)),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.wb_sunny_outlined, color: gold),
+                  title: const Text('أذكار الصباح'),
+                  subtitle: Text(
+                    'مضبوطة على ${morningTime.format(context)} — اضغط لتغيير الوقت',
+                  ),
+                  onTap: () => _pickTime(
+                    initial: morningTime,
+                    onSelected: (t) => _save(
+                      _config.copyWith(morningHour: t.hour, morningMinute: t.minute),
+                    ),
+                  ),
                 ),
-                SwitchListTile(
-                  title: const Text('تفعيل الاهتزاز عند التنبيه والتسبيح'),
-                  value: _config.vibrationEnabled,
-                  onChanged: (v) => _save(_config.copyWith(vibrationEnabled: v)),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.nights_stay_outlined, color: gold),
+                  title: const Text('أذكار المساء'),
+                  subtitle: Text(
+                    'مضبوطة على ${eveningTime.format(context)} — اضغط لتغيير الوقت',
+                  ),
+                  onTap: () => _pickTime(
+                    initial: eveningTime,
+                    onSelected: (t) => _save(
+                      _config.copyWith(eveningHour: t.hour, eveningMinute: t.minute),
+                    ),
+                  ),
                 ),
-                SwitchListTile(
-                  title: const Text('تفعيل التذكير الدوري بالأذكار والمناسبات'),
-                  value: _config.periodicReminderEnabled,
-                  onChanged: (v) =>
-                      _save(_config.copyWith(periodicReminderEnabled: v)),
-                ),
-                SwitchListTile(
-                  title: const Text('تفعيل التنبيهات الصوتية والحسية معاً'),
-                  value: _config.soundEnabled && _config.vibrationEnabled,
-                  onChanged: (v) => _save(
-                    _config.copyWith(
-                      soundEnabled: v,
-                      vibrationEnabled: v,
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.auto_stories_outlined, color: primary),
+                  title: const Text('الورد اليومي'),
+                  subtitle: Text(
+                    'مضبوطة على ${wirdTime.format(context)} — اضغط لتغيير الوقت',
+                  ),
+                  onTap: () => _pickTime(
+                    initial: wirdTime,
+                    onSelected: (t) => _save(
+                      _config.copyWith(wirdHour: t.hour, wirdMinute: t.minute),
                     ),
                   ),
                 ),
