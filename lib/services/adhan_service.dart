@@ -6,7 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'notification_service.dart';
 
-typedef PrayerTimesLoader = Future> Function();
+class PrayerSlot {
+  final String prayerName;
+  final TimeOfDay time;
+
+  const PrayerSlot(this.prayerName, this.time);
+}
+
+typedef PrayerTimesLoader = Future<List<PrayerSlot>> Function();
 
 class AdhanPrayerConfig {
   final bool enabled;
@@ -192,13 +199,13 @@ class AdhanNotificationController with WidgetsBindingObserver {
     PrayerTimesLoader? loadPrayerTimesFn,
   }) {
     final PrayerTimesLoader loader = loadPrayerTimesFn ??
-        () async => <String, TimeOfDay>{
-              'الفجر': const TimeOfDay(hour: 5, minute: 5),
-              'الظهر': const TimeOfDay(hour: 12, minute: 2),
-              'العصر': const TimeOfDay(hour: 15, minute: 15),
-              'المغرب': const TimeOfDay(hour: 17, minute: 36),
-              'العشاء': const TimeOfDay(hour: 18, minute: 55),
-            };
+        () async => const [
+              PrayerSlot('الفجر', TimeOfDay(hour: 5, minute: 5)),
+              PrayerSlot('الظهر', TimeOfDay(hour: 12, minute: 2)),
+              PrayerSlot('العصر', TimeOfDay(hour: 15, minute: 15)),
+              PrayerSlot('المغرب', TimeOfDay(hour: 17, minute: 36)),
+              PrayerSlot('العشاء', TimeOfDay(hour: 18, minute: 55)),
+            ];
 
     _loadPrayerTimesProvider = loader;
     if (!_observerRegistered) {
@@ -238,11 +245,11 @@ class AdhanNotificationController with WidgetsBindingObserver {
     if (!masterEnabled) return;
 
     final now = DateTime.now();
-    final prayerTimes = await loadPrayerTimesFn();
+    final prayerSlots = await loadPrayerTimesFn();
 
-    for (final entry in prayerTimes.entries) {
-      final prayerName = entry.key;
-      final tod = entry.value;
+    for (final slot in prayerSlots) {
+      final prayerName = slot.prayerName;
+      final tod = slot.time;
       if (tod.hour == now.hour && tod.minute == now.minute) {
         final slotKey =
             '${now.year}-${now.month}-${now.day}_${prayerName}_${tod.hour}:${tod.minute}';
