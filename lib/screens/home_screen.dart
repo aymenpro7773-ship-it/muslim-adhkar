@@ -11,7 +11,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
 
-import '../data/adhkar/adhkar_bundle.dart';
+import '../data/adhkar/adhkar_registry_and_loader.dart';
+import '../services/azkari_hub_service.dart';
 import '../data/adhkar/stories_data.dart' as stories_mod;
 import '../data/adhkar/wird_items.dart' as wird_mod;
 import '../services/notification_service.dart';
@@ -53,22 +54,24 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadStatsAndConfig() async {
-    final prefs = await SharedPreferences.getInstance();
     final cfg = await NotificationService.getSettingsConfig();
+    final stats = await AzkariHubService.getTotalStats();
+    final tasbih = await AzkariHubService.getTasbihCount();
     if (!mounted) return;
     setState(() {
       _config = cfg;
-      _totalTasbihCount = prefs.getInt('tasbih_count_v1') ?? 0;
-      _completedDhikrCount = prefs.getInt('completed_dhikr_count_v1') ?? 0;
+      _totalTasbihCount = (stats['tasbihCount'] ?? 0) > 0
+          ? (stats['tasbihCount'] ?? 0)
+          : tasbih;
+      _completedDhikrCount = stats['adhkarCompleted'] ?? 0;
     });
   }
 
   Future<void> _recordDhikrCompletion() async {
-    final prefs = await SharedPreferences.getInstance();
-    final next = _completedDhikrCount + 1;
-    await prefs.setInt('completed_dhikr_count_v1', next);
+    await AzkariHubService.recordDailyActivity(adhkarDelta: 1);
+    final stats = await AzkariHubService.getTotalStats();
     if (!mounted) return;
-    setState(() => _completedDhikrCount = next);
+    setState(() => _completedDhikrCount = stats['adhkarCompleted'] ?? (_completedDhikrCount + 1));
   }
 
   Future<void> _requestOverlayPermission() async {
@@ -1554,18 +1557,22 @@ class _TasbihTabState extends State<TasbihTab> {
   }
 
   Future<void> _restoreCount() async {
-    final prefs = await SharedPreferences.getInstance();
+    final savedCount = await AzkariHubService.getTasbihCount();
+    final savedPhrase = await AzkariHubService.getTasbihPhrase();
     if (!mounted) return;
-    setState(() => _count = prefs.getInt('tasbih_count_v1') ?? 0);
+    setState(() {
+      _count = savedCount;
+      if (_wirdPresets.any((e) => e['text'].toString() == savedPhrase)) {
+        _currentPhrase = savedPhrase;
+      }
+    });
   }
 
   Future<void> _tapTasbih() async {
-    final next = _count + 1;
+    final next = await AzkariHubService.incrementTasbih(phrase: _currentPhrase);
+    if (!mounted) return;
     setState(() => _count = next);
     widget.onCountChanged?.call(next);
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('tasbih_count_v1', next);
 
     final bool reached33Cycle = next % 33 == 0;
     final bool reachedTarget = _target > 0 && next % _target == 0;
@@ -1598,10 +1605,10 @@ class _TasbihTabState extends State<TasbihTab> {
   }
 
   Future<void> _resetTasbih() async {
+    await AzkariHubService.resetTasbih();
+    if (!mounted) return;
     setState(() => _count = 0);
     widget.onCountChanged?.call(0);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('tasbih_count_v1', 0);
   }
 
   @override
