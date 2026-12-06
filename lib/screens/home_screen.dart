@@ -49,7 +49,6 @@ class _HomeScreenState extends State<HomeScreen> {
   int _totalTasbihCount = 0;
   int _completedDhikrCount = 0;
 
-  // حالة المظهر والخطوط والتكبير المتزامنة عبر كامل التطبيق
   String _themeMode = 'system';
   String _fontFamily = 'Cairo';
   double _appFontScale = 1.0;
@@ -57,16 +56,14 @@ class _HomeScreenState extends State<HomeScreen> {
   double _smallTextScale = 0.95;
   bool _showOrnamentation = true;
 
-  // إعدادات الإشعارات (بالدقائق ومضاعفات 5 دقائق + الشكل واللون والمكان والحجم)
   int _periodicIntervalMinutes = 30;
   String _notificationColorPreset = 'neon_white';
   String _notificationPosition = 'top';
   String _notificationShape = 'cylindrical_neon';
-  String _notificationSize = 'medium'; // 'small' | 'medium' | 'large'
+  String _notificationSize = 'medium';
   bool _soundEnabled = true;
   bool _vibrationEnabled = true;
 
-  // محاكاة إشعار داخل التطبيق تظهر فيها كلمة الذكر الفعلية (وليس كلمة "الذكر" مع الوقت)
   Map<String, dynamic>? _simulatedNotification;
   Timer? _simTimer;
 
@@ -92,7 +89,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() => _activeDhikrAlert = alert);
     });
     AdhanNotificationController.startBackgroundWatch(
-      loadPrayerTimesFn: () => AzkariHubService.loadPrayerTimes(),
+      loadPrayerTimesFn: _loadPrayerTimeOfDayMap,
     );
     _settingsSub = NotificationService.settingsStream.listen((cfg) {
       if (!mounted) return;
@@ -110,6 +107,44 @@ class _HomeScreenState extends State<HomeScreen> {
     _adhanAlertSub?.cancel();
     _dhikrAlertSub?.cancel();
     super.dispose();
+  }
+
+  Future> _loadPrayerTimeOfDayMap() async {
+    final Map<String, TimeOfDay> result = {
+      'الفجر': const TimeOfDay(hour: 5, minute: 5),
+      'الظهر': const TimeOfDay(hour: 12, minute: 2),
+      'العصر': const TimeOfDay(hour: 15, minute: 15),
+      'المغرب': const TimeOfDay(hour: 17, minute: 36),
+      'العشاء': const TimeOfDay(hour: 18, minute: 55),
+    };
+    try {
+      final raw = await AzkariHubService.loadPrayerTimes();
+      for (final entry in raw.entries) {
+        final parsed = _parseTimeOfDay(entry.value.toString());
+        if (parsed != null) {
+          result[entry.key.toString()] = parsed;
+        }
+      }
+    } catch (_) {}
+    return result;
+  }
+
+  TimeOfDay? _parseTimeOfDay(String text) {
+    final clean = text.trim();
+    if (clean.isEmpty) return null;
+    final parts = clean.split(RegExp(r'[:\s]+'));
+    if (parts.length < 2) return null;
+    var hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    final lower = clean.toLowerCase();
+    if ((lower.contains('م') || lower.contains('pm')) && hour < 12) {
+      hour += 12;
+    } else if ((lower.contains('ص') || lower.contains('am')) && hour == 12) {
+      hour = 0;
+    }
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return TimeOfDay(hour: hour, minute: minute);
   }
 
   Future<void> _promptOverlayOnInstallIfNeeded() async {
@@ -160,7 +195,8 @@ class _HomeScreenState extends State<HomeScreen> {
         if (map is Map<String, dynamic>) {
           _themeMode = (map['themeMode'] as String?) ?? _themeMode;
           _fontFamily = (map['fontFamily'] as String?) ?? _fontFamily;
-          _appFontScale = ((map['appFontScale'] as num?) ?? _appFontScale).toDouble();
+          _appFontScale =
+              ((map['appFontScale'] as num?) ?? _appFontScale).toDouble();
           _largeTextScale =
               ((map['largeTextScale'] as num?) ?? _largeTextScale).toDouble();
           _smallTextScale =
@@ -168,7 +204,8 @@ class _HomeScreenState extends State<HomeScreen> {
           _showOrnamentation =
               (map['showOrnamentation'] as bool?) ?? _showOrnamentation;
           _periodicIntervalMinutes =
-              (map['periodicIntervalMinutes'] as int?) ?? _periodicIntervalMinutes;
+              (map['periodicIntervalMinutes'] as int?) ??
+                  _periodicIntervalMinutes;
           _notificationColorPreset =
               (map['notificationColorPreset'] as String?) ??
                   _notificationColorPreset;
@@ -455,25 +492,6 @@ class _HomeScreenState extends State<HomeScreen> {
     String prayerName = 'المغرب',
     String timeText = '05:36 م',
   }) async {
-    final reward = AdhanAudioRegistry.prayerVirtueAndReward[prayerName] ??
-        'حَيَّ عَلَى الصَّلَاةِ • حَيَّ عَلَى الْفَلَاحِ.';
-    final sunnah = AdhanAudioRegistry.postPrayerSunnahDhikr[prayerName] ??
-        'أَسْتَغْفِرُ اللَّهَ • سُبْحَانَ اللَّهِ • الْحَمْدُ لِلَّهِ • اللَّهُ أَكْبَرُ.';
-    final audioAllowed = await AdhanNotificationController.isAdhanAudioEnabled();
-
-    if (mounted) {
-      setState(() {
-        _activeAdhanAlert = AdhanAlertPayload(
-          id: 'sim_adhan_${DateTime.now().millisecondsSinceEpoch}',
-          prayerName: prayerName,
-          scheduledTimeLabel: timeText,
-          rewardText: reward,
-          sunnahDhikrText: sunnah,
-          playAudio: audioAllowed,
-        );
-      });
-    }
-
     await AdhanNotificationController.triggerAdhanAlert(
       prayerName: prayerName,
       scheduledTimeLabel: timeText,
@@ -1234,7 +1252,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
           ),
         ),
         const SizedBox(height: 12),
-
         Card(
           color: cardColor,
           child: Padding(
@@ -1328,7 +1345,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
           ),
         ),
         const SizedBox(height: 12),
-
         Text(
           'الأذكار والأدعية المأثورة والأقسام',
           style: _styledText(
@@ -1379,7 +1395,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
           }).toList(),
         ),
         const SizedBox(height: 10),
-
         Row(
           children: [
             Expanded(
@@ -1420,7 +1435,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
           ],
         ),
         const SizedBox(height: 14),
-
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -1560,55 +1574,64 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
   static const List> _sectionMeta = [
     {
       'name': 'أذكار الصباح',
-      'description': 'أذكار يقال بها المسلم بعد الفجر وحتى الزوال لتحصين النفس والبدء بيوم مبارك.',
+      'description':
+          'أذكار يقال بها المسلم بعد الفجر وحتى الزوال لتحصين النفس والبدء بيوم مبارك.',
       'reciter': 'الشيخ مشاري العفاسي',
       'audio': 'audio/morning_adhkar.mp3',
     },
     {
       'name': 'أذكار المساء',
-      'description': 'أذكار تقال بعد العصر وحتى النوم لحفظ النفس وطمأنينة القلب وسكينة الليل.',
+      'description':
+          'أذكار تقال بعد العصر وحتى النوم لحفظ النفس وطمأنينة القلب وسكينة الليل.',
       'reciter': 'الشيخ مشاري العفاسي',
       'audio': 'audio/evening_adhkar.mp3',
     },
     {
       'name': 'أذكار الجمعة',
-      'description': 'سورة الكهف وفضل يوم الجمعة والإكثار من الصلاة على النبي ﷺ.',
+      'description':
+          'سورة الكهف وفضل يوم الجمعة والإكثار من الصلاة على النبي ﷺ.',
       'reciter': 'الشيخ محمد ديوف',
       'audio': 'audio/kahf_dibrov.mp3',
     },
     {
       'name': 'الرقية الشرعية',
-      'description': 'آيات وأدعية شرعية مأثورة للتحصين والاستشفاء وطلب العافية بإذن الله.',
+      'description':
+          'آيات وأدعية شرعية مأثورة للتحصين والاستشفاء وطلب العافية بإذن الله.',
       'reciter': 'الشيخ طارق محمد',
       'audio': 'audio/ruqyah.mp3',
     },
     {
       'name': 'أذكار بعد الصلاة',
-      'description': 'الأذكار المشروعة عقب الصلوات المكتوبة من استغفار وتسبيح وتهليل.',
+      'description':
+          'الأذكار المشروعة عقب الصلوات المكتوبة من استغفار وتسبيح وتهليل.',
       'reciter': 'الشيخ مشاري العفاسي',
       'audio': 'https://server8.mp3quran.net/afs/112.mp3',
     },
     {
       'name': 'الأدعية المأثورة',
-      'description': 'جوامع الأدعية المأثورة من القرآن والسنة لخيري الدنيا والآخرة.',
+      'description':
+          'جوامع الأدعية المأثورة من القرآن والسنة لخيري الدنيا والآخرة.',
       'reciter': 'الشيخ مشاري العفاسي',
       'audio': 'https://server8.mp3quran.net/afs/002.mp3',
     },
     {
       'name': 'دعاء السفر',
-      'description': 'ما يقال عند الركوب والتوجه للسفر وطلب العون والحفظ والعودة بالسلامة.',
+      'description':
+          'ما يقال عند الركوب والتوجه للسفر وطلب العون والحفظ والعودة بالسلامة.',
       'reciter': 'الشيخ مشاري العفاسي',
       'audio': 'https://server8.mp3quran.net/afs/043.mp3',
     },
     {
       'name': 'دعاء الاستخارة',
-      'description': 'دعاء طلب الخيرة من الله في الأمور كلها بعد ركعتي الاستخارة.',
+      'description':
+          'دعاء طلب الخيرة من الله في الأمور كلها بعد ركعتي الاستخارة.',
       'reciter': 'الشيخ مشاري العفاسي',
       'audio': 'audio/morning_adhkar.mp3',
     },
     {
       'name': 'أذكاري',
-      'description': 'أذكار وأدعية مختارة للتسبيح والاستغفار والسكينة اليومية.',
+      'description':
+          'أذكار وأدعية مختارة للتسبيح والاستغفار والسكينة اليومية.',
       'reciter': 'الشيخ مشاري العفاسي',
       'audio': 'https://server8.mp3quran.net/afs/112.mp3',
     },
@@ -1618,7 +1641,8 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     {
       'id': 's_m1',
       'category': 'أذكار الصباح',
-      'text': 'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
+      'text':
+          'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
       'count': 1,
       'reward': 'من قالها حين يصبح وحين يمسي كان حقاً على الله أن يرضيه',
       'isCustom': false,
@@ -1634,7 +1658,8 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     {
       'id': 's_e1',
       'category': 'أذكار المساء',
-      'text': 'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
+      'text':
+          'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
       'count': 1,
       'reward': 'من أذكار المساء المأثورة',
       'isCustom': false,
@@ -1642,7 +1667,8 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     {
       'id': 's_ma1',
       'category': 'الأدعية المأثورة',
-      'text': 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
+      'text':
+          'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
       'count': 3,
       'reward': 'من أجمع الأدعية القرآنية المأثورة',
       'isCustom': false,
@@ -1650,7 +1676,8 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     {
       'id': 's_tr1',
       'category': 'دعاء السفر',
-      'text': 'سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَى رَبِّنَا لَمُنْقَلِبُونَ',
+      'text':
+          'سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَى رَبِّنَا لَمُنْقَلِبُونَ',
       'count': 1,
       'reward': 'من سنة النبي ﷺ عند الركوب للسفر',
       'isCustom': false,
@@ -1658,7 +1685,8 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     {
       'id': 's_ik1',
       'category': 'دعاء الاستخارة',
-      'text': 'اللَّهُمَّ إِنِّي أَسْتَخِيرُكَ بِعِلْمِكَ، وَأَسْتَقْدِرُكَ بِقُدْرَتِكَ، وَأَسْأَلُكَ مِنْ فَضْلِكَ الْعَظِيمِ',
+      'text':
+          'اللَّهُمَّ إِنِّي أَسْتَخِيرُكَ بِعِلْمِكَ، وَأَسْتَقْدِرُكَ بِقُدْرَتِكَ، وَأَسْأَلُكَ مِنْ فَضْلِكَ الْعَظِيمِ',
       'count': 1,
       'reward': 'يقال بعد صلاة ركعتي الاستخارة في الأمور المهمة',
       'isCustom': false,
@@ -1666,7 +1694,8 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     {
       'id': 's_fr1',
       'category': 'أذكار الجمعة',
-      'text': 'اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ وَعَلَى آلِهِ وَصَحْبِهِ أَجْمَعِينَ',
+      'text':
+          'اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ وَعَلَى آلِهِ وَصَحْبِهِ أَجْمَعِينَ',
       'count': 10,
       'reward': 'يستحب الإكثار من الصلاة على النبي ﷺ يوم الجمعة وليلتها',
       'isCustom': false,
@@ -1682,33 +1711,10 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     {
       'id': 's_af1',
       'category': 'أذكار بعد الصلاة',
-      'text': 'أَسْتَغْفِرُ اللَّهَ (ثلاثاً) اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ',
+      'text':
+          'أَسْتَغْفِرُ اللَّهَ (ثلاثاً) اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ',
       'count': 1,
       'reward': 'يقال عقب كل صلاة مكتوبة',
-      'isCustom': false,
-    },
-    {
-      'id': 's_sl1',
-      'category': 'أذكار النوم',
-      'text': 'بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا',
-      'count': 1,
-      'reward': 'يقال عند النوم',
-      'isCustom': false,
-    },
-    {
-      'id': 's_wk1',
-      'category': 'أذكار الاستيقاظ',
-      'text': 'الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ',
-      'count': 1,
-      'reward': 'يقال عند الاستيقاظ من النوم',
-      'isCustom': false,
-    },
-    {
-      'id': 's_hm1',
-      'category': 'أذكار المنزل والخروج',
-      'text': 'بِسْمِ اللَّهِ تَوَكَّلْتُ عَلَى اللَّهِ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ',
-      'count': 1,
-      'reward': 'يقال عند الخروج من المنزل فيكفى ويوقى ويهدى',
       'isCustom': false,
     },
   ];
@@ -2074,7 +2080,8 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                 TextField(
                   controller: textCtrl,
                   maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'نص الذكر أو الدعاء'),
+                  decoration:
+                      const InputDecoration(labelText: 'نص الذكر أو الدعاء'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -2085,7 +2092,8 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: rewardCtrl,
-                  decoration: const InputDecoration(labelText: 'الفضل أو الملاحظة'),
+                  decoration:
+                      const InputDecoration(labelText: 'الفضل أو الملاحظة'),
                 ),
               ],
             ),
@@ -2332,7 +2340,8 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                                   ),
                                   const Spacer(),
                                   IconButton(
-                                    tooltip: isPlaying ? 'إيقاف الصوت' : 'تشغيل الصوت',
+                                    tooltip:
+                                        isPlaying ? 'إيقاف الصوت' : 'تشغيل الصوت',
                                     icon: Icon(
                                       isPlaying
                                           ? Icons.stop_circle
@@ -2859,7 +2868,6 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
               ),
             ),
             const SizedBox(height: 12),
-
             Card(
               color: cardColor,
               child: Padding(
@@ -3071,7 +3079,6 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
               ),
             ),
             const SizedBox(height: 12),
-
             Card(
               color: cardColor,
               child: Padding(
@@ -3129,7 +3136,8 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                               if (!mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text('تم تأجيل الورد (لاحقاً) 15 دقيقة'),
+                                  content:
+                                      Text('تم تأجيل الورد (لاحقاً) 15 دقيقة'),
                                 ),
                               );
                             },
@@ -3144,7 +3152,6 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
               ),
             ),
             const SizedBox(height: 12),
-
             Card(
               color: cardColor,
               child: Padding(
@@ -3404,7 +3411,6 @@ class MoreSettingsHubTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-
         Card(
           color: cardColor,
           child: ListTile(
@@ -3428,7 +3434,6 @@ class MoreSettingsHubTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-
         Card(
           color: cardColor,
           child: ListTile(
@@ -3452,7 +3457,6 @@ class MoreSettingsHubTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-
         Card(
           color: cardColor,
           child: ListTile(
@@ -3469,7 +3473,6 @@ class MoreSettingsHubTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-
         Card(
           color: cardColor,
           child: ListTile(
