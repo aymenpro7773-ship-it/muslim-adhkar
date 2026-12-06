@@ -113,6 +113,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
   static const String _customEntriesKey = 'azkari_custom_adhkar_entries_v1';
   static const String _customAudiosKey = 'azkari_custom_adhkar_audios_v1';
 
+  // الـ 11 ملفاً نصياً الخاصة بالأذكار + الملفات الصوتية الأربعة المحددة فقط
   static const List<AdhkarTextFileSpec> _elevenTextFiles = [
     AdhkarTextFileSpec(
       key: 'morning',
@@ -120,8 +121,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'morning_adhkar.txt',
       candidatePaths: [
         'assets/adhkar/morning_adhkar.txt',
-        'assets/data/morning_adhkar.txt',
         'assets/texts/morning_adhkar.txt',
+        'assets/data/morning_adhkar.txt',
       ],
       audioTitle: 'تشغيل صوت أذكار الصباح',
       reciterName: 'الشيخ العفاسي',
@@ -134,8 +135,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'evening_adhkar.txt',
       candidatePaths: [
         'assets/adhkar/evening_adhkar.txt',
-        'assets/data/evening_adhkar.txt',
         'assets/texts/evening_adhkar.txt',
+        'assets/data/evening_adhkar.txt',
       ],
       audioTitle: 'تشغيل صوت أذكار المساء',
       reciterName: 'الشيخ العفاسي',
@@ -148,8 +149,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'ruqyah_adhkar.txt',
       candidatePaths: [
         'assets/adhkar/ruqyah_adhkar.txt',
-        'assets/data/ruqyah_adhkar.txt',
         'assets/texts/ruqyah_adhkar.txt',
+        'assets/data/ruqyah_adhkar.txt',
       ],
       audioTitle: 'تشغيل الرقية الشرعية',
       reciterName: 'الشيخ طارق محمد',
@@ -162,8 +163,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'friday_kahf_adhkar.txt',
       candidatePaths: [
         'assets/adhkar/friday_kahf_adhkar.txt',
-        'assets/data/friday_kahf_adhkar.txt',
         'assets/texts/friday_kahf_adhkar.txt',
+        'assets/data/friday_kahf_adhkar.txt',
       ],
       audioTitle: 'تشغيل الجمعة / سورة الكهف',
       reciterName: 'الشيخ محمد ديبروف',
@@ -176,8 +177,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'after_prayer_adhkar.txt',
       candidatePaths: [
         'assets/adhkar/after_prayer_adhkar.txt',
-        'assets/data/after_prayer_adhkar.txt',
         'assets/texts/after_prayer_adhkar.txt',
+        'assets/data/after_prayer_adhkar.txt',
       ],
     ),
     AdhkarTextFileSpec(
@@ -186,8 +187,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'sleep_wake_adhkar.txt',
       candidatePaths: [
         'assets/adhkar/sleep_wake_adhkar.txt',
-        'assets/data/sleep_wake_adhkar.txt',
         'assets/texts/sleep_wake_adhkar.txt',
+        'assets/data/sleep_wake_adhkar.txt',
       ],
     ),
     AdhkarTextFileSpec(
@@ -196,8 +197,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'quran_prophetic_duas.txt',
       candidatePaths: [
         'assets/adhkar/quran_prophetic_duas.txt',
-        'assets/data/quran_prophetic_duas.txt',
         'assets/texts/quran_prophetic_duas.txt',
+        'assets/data/quran_prophetic_duas.txt',
       ],
     ),
     AdhkarTextFileSpec(
@@ -206,8 +207,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'enter_exit_adhkar.txt',
       candidatePaths: [
         'assets/adhkar/enter_exit_adhkar.txt',
-        'assets/data/enter_exit_adhkar.txt',
         'assets/texts/enter_exit_adhkar.txt',
+        'assets/data/enter_exit_adhkar.txt',
       ],
     ),
     AdhkarTextFileSpec(
@@ -216,8 +217,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'food_travel_adhkar.txt',
       candidatePaths: [
         'assets/adhkar/food_travel_adhkar.txt',
-        'assets/data/food_travel_adhkar.txt',
         'assets/texts/food_travel_adhkar.txt',
+        'assets/data/food_travel_adhkar.txt',
       ],
     ),
     AdhkarTextFileSpec(
@@ -226,8 +227,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'istighfar_tasbih_adhkar.txt',
       candidatePaths: [
         'assets/adhkar/istighfar_tasbih_adhkar.txt',
-        'assets/data/istighfar_tasbih_adhkar.txt',
         'assets/texts/istighfar_tasbih_adhkar.txt',
+        'assets/data/istighfar_tasbih_adhkar.txt',
       ],
     ),
     AdhkarTextFileSpec(
@@ -236,8 +237,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       fileName: 'general_adhkar.txt',
       candidatePaths: [
         'assets/adhkar/general_adhkar.txt',
-        'assets/data/general_adhkar.txt',
         'assets/texts/general_adhkar.txt',
+        'assets/data/general_adhkar.txt',
       ],
     ),
   ];
@@ -405,7 +406,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     final customEntriesRaw = prefs.getString(_customEntriesKey);
     final customAudiosRaw = prefs.getString(_customAudiosKey);
 
-    final customEntriesByKey = <String, List<AdhkarEntryRecord>>{};
+    final Map<String, List<AdhkarEntryRecord>> customEntriesByKey = {};
     if (customEntriesRaw != null && customEntriesRaw.isNotEmpty) {
       try {
         final decoded = jsonDecode(customEntriesRaw);
@@ -422,7 +423,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       } catch (_) {}
     }
 
-    final customAudios = <String, String>{};
+    final Map<String, String> customAudios = {};
     if (customAudiosRaw != null && customAudiosRaw.isNotEmpty) {
       try {
         final decoded = jsonDecode(customAudiosRaw);
@@ -436,9 +437,9 @@ class _AdhkarTabState extends State<AdhkarTab> {
       } catch (_) {}
     }
 
-    final statusMap = <String, bool>{};
-    final pathMap = <String, String>{};
-    final entriesMap = <String, List<AdhkarEntryRecord>>{};
+    final Map<String, bool> statusMap = {};
+    final Map<String, String> pathMap = {};
+    final Map<String, List<AdhkarEntryRecord>> entriesMap = {};
 
     for (final spec in _elevenTextFiles) {
       String? loadedContent;
