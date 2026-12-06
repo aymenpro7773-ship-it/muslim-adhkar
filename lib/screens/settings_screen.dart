@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/adhan_service.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 
@@ -17,6 +18,9 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   AzkariSettingsConfig _config = const AzkariSettingsConfig();
   bool _loading = true;
+  bool _adhanMasterEnabled = true;
+  bool _adhanAudioEnabled = true;
+  Set<String> _disabledPrayers = <String>{};
 
   @override
   void initState() {
@@ -26,9 +30,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _load() async {
     final cfg = await NotificationService.getSettingsConfig();
+    final adhanMaster = await AdhanNotificationController.isMasterEnabled();
+    final adhanAudio = await AdhanNotificationController.isAdhanAudioEnabled();
+    final disabledSet = await AdhanNotificationController.getDisabledPrayers();
     if (!mounted) return;
     setState(() {
       _config = cfg;
+      _adhanMasterEnabled = adhanMaster;
+      _adhanAudioEnabled = adhanAudio;
+      _disabledPrayers = disabledSet;
       _loading = false;
     });
   }
@@ -330,23 +340,74 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: (v) => _save(_config.copyWith(vibrationEnabled: v)),
                 ),
                 SwitchListTile(
-                  title: const Text('تذكير يوم الجمعة (الكهف والصلاة على النبي ﷺ)'),
-                  value: _config.fridayReminderEnabled,
+                  title: const Text('تفعيل التذكير الدوري بالأذكار والمناسبات'),
+                  value: _config.periodicReminderEnabled,
                   onChanged: (v) =>
-                      _save(_config.copyWith(fridayReminderEnabled: v)),
+                      _save(_config.copyWith(periodicReminderEnabled: v)),
                 ),
                 SwitchListTile(
-                  title: const Text('تذكير شهر رمضان المبارك'),
-                  value: _config.ramadanReminderEnabled,
-                  onChanged: (v) =>
-                      _save(_config.copyWith(ramadanReminderEnabled: v)),
+                  title: const Text('تفعيل تذكير الصباح والمساء والورد'),
+                  value: _config.morningReminderEnabled && _config.eveningReminderEnabled,
+                  onChanged: (v) => _save(
+                    _config.copyWith(
+                      morningReminderEnabled: v,
+                      eveningReminderEnabled: v,
+                      wirdReminderEnabled: v,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _sectionCard(
+              title: 'إشعارات الأذان وملف الصوت (adhan_call.mp3)',
+              icon: Icons.mosque_rounded,
+              primary: primary,
+              cardColor: cardColor,
+              textColor: textColor,
+              children: [
+                SwitchListTile(
+                  title: const Text('تفعيل إشعار الأذان عند دخول وقت الصلاة'),
+                  subtitle: const Text('يعمل في الخلفية مع إمكانية الإلغاء من الإشعار'),
+                  value: _adhanMasterEnabled,
+                  onChanged: (v) async {
+                    await AdhanNotificationController.setMasterEnabled(v);
+                    if (!mounted) return;
+                    setState(() => _adhanMasterEnabled = v);
+                  },
                 ),
                 SwitchListTile(
-                  title: const Text('تذكير الأيام والمناسبات الدينية'),
-                  value: _config.fridayReminderEnabled || _config.ramadanReminderEnabled,
-                  onChanged: (v) =>
-                      _save(_config.copyWith(fridayReminderEnabled: v, ramadanReminderEnabled: v)),
+                  title: const Text('تشغيل صوت الأذان من مجلد الأوديو'),
+                  subtitle: const Text(AdhanAudioRegistry.adhanAssetPath),
+                  value: _adhanAudioEnabled,
+                  onChanged: (v) async {
+                    await AdhanNotificationController.setAdhanAudioEnabled(v);
+                    if (!mounted) return;
+                    setState(() => _adhanAudioEnabled = v);
+                  },
                 ),
+                const Divider(height: 16),
+                ...AdhanAudioRegistry.fivePrayers.map((prayer) {
+                  final enabled =
+                      _adhanMasterEnabled && !_disabledPrayers.contains(prayer);
+                  return SwitchListTile(
+                    dense: true,
+                    title: Text('أذان $prayer'),
+                    value: enabled,
+                    onChanged: !_adhanMasterEnabled
+                        ? null
+                        : (v) async {
+                            await AdhanNotificationController.setPrayerEnabled(
+                              prayer,
+                              v,
+                            );
+                            final nextDisabled =
+                                await AdhanNotificationController.getDisabledPrayers();
+                            if (!mounted) return;
+                            setState(() => _disabledPrayers = nextDisabled);
+                          },
+                  );
+                }),
               ],
             ),
           ],
