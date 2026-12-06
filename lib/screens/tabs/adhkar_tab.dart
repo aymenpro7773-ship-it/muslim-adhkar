@@ -86,7 +86,7 @@ class AdhkarEntryRecord {
       text: (map['text'] ?? '').toString(),
       count: (map['count'] as num?)?.toInt() ?? 1,
       reward: (map['reward'] ?? '').toString(),
-      customAudioUrl: (map['customAudioUrl'] as String?),
+      customAudioUrl: map['customAudioUrl'] as String?,
     );
   }
 }
@@ -113,7 +113,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
   static const String _customEntriesKey = 'azkari_custom_adhkar_entries_v1';
   static const String _customAudiosKey = 'azkari_custom_adhkar_audios_v1';
 
-  // الـ 11 ملفاً نصياً الخاصة بالأذكار مع ربط الصوتيات الأربعة المحددة فقط
   static const List<AdhkarTextFileSpec> _elevenTextFiles = [
     AdhkarTextFileSpec(
       key: 'morning',
@@ -282,18 +281,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
     super.dispose();
   }
 
-  Future<String?> _tryLoadFirstExistingPath(List<String> paths) async {
-    for (final p in paths) {
-      try {
-        final content = await rootBundle.loadString(p);
-        if (content.trim().isNotEmpty) {
-          return content;
-        }
-      } catch (_) {}
-    }
-    return null;
-  }
-
   List<AdhkarEntryRecord> _parseTextFileContent(
     String rawText,
     String fileKey,
@@ -365,8 +352,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
         final text = (row['text'] ?? '').toString().trim();
         if (text.isEmpty) continue;
 
-        final bool belongs = _matchesSpecCategory(spec.key, cat);
-        if (belongs) {
+        if (_matchesSpecCategory(spec.key, cat)) {
           matches.add(
             AdhkarEntryRecord(
               id: '${spec.key}_json_$i',
@@ -496,10 +482,12 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   Future<void> _persistCustomEntries() async {
     final prefs = await SharedPreferences.getInstance();
-    final onlyCustom = <String, List>>{};
+    final Map<String, List>> onlyCustom = {};
     _entriesByFileKey.forEach((key, list) {
-      final customOnly =
-          list.where((e) => e.id.startsWith('custom_')).map((e) => e.toJson()).toList();
+      final customOnly = list
+          .where((e) => e.id.startsWith('custom_'))
+          .map((e) => e.toJson())
+          .toList();
       if (customOnly.isNotEmpty) {
         onlyCustom[key] = customOnly;
       }
@@ -802,13 +790,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
     final activeSpec = _elevenTextFiles[safeIdx];
     final entries = _entriesByFileKey[activeSpec.key] ?? const [];
     final isFileLinked = _fileLinkedStatus[activeSpec.key] ?? false;
-    final resolvedPath = _resolvedFilePaths[activeSpec.key] ?? activeSpec.fileName;
+    final resolvedPath =
+        _resolvedFilePaths[activeSpec.key] ?? activeSpec.fileName;
     final topAudioKey = 'top_${activeSpec.key}';
     final isTopPlaying = _playingKey == topAudioKey;
 
     return Column(
       children: [
-        // شريط الـ 11 ملفاً نصياً للتنقل السلس
         SizedBox(
           height: 52,
           child: ListView.separated(
@@ -832,8 +820,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
             },
           ),
         ),
-
-        // بطاقة معلومات الملف النصي + أزرار الإضافة وفحص الربط
         Container(
           margin: const EdgeInsets.fromLTRB(12, 4, 12, 6),
           padding: const EdgeInsets.all(10),
@@ -868,7 +854,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     ),
                   ),
                   TextButton.icon(
-                    visualDensity: VisualDensity.compact,
                     onPressed: () => _showLinkVerificationSheet(context, primary),
                     icon: const Icon(Icons.verified_outlined, size: 16),
                     label: const Text('فحص الربط'),
@@ -877,7 +862,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: primary,
                       foregroundColor: Colors.white,
-                      visualDensity: VisualDensity.compact,
                     ),
                     onPressed: () => _openAddOrEditDhikrDialog(activeSpec),
                     icon: const Icon(Icons.add_rounded, size: 17),
@@ -885,8 +869,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   ),
                 ],
               ),
-
-              // مشغل الصوت العلوي يظهر حصراً في الملفات الأربعة المحددة
               if (activeSpec.hasDedicatedTopAudio) ...[
                 const Divider(height: 14),
                 Row(
@@ -943,8 +925,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
             ],
           ),
         ),
-
-        // قائمة الأذكار الخاصة بالملف المحدد
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
