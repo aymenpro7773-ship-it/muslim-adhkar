@@ -249,6 +249,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await NotificationService.saveSettingsConfig(updatedCfg);
   }
 
+  Future<void> _triggerAdhanSimulation() async {
+    await AdhanNotificationController.triggerAdhanAlert(
+      prayerName: 'الظهر',
+      scheduledTimeLabel: '12:00',
+    );
+  }
+
   Future<void> _resetDefaults() async {
     setState(() {
       _themeMode = 'system';
@@ -339,6 +346,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: _font(17, weight: FontWeight.bold, color: Colors.white),
           ),
           actions: [
+            IconButton(
+              tooltip: 'تجربة إشعار الأذان',
+              icon: const Icon(Icons.notifications_active),
+              onPressed: _triggerAdhanSimulation,
+            ),
             IconButton(
               tooltip: 'استعادة الإعدادات الافتراضية',
               icon: const Icon(Icons.restore),
