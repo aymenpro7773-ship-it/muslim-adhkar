@@ -18,204 +18,191 @@ import android.widget.TextView
 
 class DhikrOverlayService : Service() {
 
-    companion object {
-        const val ACTION_SHOW =
-            "com.example.muslim_adhkar.SHOW_OVERLAY"
+companion object {
+    const val ACTION_SHOW = "com.example.muslim_adhkar.SHOW_OVERLAY"
+    const val ACTION_HIDE = "com.example.muslim_adhkar.HIDE_OVERLAY"
+}
 
-        const val ACTION_HIDE =
-            "com.example.muslim_adhkar.HIDE_OVERLAY"
-    }
+private var windowManager: WindowManager? = null
+private var overlayView: View? = null
 
-    private var windowManager: WindowManager? = null
-    private var overlayView: View? = null
+override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onBind(intent: Intent?): IBinder? = null
+override fun onStartCommand(
+    intent: Intent?,
+    flags: Int,
+    startId: Int
+): Int {
 
-    override fun onStartCommand(
-        intent: Intent?,
-        flags: Int,
-        startId: Int
-    ): Int {
-
-        when (intent?.action) {
-
-            ACTION_SHOW -> {
-                if (hasOverlayPermission()) {
-                    showOverlay(intent)
-                }
-            }
-
-            ACTION_HIDE -> {
-                removeOverlay()
-                stopSelf()
+    when (intent?.action) {
+        ACTION_SHOW -> {
+            if (hasOverlayPermission()) {
+                showOverlay(intent)
             }
         }
 
-        return START_NOT_STICKY
-    }
-
-    private fun hasOverlayPermission(): Boolean {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
-            Settings.canDrawOverlays(this)
-    }
-
-    private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt()
-    }
-
-    private fun showOverlay(intent: Intent) {
-
-        removeOverlay()
-
-        val title = intent.getStringExtra("title") ?: "ذكر الله"
-        val body = intent.getStringExtra("body") ?: ""
-
-        val remaining = intent.getIntExtra(
-            "remainingCount", 0
-        )
-
-        val primaryColor = intent.getIntExtra(
-            "primaryColor", 0xFF0F766E.toInt()
-        )
-
-        val surfaceColor = intent.getIntExtra(
-            "surfaceColor", Color.WHITE
-        )
-
-        val borderColor = intent.getIntExtra(
-            "borderColor", 0xFF2DD4BF.toInt()
-        )
-
-        val textColor = intent.getIntExtra(
-            "textColor", 0xFF102A27.toInt()
-        )
-
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        windowManager = wm
-
-        val type =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
-            }
-
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(45)
-        }
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(18), dp(16), dp(18), dp(12))
-
-            background = GradientDrawable().apply {
-                setColor(surfaceColor)
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(2), borderColor)
-            }
-
-            elevation = dp(12).toFloat()
-        }
-
-        val titleView = TextView(this).apply {
-            text = title
-            textSize = 17f
-            setTextColor(primaryColor)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(8))
-        }
-
-        val bodyView = TextView(this).apply {
-            text = body
-            textSize = 15f
-            setTextColor(textColor)
-            gravity = Gravity.CENTER
-            setLineSpacing(dp(4).toFloat(), 1f)
-            setPadding(dp(4), dp(5), dp(4), dp(12))
-        }
-
-        val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-
-        val closeButton = Button(this).apply {
-            text = "إغلاق"
-            setOnClickListener {
-                removeOverlay()
-                stopSelf()
-            }
-        }
-
-        val openButton = Button(this).apply {
-            text = if (remaining > 0) "فتح التطبيق" else "فتح التطبيق"
-
-            setOnClickListener {
-                removeOverlay()
-
-                val launchIntent =
-                    packageManager.getLaunchIntentForPackage(packageName)
-
-                launchIntent?.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
-
-                if (launchIntent != null) {
-                    startActivity(launchIntent)
-                }
-
-                stopSelf()
-            }
-        }
-
-        buttons.addView(
-            closeButton,
-            LinearLayout.LayoutParams(0, dp(48), 1f)
-        )
-
-        buttons.addView(
-            openButton,
-            LinearLayout.LayoutParams(0, dp(48), 1f)
-        )
-
-        card.addView(titleView)
-        card.addView(bodyView)
-        card.addView(buttons)
-
-        try {
-            overlayView = card
-            wm.addView(card, params)
-        } catch (_: Exception) {
-            overlayView = null
+        ACTION_HIDE -> {
+            removeOverlay()
             stopSelf()
         }
     }
 
-    private fun removeOverlay() {
-        val view = overlayView ?: return
+    stopSelf(startId)
+    return START_NOT_STICKY
+}
 
-        try {
-            windowManager?.removeView(view)
-        } catch (_: Exception) {
-        } finally {
-            overlayView = null
+private fun hasOverlayPermission(): Boolean {
+    return Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+        Settings.canDrawOverlays(this)
+}
+
+private fun dp(value: Int): Int {
+    return (value * resources.displayMetrics.density).toInt()
+}
+
+private fun showOverlay(intent: Intent) {
+
+    removeOverlay()
+
+    val title = intent.getStringExtra("title") ?: "ذكر الله"
+    val body = intent.getStringExtra("body") ?: ""
+
+    val primaryColor = intent.getIntExtra(
+        "primaryColor", 0xFF0F766E.toInt()
+    )
+
+    val surfaceColor = intent.getIntExtra(
+        "surfaceColor", Color.WHITE
+    )
+
+    val borderColor = intent.getIntExtra(
+        "borderColor", 0xFF2DD4BF.toInt()
+    )
+
+    val textColor = intent.getIntExtra(
+        "textColor", 0xFF102A27.toInt()
+    )
+
+    val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+    windowManager = wm
+
+    val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+    } else {
+        @Suppress("DEPRECATION")
+        WindowManager.LayoutParams.TYPE_PHONE
+    }
+
+    val params = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        type,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        y = dp(45)
+    }
+
+    val card = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        setPadding(dp(18), dp(16), dp(18), dp(12))
+
+        background = GradientDrawable().apply {
+            setColor(surfaceColor)
+            cornerRadius = dp(20).toFloat()
+            setStroke(dp(2), borderColor)
+        }
+
+        elevation = dp(12).toFloat()
+    }
+
+    val titleView = TextView(this).apply {
+        text = title
+        textSize = 17f
+        setTextColor(primaryColor)
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setPadding(0, 0, 0, dp(8))
+    }
+
+    val bodyView = TextView(this).apply {
+        text = body
+        textSize = 15f
+        setTextColor(textColor)
+        gravity = Gravity.CENTER
+        setLineSpacing(dp(4).toFloat(), 1f)
+        setPadding(dp(4), dp(5), dp(4), dp(12))
+    }
+
+    val buttons = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+    }
+
+    val closeButton = Button(this).apply {
+        text = "إغلاق"
+        setOnClickListener {
+            removeOverlay()
+            stopSelf()
         }
     }
 
-    override fun onDestroy() {
-        removeOverlay()
-        super.onDestroy()
+    val openButton = Button(this).apply {
+        text = "فتح التطبيق"
+        setOnClickListener {
+            removeOverlay()
+
+            packageManager.getLaunchIntentForPackage(packageName)?.let {
+                it.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                startActivity(it)
+            }
+
+            stopSelf()
+        }
     }
+
+    buttons.addView(
+        closeButton,
+        LinearLayout.LayoutParams(0, dp(48), 1f)
+    )
+
+    buttons.addView(
+        openButton,
+        LinearLayout.LayoutParams(0, dp(48), 1f)
+    )
+
+    card.addView(titleView)
+    card.addView(bodyView)
+    card.addView(buttons)
+
+    try {
+        overlayView = card
+        wm.addView(card, params)
+    } catch (_: Exception) {
+        overlayView = null
+    }
+}
+
+private fun removeOverlay() {
+    val view = overlayView ?: return
+
+    try {
+        windowManager?.removeView(view)
+    } catch (_: Exception) {
+    } finally {
+        overlayView = null
+    }
+}
+
+override fun onDestroy() {
+    removeOverlay()
+    super.onDestroy()
+}
+
 }
