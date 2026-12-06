@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'notification_service.dart';
 
+typedef PrayerTimesLoader = Future> Function();
+
 class AdhanPrayerConfig {
   final bool enabled;
   final bool playAdhanAudio;
@@ -114,7 +116,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static Timer? _backgroundWatchTimer;
   static String? _lastTriggeredSlotKey;
   static AdhanAlertPayload? _currentAlert;
-  static Future> Function()? _loadPrayerTimesProvider;
+  static PrayerTimesLoader? _loadPrayerTimesProvider;
   static bool _observerRegistered = false;
 
   static Stream<AdhanAlertPayload?> get activeAlertStream =>
@@ -187,9 +189,18 @@ class AdhanNotificationController with WidgetsBindingObserver {
   }
 
   static void startBackgroundWatch({
-    required Future> Function() loadPrayerTimesFn,
+    PrayerTimesLoader? loadPrayerTimesFn,
   }) {
-    _loadPrayerTimesProvider = loadPrayerTimesFn;
+    final PrayerTimesLoader loader = loadPrayerTimesFn ??
+        () async => <String, TimeOfDay>{
+              'الفجر': const TimeOfDay(hour: 5, minute: 5),
+              'الظهر': const TimeOfDay(hour: 12, minute: 2),
+              'العصر': const TimeOfDay(hour: 15, minute: 15),
+              'المغرب': const TimeOfDay(hour: 17, minute: 36),
+              'العشاء': const TimeOfDay(hour: 18, minute: 55),
+            };
+
+    _loadPrayerTimesProvider = loader;
     if (!_observerRegistered) {
       WidgetsBinding.instance.addObserver(instance);
       _observerRegistered = true;
@@ -198,9 +209,9 @@ class AdhanNotificationController with WidgetsBindingObserver {
     _backgroundWatchTimer?.cancel();
     _backgroundWatchTimer =
         Timer.periodic(const Duration(seconds: 20), (_) async {
-      await _checkAndTriggerDueAdhan(loadPrayerTimesFn);
+      await _checkAndTriggerDueAdhan(loader);
     });
-    _checkAndTriggerDueAdhan(loadPrayerTimesFn);
+    _checkAndTriggerDueAdhan(loader);
   }
 
   static void stopBackgroundWatch() {
@@ -221,7 +232,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
   }
 
   static Future<void> _checkAndTriggerDueAdhan(
-    Future> Function() loadPrayerTimesFn,
+    PrayerTimesLoader loadPrayerTimesFn,
   ) async {
     final masterEnabled = await isMasterEnabled();
     if (!masterEnabled) return;
