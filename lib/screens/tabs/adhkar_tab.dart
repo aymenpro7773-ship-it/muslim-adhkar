@@ -406,40 +406,49 @@ class _AdhkarTabState extends State<AdhkarTab> {
     final customEntriesRaw = prefs.getString(_customEntriesKey);
     final customAudiosRaw = prefs.getString(_customAudiosKey);
 
-    final Map<String, List<AdhkarEntryRecord>> customEntriesByKey = {};
+    final customEntriesByKey = <String, List<AdhkarEntryRecord>>{};
     if (customEntriesRaw != null && customEntriesRaw.isNotEmpty) {
       try {
         final decoded = jsonDecode(customEntriesRaw);
-        if (decoded is Map<String, dynamic>) {
+        if (decoded is Map) {
           decoded.forEach((k, v) {
+            final keyStr = k.toString();
             if (v is List) {
-              customEntriesByKey[k] = v
-                  .whereType>()
-                  .map((m) => AdhkarEntryRecord.fromJson(m, k))
-                  .toList();
+              final listForKey = <AdhkarEntryRecord>[];
+              for (final item in v) {
+                if (item is Map) {
+                  listForKey.add(
+                    AdhkarEntryRecord.fromJson(
+                      Map<String, dynamic>.from(item),
+                      keyStr,
+                    ),
+                  );
+                }
+              }
+              customEntriesByKey[keyStr] = listForKey;
             }
           });
         }
       } catch (_) {}
     }
 
-    final Map<String, String> customAudios = {};
+    final customAudios = <String, String>{};
     if (customAudiosRaw != null && customAudiosRaw.isNotEmpty) {
       try {
         final decoded = jsonDecode(customAudiosRaw);
-        if (decoded is Map<String, dynamic>) {
+        if (decoded is Map) {
           decoded.forEach((k, v) {
-            if (v is String && v.trim().isNotEmpty) {
-              customAudios[k] = v.trim();
+            if (v != null && v.toString().trim().isNotEmpty) {
+              customAudios[k.toString()] = v.toString().trim();
             }
           });
         }
       } catch (_) {}
     }
 
-    final Map<String, bool> statusMap = {};
-    final Map<String, String> pathMap = {};
-    final Map<String, List<AdhkarEntryRecord>> entriesMap = {};
+    final statusMap = <String, bool>{};
+    final pathMap = <String, String>{};
+    final entriesMap = <String, List<AdhkarEntryRecord>>{};
 
     for (final spec in _elevenTextFiles) {
       String? loadedContent;
@@ -483,17 +492,19 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   Future<void> _persistCustomEntries() async {
     final prefs = await SharedPreferences.getInstance();
-    final Map<String, List>> onlyCustom = {};
+    final savedMap = <String, dynamic>{};
     _entriesByFileKey.forEach((key, list) {
-      final customOnly = list
-          .where((e) => e.id.startsWith('custom_'))
-          .map((e) => e.toJson())
-          .toList();
-      if (customOnly.isNotEmpty) {
-        onlyCustom[key] = customOnly;
+      final serializedItems = >[];
+      for (final entry in list) {
+        if (entry.id.startsWith('custom_')) {
+          serializedItems.add(entry.toJson());
+        }
+      }
+      if (serializedItems.isNotEmpty) {
+        savedMap[key] = serializedItems;
       }
     });
-    await prefs.setString(_customEntriesKey, jsonEncode(onlyCustom));
+    await prefs.setString(_customEntriesKey, jsonEncode(savedMap));
   }
 
   Future<void> _persistCustomAudios() async {
