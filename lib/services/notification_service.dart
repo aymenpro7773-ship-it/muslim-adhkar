@@ -931,10 +931,10 @@ class NotificationService {
 
       try {
         await _plugin.show(
-          id: _wirdCountdownNotifId,
-          title: '${state.title} • متبقي ${state.remainingCount}',
-          body: '${state.text}\n$statusLine',
-          notificationDetails: const NotificationDetails(android: details),
+          _wirdCountdownNotifId,
+          '${state.title} • متبقي ${state.remainingCount}',
+          '${state.text}\n$statusLine',
+          const NotificationDetails(android: details),
           payload: 'route:/wird',
         );
       } catch (_) {}
@@ -1020,16 +1020,15 @@ class NotificationService {
 
     try {
       await _plugin.zonedSchedule(
-        id: _wirdScheduledId,
-        title: 'تذكير الورد (لاحقاً) • متبقي ${state.remainingCount}',
-        body: state.text,
-        scheduledDate: snoozeTime,
-        notificationDetails: const NotificationDetails(android: details),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        payload: 'route:/wird',
-      );
+          _wirdScheduledId,
+          'تذكير الورد (لاحقاً) • متبقي ${state.remainingCount}',
+          state.text,
+          snoozeTime,
+          const NotificationDetails(android: details),
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+          payload: 'route:/wird',
+        );
     } catch (_) {}
   }
 
@@ -1064,12 +1063,12 @@ class NotificationService {
         ],
       );
       await _plugin.show(
-        id: _wirdCountdownNotifId,
-        title: '${state.title} • متبقي ${state.remainingCount}',
-        body: '${state.text}\n(المتبقي: ${state.remainingCount} — اختر «لاحقاً» للتأجيل)',
-        notificationDetails: const NotificationDetails(android: details),
-        payload: 'route:/wird',
-      );
+          _wirdCountdownNotifId,
+          '${state.title} • متبقي ${state.remainingCount}',
+          '${state.text}\n(المتبقي: ${state.remainingCount} — اختر «لاحقاً» للتأجيل)',
+          const NotificationDetails(android: details),
+          payload: 'route:/wird',
+        );
     }
   }
 
@@ -1105,12 +1104,12 @@ class NotificationService {
         styleInformation: BigTextStyleInformation(body),
       );
       await _plugin.show(
-        id: _morningId,
-        title: title,
-        body: body,
-        notificationDetails: const NotificationDetails(android: details),
-        payload: 'route:/morning',
-      );
+          _morningId,
+          title,
+          body,
+          const NotificationDetails(android: details),
+          payload: 'route:/morning',
+        );
     }
   }
 
@@ -1146,12 +1145,12 @@ class NotificationService {
         styleInformation: BigTextStyleInformation(body),
       );
       await _plugin.show(
-        id: _eveningId,
-        title: title,
-        body: body,
-        notificationDetails: const NotificationDetails(android: details),
-        payload: 'route:/evening',
-      );
+          _eveningId,
+          title,
+          body,
+          const NotificationDetails(android: details),
+          payload: 'route:/evening',
+        );
     }
   }
 
@@ -1186,12 +1185,12 @@ class NotificationService {
     );
 
     await _plugin.show(
-      id: id,
-      title: title,
-      body: body,
-      notificationDetails: const NotificationDetails(android: details),
-      payload: 'dismiss_route:$routeTarget',
-    );
+          id,
+          title,
+          body,
+          const NotificationDetails(android: details),
+          payload: 'dismiss_route:$routeTarget',
+        );
   }
 
   static Future<List<String>> _loadMyAdhkarPool() async {
@@ -1257,12 +1256,12 @@ class NotificationService {
     );
 
     await _plugin.show(
-      id: _persistentLauncherId,
-      title: 'أذكاري — جاهز للتشغيل',
-      body: 'اضغط لفتح أذكار الصباح والمساء والرقية الشرعية وسورة الجمعة',
-      notificationDetails: const NotificationDetails(android: details),
-      payload: 'route:/home',
-    );
+          _persistentLauncherId,
+          'أذكاري — جاهز للتشغيل',
+          'اضغط لفتح أذكار الصباح والمساء والرقية الشرعية وسورة الجمعة',
+          const NotificationDetails(android: details),
+          payload: 'route:/home',
+        );
   }
 
   static tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
@@ -1310,14 +1309,13 @@ class NotificationService {
 
       try {
         await _plugin.zonedSchedule(
-          id: _prayerBaseId + (idx++),
-          title: 'حان الآن وقت صلاة $prayerName',
-          body: 'استقبل القبلة وتوجه إلى الصلاة — اضغط لفتح البوصلة وأوقات الصلاة',
-          scheduledDate: atTime,
-          notificationDetails: const NotificationDetails(android: details),
+          _prayerBaseId + (idx++),
+          'حان الآن وقت صلاة $prayerName',
+          'استقبل القبلة وتوجه إلى الصلاة — اضغط لفتح البوصلة وأوقات الصلاة',
+          atTime,
+          const NotificationDetails(android: details),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
+          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
           matchDateTimeComponents: DateTimeComponents.time,
           payload: 'dismiss_route:/compass',
         );
@@ -1328,17 +1326,16 @@ class NotificationService {
             atTime.subtract(Duration(minutes: minutesBefore));
         try {
           await _plugin.zonedSchedule(
-            id: _prayerBaseId + (idx++),
-            title: 'يقترب وقت صلاة $prayerName',
-            body: 'متبقي $minutesBefore دقائق على صلاة $prayerName',
-            scheduledDate: beforeTime,
-            notificationDetails: const NotificationDetails(android: details),
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            matchDateTimeComponents: DateTimeComponents.time,
-            payload: 'dismiss_route:/prayer_times',
-          );
+          _prayerBaseId + (idx++),
+          'يقترب وقت صلاة $prayerName',
+          'متبقي $minutesBefore دقائق على صلاة $prayerName',
+          beforeTime,
+          const NotificationDetails(android: details),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+          matchDateTimeComponents: DateTimeComponents.time,
+          payload: 'dismiss_route:/prayer_times',
+        );
         } catch (_) {}
       }
     }
@@ -1402,14 +1399,13 @@ class NotificationService {
       );
       try {
         await _plugin.zonedSchedule(
-          id: _morningId,
-          title: 'أذكار الصباح',
-          body: '$morningBody — حان وقت أذكار الصباح',
-          scheduledDate: morningDate,
-          notificationDetails: const NotificationDetails(android: morningDetails),
+          _morningId,
+          'أذكار الصباح',
+          '$morningBody — حان وقت أذكار الصباح',
+          morningDate,
+          const NotificationDetails(android: morningDetails),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
+          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
           matchDateTimeComponents: DateTimeComponents.time,
           payload: 'route:/morning',
         );
@@ -1434,14 +1430,13 @@ class NotificationService {
       );
       try {
         await _plugin.zonedSchedule(
-          id: _eveningId,
-          title: 'أذكار المساء',
-          body: '$eveningBody — حان وقت أذكار المساء',
-          scheduledDate: eveningDate,
-          notificationDetails: const NotificationDetails(android: eveningDetails),
+          _eveningId,
+          'أذكار المساء',
+          '$eveningBody — حان وقت أذكار المساء',
+          eveningDate,
+          const NotificationDetails(android: eveningDetails),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
+          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
           matchDateTimeComponents: DateTimeComponents.time,
           payload: 'route:/evening',
         );
@@ -1465,14 +1460,13 @@ class NotificationService {
       );
       try {
         await _plugin.zonedSchedule(
-          id: _wirdScheduledId,
-          title: '${wirdState.title} • متبقي ${wirdState.remainingCount}',
-          body: wirdState.text,
-          scheduledDate: wirdDate,
-          notificationDetails: const NotificationDetails(android: wirdDetails),
+          _wirdScheduledId,
+          '${wirdState.title} • متبقي ${wirdState.remainingCount}',
+          wirdState.text,
+          wirdDate,
+          const NotificationDetails(android: wirdDetails),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
+          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
           matchDateTimeComponents: DateTimeComponents.time,
           payload: 'route:/wird',
         );
@@ -1497,16 +1491,15 @@ class NotificationService {
         final String dhikrText = pool[(i - 1) % pool.length];
         try {
           await _plugin.zonedSchedule(
-            id: _periodicBaseId + i,
-            title: 'أذكاري • كل $intervalMinutes دقائق',
-            body: dhikrText,
-            scheduledDate: triggerTime,
-            notificationDetails: const NotificationDetails(android: periodicDetails),
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            payload: 'dismiss_route:/my_adhkar',
-          );
+          _periodicBaseId + i,
+          'أذكاري • كل $intervalMinutes دقائق',
+          dhikrText,
+          triggerTime,
+          const NotificationDetails(android: periodicDetails),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+          payload: 'dismiss_route:/my_adhkar',
+        );
         } catch (_) {}
       }
     }
