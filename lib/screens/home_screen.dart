@@ -328,7 +328,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  initialValue: category,
+                  value: category,
                   decoration: const InputDecoration(labelText: 'القسم'),
                   items: AdhkarBundleRepository.categories
                       .map((c) => DropdownMenuItem(value: c, child: Text(c)))
@@ -613,37 +613,28 @@ class StoriesTab extends StatelessWidget {
   List<Map<String, String>> _extractStories() {
     final List<Map<String, String>> result = [];
     try {
-      final dynamic mod = stories_mod;
-      final candidates = [
-        mod.storiesList,
-        mod.storiesData,
-        mod.adhkarStories,
-        mod.stories,
+      final List<dynamic> candidates = [
+        ...stories_mod.storiesData,
       ];
-      for (final cand in candidates) {
-        if (cand is List) {
-          for (int i = 0; i < cand.length; i++) {
-            final dynamic entry = cand[i];
-            if (entry is Map) {
-              result.add({
-                'title': (entry['title'] ?? 'قصة ${i + 1}').toString(),
-                'content': (entry['content'] ?? entry['body'] ?? entry['text'] ?? '')
-                    .toString(),
-              });
-            } else if (entry != null) {
-              String title = 'قصة ${i + 1}';
-              String content = '';
-              try {
-                title = (entry.title ?? title).toString();
-              } catch (_) {}
-              try {
-                content = (entry.content ?? entry.body ?? entry.text ?? '')
-                    .toString();
-              } catch (_) {}
-              result.add({'title': title, 'content': content});
-            }
-          }
-          if (result.isNotEmpty) break;
+      for (int i = 0; i < candidates.length; i++) {
+        final dynamic entry = candidates[i];
+        if (entry is Map) {
+          result.add({
+            'title': (entry['title'] ?? 'قصة ${i + 1}').toString(),
+            'content': (entry['content'] ?? entry['body'] ?? entry['text'] ?? '')
+                .toString(),
+          });
+        } else if (entry != null) {
+          String title = 'قصة ${i + 1}';
+          String content = '';
+          try {
+            title = (entry.title ?? title).toString();
+          } catch (_) {}
+          try {
+            content = (entry.content ?? entry.body ?? entry.text ?? '')
+                .toString();
+          } catch (_) {}
+          result.add({'title': title, 'content': content});
         }
       }
     } catch (_) {}
@@ -752,29 +743,25 @@ class _TasbihTabState extends State<TasbihTab> {
   void _loadWirdPresets() {
     final List<Map<String, dynamic>> list = [];
     try {
-      final dynamic mod = wird_mod;
-      final candidates = [mod.wirdItems, mod.wirdList, mod.defaultWirdItems];
-      for (final cand in candidates) {
-        if (cand is List) {
-          for (final item in cand) {
-            if (item is Map) {
-              list.add({
-                'text': (item['text'] ?? item['title'] ?? 'سبحان الله').toString(),
-                'count': int.tryParse((item['count'] ?? 33).toString()) ?? 33,
-              });
-            } else if (item != null) {
-              String t = 'سبحان الله';
-              int c = 33;
-              try {
-                t = (item.text ?? item.title ?? t).toString();
-              } catch (_) {}
-              try {
-                c = int.tryParse((item.count ?? 33).toString()) ?? 33;
-              } catch (_) {}
-              list.add({'text': t, 'count': c});
-            }
-          }
-          if (list.isNotEmpty) break;
+      final List<dynamic> candidates = [
+        ...wird_mod.initialWirdItems,
+      ];
+      for (final item in candidates) {
+        if (item is Map) {
+          list.add({
+            'text': (item['text'] ?? item['title'] ?? 'سبحان الله').toString(),
+            'count': int.tryParse((item['count'] ?? item['targetCount'] ?? 33).toString()) ?? 33,
+          });
+        } else if (item != null) {
+          String t = 'سبحان الله';
+          int c = 33;
+          try {
+            t = (item.text ?? item.title ?? t).toString();
+          } catch (_) {}
+          try {
+            c = int.tryParse((item.targetCount ?? 33).toString()) ?? 33;
+          } catch (_) {}
+          list.add({'text': t, 'count': c});
         }
       }
     } catch (_) {}
@@ -1080,7 +1067,7 @@ class _QiblaCompassTabState extends State<QiblaCompassTab> {
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.08),
+                              color: Colors.black.withOpacity(0.08),
                               blurRadius: 16,
                             ),
                           ],
