@@ -585,8 +585,8 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
     final now = DateTime.now();
     final bool isMorning = now.hour >= 3 && now.hour < 15;
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    final double largeScale = widget.config.appFontScale * widget.config.largeTextScale;
-    final double smallScale = widget.config.appFontScale * widget.config.smallTextScale;
+    final double largeScale = widget.config.appFontScale * 1.05;
+    final double smallScale = widget.config.appFontScale * 0.95;
     final hijriInfo = _getHijriAndOccasion(now);
     final dailyStory = _getDailyStory(now);
 
@@ -1158,20 +1158,73 @@ class AdhkarLibraryTab extends StatefulWidget {
 
 class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
   final AudioPlayer _audioPlayer = AudioPlayer();
-  List<DhikrRecord> _items = [];
+  static const List<String> _categories = [
+    'أذكار الصباح',
+    'أذكار المساء',
+    'أذكار بعد الصلاة',
+    'أذكار النوم',
+    'أدعية متنوعة',
+  ];
+
+  List<Map<String, dynamic>> _items = [
+    {
+      'id': 'm1',
+      'category': 'أذكار الصباح',
+      'text': 'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
+      'count': 1,
+      'reward': 'من قالها حين يصبح وحين يمسي كان حقاً على الله أن يرضيه',
+      'audio': 'audio/morning_adhkar.mp3',
+      'isCustom': false,
+    },
+    {
+      'id': 'm2',
+      'category': 'أذكار الصباح',
+      'text': 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+      'count': 100,
+      'reward': 'حُطَّتْ خَطَايَاهُ وَلَوْ كَانَتْ مِثْلَ زَبَدِ الْبَحْرِ',
+      'audio': 'audio/morning_adhkar.mp3',
+      'isCustom': false,
+    },
+    {
+      'id': 'e1',
+      'category': 'أذكار المساء',
+      'text': 'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
+      'count': 1,
+      'reward': 'من أذكار المساء المأثورة',
+      'audio': 'audio/evening_adhkar.mp3',
+      'isCustom': false,
+    },
+    {
+      'id': 'p1',
+      'category': 'أذكار بعد الصلاة',
+      'text': 'أَسْتَغْفِرُ اللَّهَ (ثلاثاً) اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ',
+      'count': 1,
+      'reward': 'يقال عقب كل صلاة مكتوبة',
+      'audio': 'audio/morning_adhkar.mp3',
+      'isCustom': false,
+    },
+    {
+      'id': 's1',
+      'category': 'أذكار النوم',
+      'text': 'بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا',
+      'count': 1,
+      'reward': 'يقال عند النوم',
+      'audio': 'audio/evening_adhkar.mp3',
+      'isCustom': false,
+    },
+  ];
+
   late String _selectedCategory;
   String _searchQuery = '';
   String? _playingId;
-  bool _isLoading = true;
+  bool _isLoading = false;
   final Map<String, int> _progress = {};
 
   @override
   void initState() {
     super.initState();
-    final cats = AdhkarBundleRepository.categories;
-    final safeIdx = widget.initialCategoryIndex.clamp(0, cats.length - 1);
-    _selectedCategory = cats[safeIdx];
-    _loadData();
+    final safeIdx = widget.initialCategoryIndex.clamp(0, _categories.length - 1);
+    _selectedCategory = _categories[safeIdx];
     _audioPlayer.onPlayerStateChanged.listen((state) {
       if (state != PlayerState.playing && mounted) {
         setState(() => _playingId = null);
@@ -1183,9 +1236,8 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
   void didUpdateWidget(covariant AdhkarLibraryTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialCategoryIndex != widget.initialCategoryIndex) {
-      final cats = AdhkarBundleRepository.categories;
-      final safeIdx = widget.initialCategoryIndex.clamp(0, cats.length - 1);
-      setState(() => _selectedCategory = cats[safeIdx]);
+      final safeIdx = widget.initialCategoryIndex.clamp(0, _categories.length - 1);
+      setState(() => _selectedCategory = _categories[safeIdx]);
     }
   }
 
@@ -1195,17 +1247,9 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    final loaded = await AdhkarBundleRepository.loadAll();
-    if (!mounted) return;
-    setState(() {
-      _items = loaded;
-      _isLoading = false;
-    });
-  }
-
-  Future<void> _toggleAudio(DhikrRecord item) async {
-    if (_playingId == item.id) {
+  Future<void> _toggleAudio(Map<String, dynamic> item) async {
+    final id = item['id'].toString();
+    if (_playingId == id) {
       await _audioPlayer.stop();
       setState(() => _playingId = null);
       return;
@@ -1213,12 +1257,9 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
 
     try {
       await _audioPlayer.stop();
-      setState(() => _playingId = item.id);
-      if (item.isLocalAsset) {
-        await _audioPlayer.play(AssetSource(item.normalizedAssetPath));
-      } else {
-        await _audioPlayer.play(UrlSource(item.audioUrl));
-      }
+      setState(() => _playingId = id);
+      final assetPath = item['audio'].toString();
+      await _audioPlayer.play(AssetSource(assetPath));
     } catch (e) {
       if (!mounted) return;
       setState(() => _playingId = null);
@@ -1228,22 +1269,22 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     }
   }
 
-  Future<void> _incrementDhikr(DhikrRecord item) async {
-    final current = _progress[item.id] ?? 0;
-    if (current < item.count) {
+  Future<void> _incrementDhikr(Map<String, dynamic> item) async {
+    final id = item['id'].toString();
+    final totalCount = (item['count'] as int?) ?? 1;
+    final current = _progress[id] ?? 0;
+    if (current < totalCount) {
       final next = current + 1;
-      setState(() => _progress[item.id] = next);
-      if (next == item.count) {
+      setState(() => _progress[id] = next);
+      if (next == totalCount) {
         widget.onDhikrCompleted();
       }
-      if (true) {
-        try {
-          final hasVibrator = await Vibration.hasVibrator();
-          if (hasVibrator == true) {
-            Vibration.vibrate(duration: next == item.count ? 75 : 22);
-          }
-        } catch (_) {}
-      }
+      try {
+        final hasVibrator = await Vibration.hasVibrator();
+        if (hasVibrator == true) {
+          Vibration.vibrate(duration: next == totalCount ? 75 : 22);
+        }
+      } catch (_) {}
     }
   }
 
@@ -1269,7 +1310,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                 DropdownButtonFormField<String>(
                   value: category,
                   decoration: const InputDecoration(labelText: 'القسم'),
-                  items: AdhkarBundleRepository.categories
+                  items: _categories
                       .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                       .toList(),
                   onChanged: (val) {
@@ -1306,20 +1347,18 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                 final text = textCtrl.text.trim();
                 if (text.isEmpty) return;
                 final count = int.tryParse(countCtrl.text.trim()) ?? 1;
-                final newItem = DhikrRecord(
-                  id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
-                  category: category,
-                  text: text,
-                  count: count < 1 ? 1 : count,
-                  reward: rewardCtrl.text.trim(),
-                  audioUrl: 'audio/morning_adhkar.mp3',
-                  isCustom: true,
-                );
-                final updated = [newItem, ..._items];
-                await AdhkarBundleRepository.saveAll(updated);
+                final newItem = <String, dynamic>{
+                  'id': 'custom_${DateTime.now().millisecondsSinceEpoch}',
+                  'category': category,
+                  'text': text,
+                  'count': count < 1 ? 1 : count,
+                  'reward': rewardCtrl.text.trim(),
+                  'audio': 'audio/morning_adhkar.mp3',
+                  'isCustom': true,
+                };
                 if (!mounted) return;
                 setState(() {
-                  _items = updated;
+                  _items = [newItem, ..._items];
                   _selectedCategory = category;
                 });
                 if (ctx.mounted) Navigator.pop(ctx);
@@ -1347,10 +1386,13 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
         isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
     final filtered = _items.where((item) {
-      final matchesCat = item.category == _selectedCategory;
+      final cat = item['category'].toString();
+      final text = item['text'].toString();
+      final reward = item['reward'].toString();
+      final matchesCat = cat == _selectedCategory;
       final matchesQuery = _searchQuery.trim().isEmpty ||
-          item.text.contains(_searchQuery.trim()) ||
-          item.reward.contains(_searchQuery.trim());
+          text.contains(_searchQuery.trim()) ||
+          reward.contains(_searchQuery.trim());
       return matchesCat && matchesQuery;
     }).toList();
 
@@ -1386,10 +1428,10 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                 height: 40,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: AdhkarBundleRepository.categories.length,
+                  itemCount: _categories.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 8),
                   itemBuilder: (_, idx) {
-                    final cat = AdhkarBundleRepository.categories[idx];
+                    final cat = _categories[idx];
                     final selected = cat == _selectedCategory;
                     return ChoiceChip(
                       label: Text(
@@ -1423,9 +1465,14 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                   itemCount: filtered.length,
                   itemBuilder: (_, idx) {
                     final item = filtered[idx];
-                    final done = _progress[item.id] ?? 0;
-                    final remaining = (item.count - done).clamp(0, item.count);
-                    final isPlaying = _playingId == item.id;
+                    final id = item['id'].toString();
+                    final text = item['text'].toString();
+                    final reward = item['reward'].toString();
+                    final totalCount = (item['count'] as int?) ?? 1;
+                    final isCustom = (item['isCustom'] as bool?) ?? false;
+                    final done = _progress[id] ?? 0;
+                    final remaining = (totalCount - done).clamp(0, totalCount);
+                    final isPlaying = _playingId == id;
 
                     return Card(
                       color: cardColor,
@@ -1450,7 +1497,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                                       borderRadius: BorderRadius.circular(20),
                                     ),
                                     child: Text(
-                                      'العدد: $done / ${item.count}',
+                                      'العدد: $done / $totalCount',
                                       style: GoogleFonts.cairo(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
@@ -1458,7 +1505,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                                       ),
                                     ),
                                   ),
-                                  if (item.isCustom) ...[
+                                  if (isCustom) ...[
                                     const SizedBox(width: 6),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
@@ -1497,8 +1544,8 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                                     ),
                                     onPressed: () =>
                                         widget.onTriggerFloatingNotification(
-                                      title: item.category,
-                                      body: item.text,
+                                      title: item['category'].toString(),
+                                      body: text,
                                       remainingCount: remaining,
                                     ),
                                   ),
@@ -1508,42 +1555,39 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                                       Icons.share_outlined,
                                       color: subtextColor,
                                     ),
-                                    onPressed: () => Share.share(item.text),
+                                    onPressed: () => Share.share(text),
                                   ),
-                                  if (item.isCustom)
+                                  if (isCustom)
                                     IconButton(
                                       tooltip: 'حذف',
                                       icon: const Icon(
                                         Icons.delete_outline,
                                         color: Colors.redAccent,
                                       ),
-                                      onPressed: () async {
-                                        final updated = _items
-                                            .where((e) => e.id != item.id)
-                                            .toList();
-                                        await AdhkarBundleRepository.saveAll(
-                                          updated,
-                                        );
-                                        if (!mounted) return;
-                                        setState(() => _items = updated);
+                                      onPressed: () {
+                                        setState(() {
+                                          _items = _items
+                                              .where((e) => e['id'].toString() != id)
+                                              .toList();
+                                        });
                                       },
                                     ),
                                 ],
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                item.text,
+                                text,
                                 style: AppTheme.dhikrTextStyle(
                                   context,
-                                  0.9 * widget.config.largeTextScale,
+                                  0.9 * 1.05,
                                 ),
                               ),
-                              if (item.reward.isNotEmpty) ...[
+                              if (reward.isNotEmpty) ...[
                                 const SizedBox(height: 8),
                                 Text(
-                                  item.reward,
+                                  reward,
                                   style: GoogleFonts.cairo(
-                                    fontSize: 12.5 * widget.config.smallTextScale,
+                                    fontSize: 12.5 * 0.95,
                                     color: subtextColor,
                                   ),
                                 ),
