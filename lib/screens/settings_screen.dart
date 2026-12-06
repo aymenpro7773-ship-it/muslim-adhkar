@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/adhan_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -52,33 +53,129 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _load();
   }
 
+  NotificationStylePreset _mapPresetFromString(String value) {
+    switch (value) {
+      case 'neon_white':
+        return NotificationStylePreset.masculineEmeraldSand;
+      case 'emerald':
+        return NotificationStylePreset.masculineRoyal;
+      case 'gold':
+        return NotificationStylePreset.feminineRoseGold;
+      case 'night':
+        return NotificationStylePreset.customTheme;
+      default:
+        return NotificationStylePreset.masculineEmeraldSand;
+    }
+  }
+
+  String _mapPresetToString(NotificationStylePreset preset) {
+    switch (preset) {
+      case NotificationStylePreset.masculineEmeraldSand:
+        return 'neon_white';
+      case NotificationStylePreset.masculineRoyal:
+        return 'emerald';
+      case NotificationStylePreset.feminineRoseGold:
+        return 'gold';
+      case NotificationStylePreset.customTheme:
+        return 'night';
+      case NotificationStylePreset.feminineFloral:
+        return 'gold';
+    }
+  }
+
+  OverlayAnchorPosition _mapAnchorFromString(String value) {
+    switch (value) {
+      case 'center':
+        return OverlayAnchorPosition.center;
+      case 'bottom':
+        return OverlayAnchorPosition.bottom;
+      case 'top':
+      default:
+        return OverlayAnchorPosition.top;
+    }
+  }
+
+  String _mapAnchorToString(OverlayAnchorPosition anchor) {
+    switch (anchor) {
+      case OverlayAnchorPosition.center:
+        return 'center';
+      case OverlayAnchorPosition.bottom:
+        return 'bottom';
+      case OverlayAnchorPosition.top:
+        return 'top';
+    }
+  }
+
+  OverlayCardSize _mapCardSizeFromShape(String shape) {
+    switch (shape) {
+      case 'circle_badge':
+        return OverlayCardSize.compact;
+      case 'rounded_card':
+        return OverlayCardSize.large;
+      case 'cylindrical_neon':
+      default:
+        return OverlayCardSize.standard;
+    }
+  }
+
+  String _mapShapeFromCardSize(OverlayCardSize size) {
+    switch (size) {
+      case OverlayCardSize.compact:
+        return 'circle_badge';
+      case OverlayCardSize.large:
+        return 'rounded_card';
+      case OverlayCardSize.standard:
+        return 'cylindrical_neon';
+    }
+  }
+
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
+    final serviceCfg = await NotificationService.getSettingsConfig();
+
+    _fontFamily = serviceCfg.fontFamily;
+    _appFontScale = serviceCfg.appFontScale;
+    _showOrnamentation = serviceCfg.showOrnaments;
+    _morningHour = serviceCfg.morningHour;
+    _morningMinute = serviceCfg.morningMinute;
+    _eveningHour = serviceCfg.eveningHour;
+    _eveningMinute = serviceCfg.eveningMinute;
+    _wirdHour = serviceCfg.wirdHour;
+    _wirdMinute = serviceCfg.wirdMinute;
+    _periodicIntervalMinutes = serviceCfg.intervalMinutes;
+    _notificationColorPreset = _mapPresetToString(serviceCfg.stylePreset);
+    _notificationPosition = _mapAnchorToString(serviceCfg.anchorPosition);
+    _notificationShape = _mapShapeFromCardSize(serviceCfg.cardSize);
+
     final raw = prefs.getString(_prefsKey);
     if (raw != null && raw.isNotEmpty) {
       try {
         final map = jsonDecode(raw);
         if (map is Map<String, dynamic>) {
           _themeMode = (map['themeMode'] as String?) ?? 'system';
-          _fontFamily = (map['fontFamily'] as String?) ?? 'Cairo';
-          _appFontScale = ((map['appFontScale'] as num?) ?? 1.0).toDouble();
+          _fontFamily = (map['fontFamily'] as String?) ?? _fontFamily;
+          _appFontScale =
+              ((map['appFontScale'] as num?) ?? _appFontScale).toDouble();
           _largeTextScale = ((map['largeTextScale'] as num?) ?? 1.05).toDouble();
           _smallTextScale = ((map['smallTextScale'] as num?) ?? 0.95).toDouble();
-          _showOrnamentation = (map['showOrnamentation'] as bool?) ?? true;
-          _morningHour = (map['morningHour'] as int?) ?? 6;
-          _morningMinute = (map['morningMinute'] as int?) ?? 0;
-          _eveningHour = (map['eveningHour'] as int?) ?? 17;
-          _eveningMinute = (map['eveningMinute'] as int?) ?? 0;
-          _wirdHour = (map['wirdHour'] as int?) ?? 8;
-          _wirdMinute = (map['wirdMinute'] as int?) ?? 0;
+          _showOrnamentation =
+              (map['showOrnamentation'] as bool?) ?? _showOrnamentation;
+          _morningHour = (map['morningHour'] as int?) ?? _morningHour;
+          _morningMinute = (map['morningMinute'] as int?) ?? _morningMinute;
+          _eveningHour = (map['eveningHour'] as int?) ?? _eveningHour;
+          _eveningMinute = (map['eveningMinute'] as int?) ?? _eveningMinute;
+          _wirdHour = (map['wirdHour'] as int?) ?? _wirdHour;
+          _wirdMinute = (map['wirdMinute'] as int?) ?? _wirdMinute;
           _periodicIntervalMinutes =
-              (map['periodicIntervalMinutes'] as int?) ?? 60;
+              (map['periodicIntervalMinutes'] as int?) ??
+                  _periodicIntervalMinutes;
           _notificationColorPreset =
-              (map['notificationColorPreset'] as String?) ?? 'neon_white';
+              (map['notificationColorPreset'] as String?) ??
+                  _notificationColorPreset;
           _notificationPosition =
-              (map['notificationPosition'] as String?) ?? 'top';
+              (map['notificationPosition'] as String?) ?? _notificationPosition;
           _notificationShape =
-              (map['notificationShape'] as String?) ?? 'cylindrical_neon';
+              (map['notificationShape'] as String?) ?? _notificationShape;
           _soundEnabled = (map['soundEnabled'] as bool?) ?? true;
           _vibrationEnabled = (map['vibrationEnabled'] as bool?) ?? true;
         }
@@ -121,6 +218,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'vibrationEnabled': _vibrationEnabled,
     };
     await prefs.setString(_prefsKey, jsonEncode(payload));
+
+    final currentServiceCfg = await NotificationService.getSettingsConfig();
+    final isNightPreset = _notificationColorPreset == 'night';
+
+    final updatedCfg = currentServiceCfg.copyWith(
+      stylePreset: _mapPresetFromString(_notificationColorPreset),
+      anchorPosition: _mapAnchorFromString(_notificationPosition),
+      cardSize: _mapCardSizeFromShape(_notificationShape),
+      showOrnaments: _showOrnamentation,
+      fontFamily: _fontFamily,
+      appFontScale: _appFontScale,
+      morningHour: _morningHour,
+      morningMinute: _morningMinute,
+      eveningHour: _eveningHour,
+      eveningMinute: _eveningMinute,
+      wirdHour: _wirdHour,
+      wirdMinute: _wirdMinute,
+      periodicNotifications: _periodicIntervalMinutes > 0,
+      intervalMinutes:
+          _periodicIntervalMinutes > 0 ? _periodicIntervalMinutes : 60,
+      customPrimaryColor: isNightPreset ? 0xFF38BDF8 : 0xFF0F766E,
+      customSecondaryColor: isNightPreset ? 0xFFF59E0B : 0xFFD97706,
+      customSurfaceStartColor: isNightPreset ? 0xFF1E293B : 0xFFFFFFFF,
+      customSurfaceEndColor: isNightPreset ? 0xFF0F172A : 0xFFF0FDFA,
+      customBorderColor: isNightPreset ? 0xFF64748B : 0xFF2DD4BF,
+      customTextColor: isNightPreset ? 0xFFF8FAFC : 0xFF102A27,
+    );
+
+    await NotificationService.saveSettingsConfig(updatedCfg);
   }
 
   Future<void> _resetDefaults() async {
