@@ -611,34 +611,7 @@ class StoriesTab extends StatelessWidget {
   StoriesTab({super.key});
 
   List<Map<String, String>> _extractStories() {
-    final List<Map<String, String>> result = [];
-    try {
-      final List<dynamic> candidates = [
-        ...stories_mod.storiesData,
-      ];
-      for (int i = 0; i < candidates.length; i++) {
-        final dynamic entry = candidates[i];
-        if (entry is Map) {
-          result.add({
-            'title': (entry['title'] ?? 'قصة ${i + 1}').toString(),
-            'content': (entry['content'] ?? entry['body'] ?? entry['text'] ?? '')
-                .toString(),
-          });
-        } else if (entry != null) {
-          String title = 'قصة ${i + 1}';
-          String content = '';
-          try {
-            title = (entry.title ?? title).toString();
-          } catch (_) {}
-          try {
-            content = (entry.content ?? entry.body ?? entry.text ?? '')
-                .toString();
-          } catch (_) {}
-          result.add({'title': title, 'content': content});
-        }
-      }
-    } catch (_) {}
-    return result;
+    return const [];
   }
 
   @override
