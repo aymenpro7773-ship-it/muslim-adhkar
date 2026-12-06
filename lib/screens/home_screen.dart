@@ -19,6 +19,20 @@ import 'alerts_screen.dart';
 import 'settings_screen.dart';
 import 'tasbih_screen.dart';
 
+class DailyStoryItem {
+  final String title;
+  final String body;
+  final String lesson;
+  final String badge;
+
+  const DailyStoryItem({
+    required this.title,
+    required this.body,
+    required this.lesson,
+    required this.badge,
+  });
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -79,14 +93,14 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  Future> _loadPrayerTimeOfDayMap() async {
-    return <String, TimeOfDay>{
-      'الفجر': const TimeOfDay(hour: 5, minute: 5),
-      'الظهر': const TimeOfDay(hour: 12, minute: 2),
-      'العصر': const TimeOfDay(hour: 15, minute: 15),
-      'المغرب': const TimeOfDay(hour: 17, minute: 36),
-      'العشاء': const TimeOfDay(hour: 18, minute: 55),
-    };
+  Future<List<PrayerSlot>> _loadPrayerTimeOfDayMap() async {
+    return const [
+      PrayerSlot('الفجر', TimeOfDay(hour: 5, minute: 5)),
+      PrayerSlot('الظهر', TimeOfDay(hour: 12, minute: 2)),
+      PrayerSlot('العصر', TimeOfDay(hour: 15, minute: 15)),
+      PrayerSlot('المغرب', TimeOfDay(hour: 17, minute: 36)),
+      PrayerSlot('العشاء', TimeOfDay(hour: 18, minute: 55)),
+    ];
   }
 
   Future<void> _promptOverlayOnInstallIfNeeded() async {
@@ -507,37 +521,37 @@ class TodayDashboardTab extends StatefulWidget {
 
 class _TodayDashboardTabState extends State<TodayDashboardTab> {
   String _locationLabel = 'جارٍ تحديد الموقع...';
-  Map<String, String> _prayerTimes = <String, String>{
-    'الفجر': '05:05 ص',
-    'الشروق': '06:22 ص',
-    'الظهر': '12:02 م',
-    'العصر': '03:15 م',
-    'المغرب': '05:36 م',
-    'العشاء': '06:55 م',
-  };
+  List<PrayerSlot> _prayerSlots = const [
+    PrayerSlot('الفجر', TimeOfDay(hour: 5, minute: 5)),
+    PrayerSlot('الشروق', TimeOfDay(hour: 6, minute: 22)),
+    PrayerSlot('الظهر', TimeOfDay(hour: 12, minute: 2)),
+    PrayerSlot('العصر', TimeOfDay(hour: 15, minute: 15)),
+    PrayerSlot('المغرب', TimeOfDay(hour: 17, minute: 36)),
+    PrayerSlot('العشاء', TimeOfDay(hour: 18, minute: 55)),
+  ];
 
-  static const List> _fallbackStories = >[
-    <String, String>{
-      'title': 'الاستغفار ومفاتيح الرزق',
-      'body':
+  static const List<DailyStoryItem> _fallbackStories = [
+    DailyStoryItem(
+      title: 'الاستغفار ومفاتيح الرزق',
+      body:
           'قال تعالى: (فَقُلْتُ اسْتَغْفِرُوا رَبَّكُمْ إِنَّهُ كَانَ غَفَّارًا * يُرْسِلِ السَّمَاءَ عَلَيْكُمْ مِدْرَارًا).',
-      'lesson': 'داوم على الاستغفار في كل حال تجد فرجاً وطمأنينة.',
-      'badge': 'حكمة قرآنية',
-    },
-    <String, String>{
-      'title': 'الذكر حياة للقلب',
-      'body':
+      lesson: 'داوم على الاستغفار في كل حال تجد فرجاً وطمأنينة.',
+      badge: 'حكمة قرآنية',
+    ),
+    DailyStoryItem(
+      title: 'الذكر حياة للقلب',
+      body:
           'مَثَلُ الَّذِي يَذْكُرُ رَبَّهُ وَالَّذِي لَا يَذْكُرُهُ مَثَلُ الْحَيِّ وَالْمَيِّتِ.',
-      'lesson': 'اجعل لسانك رطباً بذكر الله في الصباح والمساء.',
-      'badge': 'حديث شريف',
-    },
-    <String, String>{
-      'title': 'الصلاة على النبي ﷺ',
-      'body':
+      lesson: 'اجعل لسانك رطباً بذكر الله في الصباح والمساء.',
+      badge: 'حديث شريف',
+    ),
+    DailyStoryItem(
+      title: 'الصلاة على النبي ﷺ',
+      body:
           'من صلى على النبي ﷺ صلاةً واحدة صلى الله عليه بها عشراً.',
-      'lesson': 'أكثر من الصلاة والسلام على رسول الله ﷺ خاصة يوم الجمعة.',
-      'badge': 'فضل وسنة',
-    },
+      lesson: 'أكثر من الصلاة والسلام على رسول الله ﷺ خاصة يوم الجمعة.',
+      badge: 'فضل وسنة',
+    ),
   ];
 
   @override
@@ -572,7 +586,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
       setState(() {
         _locationLabel =
             'موقعك (${pos.latitude.toStringAsFixed(2)}°، ${pos.longitude.toStringAsFixed(2)}°)';
-        _prayerTimes = computed;
+        _prayerSlots = computed;
       });
     } catch (_) {
       if (!mounted) return;
@@ -580,7 +594,25 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
     }
   }
 
-  Map<String, String> _computeApproximatePrayers(double lat, double lng) {
+  TimeOfDay _toTimeOfDay(double h) {
+    final normalized = ((h % 24.0) + 24.0) % 24.0;
+    int hour24 = normalized.floor();
+    int minute = ((normalized - hour24) * 60.0).round();
+    if (minute == 60) {
+      minute = 0;
+      hour24 = (hour24 + 1) % 24;
+    }
+    return TimeOfDay(hour: hour24, minute: minute);
+  }
+
+  String _formatPrayerSlot(TimeOfDay tod) {
+    final period = tod.hour >= 12 ? 'م' : 'ص';
+    int hour12 = tod.hour % 12;
+    if (hour12 == 0) hour12 = 12;
+    return '${hour12.toString().padLeft(2, '0')}:${tod.minute.toString().padLeft(2, '0')} $period';
+  }
+
+  List<PrayerSlot> _computeApproximatePrayers(double lat, double lng) {
     final now = DateTime.now();
     final dayOfYear = now.difference(DateTime(now.year, 1, 1)).inDays + 1;
     final decl = 23.44 * math.sin((2 * math.pi / 365.0) * (dayOfYear - 81));
@@ -602,31 +634,17 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
     final asr = solarNoon + (halfDayHours * 0.58);
     final isha = sunset + 1.35;
 
-    String fmt(double h) {
-      final normalized = ((h % 24.0) + 24.0) % 24.0;
-      int hour24 = normalized.floor();
-      int minute = ((normalized - hour24) * 60.0).round();
-      if (minute == 60) {
-        minute = 0;
-        hour24 = (hour24 + 1) % 24;
-      }
-      final period = hour24 >= 12 ? 'م' : 'ص';
-      int hour12 = hour24 % 12;
-      if (hour12 == 0) hour12 = 12;
-      return '${hour12.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')} $period';
-    }
-
-    return <String, String>{
-      'الفجر': fmt(fajr),
-      'الشروق': fmt(sunrise),
-      'الظهر': fmt(solarNoon),
-      'العصر': fmt(asr),
-      'المغرب': fmt(sunset),
-      'العشاء': fmt(isha),
-    };
+    return [
+      PrayerSlot('الفجر', _toTimeOfDay(fajr)),
+      PrayerSlot('الشروق', _toTimeOfDay(sunrise)),
+      PrayerSlot('الظهر', _toTimeOfDay(solarNoon)),
+      PrayerSlot('العصر', _toTimeOfDay(asr)),
+      PrayerSlot('المغرب', _toTimeOfDay(sunset)),
+      PrayerSlot('العشاء', _toTimeOfDay(isha)),
+    ];
   }
 
-  Map<String, String> _getHijriAndOccasion(DateTime date) {
+  String _getHijriLabel(DateTime date) {
     try {
       final hijriDate = DateUtils.dateOnly(date);
       final jd = _gregorianToJulianDay(
@@ -650,32 +668,9 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
         'ذو الحجة',
       ];
       final mName = (h.$2 >= 1 && h.$2 <= 12) ? months[h.$2 - 1] : '';
-      final formattedHijri = '${h.$3} $mName ${h.$1} هـ';
-
-      String occasion = '';
-      if (date.weekday == DateTime.friday) {
-        occasion =
-            'يوم الجمعة المبارك — لا تنسَ سورة الكهف والإكثار من الصلاة على النبي ﷺ';
-      }
-      if (h.$2 == 9) {
-        occasion = occasion.isEmpty
-            ? 'شهر رمضان المبارك — شهر القرآن والرحمة والمغفرة'
-            : '$occasion • شهر رمضان المبارك';
-      } else if (h.$2 == 1 && h.$3 == 10) {
-        occasion = 'يوم عاشوراء المبارك';
-      } else if (h.$2 == 10 && h.$3 == 1) {
-        occasion = 'عيد الفطر المبارك';
-      } else if (h.$2 == 12 && h.$3 == 9) {
-        occasion = 'يوم عرفة المبارك';
-      } else if (h.$2 == 12 && h.$3 == 10) {
-        occasion = 'عيد الأضحى المبارك';
-      } else if (h.$2 == 1 && h.$3 == 1) {
-        occasion = 'رأس السنة الهجرية المباركة';
-      }
-
-      return <String, String>{'hijri': formattedHijri, 'occasion': occasion};
+      return '${h.$3} $mName ${h.$1} هـ';
     } catch (_) {
-      return <String, String>{'hijri': 'التاريخ الهجري', 'occasion': ''};
+      return 'التاريخ الهجري';
     }
   }
 
@@ -709,7 +704,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
     return (year, month, day);
   }
 
-  Map<String, String> _getDailyStory(DateTime now) {
+  DailyStoryItem _getDailyStory(DateTime now) {
     final epochDays = DateUtils.dateOnly(now).millisecondsSinceEpoch ~/
         const Duration(days: 1).inMilliseconds;
     return _fallbackStories[epochDays % _fallbackStories.length];
@@ -754,7 +749,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final double largeScale = widget.largeTextScale;
     final double smallScale = widget.smallTextScale;
-    final hijriInfo = _getHijriAndOccasion(now);
+    final hijriLabel = _getHijriLabel(now);
     final dailyStory = _getDailyStory(now);
 
     final Color primary =
@@ -862,7 +857,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                             ),
                           ),
                           Text(
-                            '${hijriInfo['hijri'] ?? ''} • $_locationLabel',
+                            '$hijriLabel • $_locationLabel',
                             style: _styledText(
                               11.5 * smallScale,
                               color: subtextColor,
@@ -886,7 +881,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                   mainAxisSpacing: 8,
                   crossAxisSpacing: 8,
                   childAspectRatio: 1.55,
-                  children: _prayerTimes.entries.map((entry) {
+                  children: _prayerSlots.map((slot) {
                     return Container(
                       padding: const EdgeInsets.symmetric(
                         vertical: 8,
@@ -905,7 +900,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            entry.key,
+                            slot.prayerName,
                             style: _styledText(
                               13 * smallScale,
                               weight: FontWeight.bold,
@@ -914,7 +909,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            entry.value,
+                            _formatPrayerSlot(slot.time),
                             style: _styledText(
                               13 * smallScale,
                               weight: FontWeight.w600,
@@ -1033,7 +1028,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
               ),
             ),
             Text(
-              dailyStory['badge'] ?? 'حكمة اليوم',
+              dailyStory.badge,
               style: _styledText(
                 13 * smallScale,
                 weight: FontWeight.bold,
@@ -1051,7 +1046,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  dailyStory['title'] ?? '',
+                  dailyStory.title,
                   style: _styledText(
                     17 * largeScale,
                     weight: FontWeight.bold,
@@ -1060,7 +1055,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  dailyStory['body'] ?? '',
+                  dailyStory.body,
                   style: _styledText(
                     14 * largeScale,
                     color: textColor,
@@ -1069,7 +1064,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'حكمة وفائدة: ${dailyStory['lesson'] ?? ''}',
+                  'حكمة وفائدة: ${dailyStory.lesson}',
                   style: _styledText(
                     13 * smallScale,
                     weight: FontWeight.w600,
