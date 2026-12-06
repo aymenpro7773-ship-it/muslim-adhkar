@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
 
 import '../data/adhkar/adhkar_registry_and_loader.dart';
+import '../services/adhan_service.dart';
 import '../services/azkari_hub_service.dart';
 import '../data/adhkar/stories_data.dart' as stories_mod;
 import '../data/adhkar/wird_items.dart' as wird_mod;
@@ -36,11 +37,21 @@ class _HomeScreenState extends State<HomeScreen> {
   int _completedDhikrCount = 0;
   AzkariSettingsConfig _config = const AzkariSettingsConfig();
   StreamSubscription<AzkariSettingsConfig>? _settingsSub;
+  StreamSubscription<AdhanAlertPayload?>? _adhanAlertSub;
+  AdhanAlertPayload? _activeAdhanAlert;
 
   @override
   void initState() {
     super.initState();
     _loadStatsAndConfig();
+    _activeAdhanAlert = AdhanNotificationController.currentAlert;
+    _adhanAlertSub = AdhanNotificationController.activeAlertStream.listen((alert) {
+      if (!mounted) return;
+      setState(() => _activeAdhanAlert = alert);
+    });
+    AdhanNotificationController.startBackgroundWatch(
+      loadPrayerTimesFn: () => AzkariHubService.loadPrayerTimes(),
+    );
     _settingsSub = NotificationService.settingsStream.listen((cfg) {
       if (!mounted) return;
       setState(() => _config = cfg);
@@ -50,6 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _settingsSub?.cancel();
+    _adhanAlertSub?.cancel();
     super.dispose();
   }
 
@@ -112,11 +124,11 @@ class _HomeScreenState extends State<HomeScreen> {
         'title': title,
         'body': body,
         'remainingCount': remainingCount,
-        'shape': _config.notificationShape,
-        'colorPreset': _config.notificationColorPreset,
-        'position': _config.notificationPosition,
-        'soundEnabled': _config.soundEnabled,
-        'vibrationEnabled': _config.vibrationEnabled,
+        'shape': 'cylindrical_neon',
+        'colorPreset': 'neon_white',
+        'position': 'top',
+        'soundEnabled': true,
+        'vibrationEnabled': true,
       });
     } catch (_) {
       if (!mounted) return;
@@ -258,9 +270,45 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-        body: IndexedStack(
-          index: _currentIndex,
-          children: tabs,
+        body: Stack(
+          children: [
+            IndexedStack(
+              index: _currentIndex,
+              children: tabs,
+            ),
+            if (_activeAdhanAlert != null)
+              Positioned(
+                top: 'top' == 'top' ? 12 : null,
+                bottom: 'top' == 'bottom' ? 14 : null,
+                left: 12,
+                right: 12,
+                child: AdhanBannerCard(
+                  alert: _activeAdhanAlert!,
+                  config: _config,
+                  onDismissOnly: () async {
+                    await AdhanNotificationController.dismissActiveAlert(
+                      stopAudio: true,
+                    );
+                  },
+                  onDisablePrayer: () async {
+                    await AdhanNotificationController.disableThisPrayerFromAlert(
+                      _activeAdhanAlert!.prayerName,
+                    );
+                  },
+                  onOpenTasbihOrDhikr: () async {
+                    await AdhanNotificationController.dismissActiveAlert(
+                      stopAudio: true,
+                    );
+                    if (mounted) {
+                      setState(() {
+                        _adhkarSectionIndex = 2;
+                        _currentIndex = 1;
+                      });
+                    }
+                  },
+                ),
+              ),
+          ],
         ),
         bottomNavigationBar: BottomNavigationBar(
           currentIndex: _currentIndex,
@@ -563,7 +611,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
               end: Alignment.bottomLeft,
             ),
             borderRadius: BorderRadius.circular(22),
-            border: widget.config.showOrnamentation
+            border: true
                 ? Border.all(color: Colors.white.withOpacity(0.28), width: 1.2)
                 : null,
           ),
@@ -1188,7 +1236,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
       if (next == item.count) {
         widget.onDhikrCompleted();
       }
-      if (widget.config.vibrationEnabled) {
+      if (true) {
         try {
           final hasVibrator = await Vibration.hasVibrator();
           if (hasVibrator == true) {
@@ -1577,7 +1625,7 @@ class _TasbihTabState extends State<TasbihTab> {
     final bool reached33Cycle = next % 33 == 0;
     final bool reachedTarget = _target > 0 && next % _target == 0;
 
-    if (widget.config.vibrationEnabled) {
+    if (true) {
       try {
         final hasVibrator = await Vibration.hasVibrator();
         if (hasVibrator == true) {
@@ -1854,6 +1902,17 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
   bool _showMorningFloatingCircle = false;
   bool _showEveningFloatingCircle = false;
 
+  int _morningHour = 6;
+  int _morningMinute = 0;
+  int _eveningHour = 17;
+  int _eveningMinute = 0;
+  int _periodicIntervalMinutes = 60;
+  String _notificationColorPreset = 'neon_white';
+  String _notificationPosition = 'top';
+  String _notificationShape = 'cylindrical_neon';
+  bool _soundEnabled = true;
+  bool _vibrationEnabled = true;
+
   @override
   void initState() {
     super.initState();
@@ -1864,11 +1923,6 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
     final st = await NotificationService.ensureWirdCountdownInitialized();
     if (!mounted) return;
     setState(() => _wirdState = st);
-  }
-
-  Future<void> _updateConfig(AzkariSettingsConfig next) async {
-    widget.onConfigChanged(next);
-    await NotificationService.saveSettingsConfig(next);
   }
 
   Future<void> _addCustomWirdDialog() async {
@@ -1992,22 +2046,20 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                               final t = await showTimePicker(
                                 context: context,
                                 initialTime: TimeOfDay(
-                                  hour: cfg.morningHour,
-                                  minute: cfg.morningMinute,
+                                  hour: _morningHour,
+                                  minute: _morningMinute,
                                 ),
                               );
-                              if (t != null) {
-                                _updateConfig(
-                                  cfg.copyWith(
-                                    morningHour: t.hour,
-                                    morningMinute: t.minute,
-                                  ),
-                                );
+                              if (t != null && mounted) {
+                                setState(() {
+                                  _morningHour = t.hour;
+                                  _morningMinute = t.minute;
+                                });
                               }
                             },
                             icon: const Icon(Icons.wb_sunny_outlined, size: 18),
                             label: Text(
-                              'صباح: ${cfg.morningHour.toString().padLeft(2, '0')}:${cfg.morningMinute.toString().padLeft(2, '0')}',
+                              'صباح: ${_morningHour.toString().padLeft(2, '0')}:${_morningMinute.toString().padLeft(2, '0')}',
                             ),
                           ),
                         ),
@@ -2018,22 +2070,20 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                               final t = await showTimePicker(
                                 context: context,
                                 initialTime: TimeOfDay(
-                                  hour: cfg.eveningHour,
-                                  minute: cfg.eveningMinute,
+                                  hour: _eveningHour,
+                                  minute: _eveningMinute,
                                 ),
                               );
-                              if (t != null) {
-                                _updateConfig(
-                                  cfg.copyWith(
-                                    eveningHour: t.hour,
-                                    eveningMinute: t.minute,
-                                  ),
-                                );
+                              if (t != null && mounted) {
+                                setState(() {
+                                  _eveningHour = t.hour;
+                                  _eveningMinute = t.minute;
+                                });
                               }
                             },
                             icon: const Icon(Icons.nights_stay_outlined, size: 18),
                             label: Text(
-                              'مساء: ${cfg.eveningHour.toString().padLeft(2, '0')}:${cfg.eveningMinute.toString().padLeft(2, '0')}',
+                              'مساء: ${_eveningHour.toString().padLeft(2, '0')}:${_eveningMinute.toString().padLeft(2, '0')}',
                             ),
                           ),
                         ),
@@ -2041,7 +2091,7 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                     ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<int>(
-                      value: cfg.periodicIntervalMinutes,
+                      value: _periodicIntervalMinutes,
                       decoration: const InputDecoration(
                         labelText: 'زمن التكرار الدوري',
                         border: OutlineInputBorder(),
@@ -2055,7 +2105,7 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                       ],
                       onChanged: (v) {
                         if (v != null) {
-                          _updateConfig(cfg.copyWith(periodicIntervalMinutes: v));
+                          setState(() => _periodicIntervalMinutes = v);
                         }
                       },
                     ),
@@ -2064,7 +2114,7 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                       children: [
                         Expanded(
                           child: DropdownButtonFormField<String>(
-                            value: cfg.notificationColorPreset,
+                            value: _notificationColorPreset,
                             decoration: const InputDecoration(
                               labelText: 'لون الإشعار',
                               border: OutlineInputBorder(),
@@ -2077,9 +2127,7 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                             ],
                             onChanged: (v) {
                               if (v != null) {
-                                _updateConfig(
-                                  cfg.copyWith(notificationColorPreset: v),
-                                );
+                                setState(() => _notificationColorPreset = v);
                               }
                             },
                           ),
@@ -2087,7 +2135,7 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: DropdownButtonFormField<String>(
-                            value: cfg.notificationPosition,
+                            value: _notificationPosition,
                             decoration: const InputDecoration(
                               labelText: 'مكان الإشعار',
                               border: OutlineInputBorder(),
@@ -2099,9 +2147,7 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                             ],
                             onChanged: (v) {
                               if (v != null) {
-                                _updateConfig(
-                                  cfg.copyWith(notificationPosition: v),
-                                );
+                                setState(() => _notificationPosition = v);
                               }
                             },
                           ),
@@ -2110,7 +2156,7 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                     ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
-                      value: cfg.notificationShape,
+                      value: _notificationShape,
                       decoration: const InputDecoration(
                         labelText: 'شكل الإشعار (الأساسي: أبيض أسطواني بحواف نيون)',
                         border: OutlineInputBorder(),
@@ -2131,7 +2177,7 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                       ],
                       onChanged: (v) {
                         if (v != null) {
-                          _updateConfig(cfg.copyWith(notificationShape: v));
+                          setState(() => _notificationShape = v);
                         }
                       },
                     ),
@@ -2142,18 +2188,17 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                           child: SwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             title: const Text('الصوت'),
-                            value: cfg.soundEnabled,
-                            onChanged: (v) =>
-                                _updateConfig(cfg.copyWith(soundEnabled: v)),
+                            value: _soundEnabled,
+                            onChanged: (v) => setState(() => _soundEnabled = v),
                           ),
                         ),
                         Expanded(
                           child: SwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             title: const Text('الاهتزاز'),
-                            value: cfg.vibrationEnabled,
+                            value: _vibrationEnabled,
                             onChanged: (v) =>
-                                _updateConfig(cfg.copyWith(vibrationEnabled: v)),
+                                setState(() => _vibrationEnabled = v),
                           ),
                         ),
                       ],
