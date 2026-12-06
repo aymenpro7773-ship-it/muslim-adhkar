@@ -44,6 +44,14 @@ class AdhanAudioRegistry {
   static const String adhanAssetPath = 'assets/audio/adhan_call.mp3';
   static const String adhanPlayerSourcePath = 'audio/adhan_call.mp3';
 
+  static const List<String> fivePrayers = [
+    'الفجر',
+    'الظهر',
+    'العصر',
+    'المغرب',
+    'العشاء',
+  ];
+
   static const Map<String, String> prayerVirtueAndReward = {
     'الفجر':
         'مَنْ صَلَّى الْفَجْرَ فِي جَمَاعَةٍ فَهُوَ فِي ذِمَّةِ اللَّهِ، وَمَنْ صَلَّى الْبَرْدَيْنِ دَخَلَ الْجَنَّةَ.',
@@ -89,7 +97,12 @@ class AdhanAlertPayload {
   });
 }
 
-class AdhanNotificationController {
+class AdhanNotificationController with WidgetsBindingObserver {
+  AdhanNotificationController._();
+
+  static final AdhanNotificationController instance =
+      AdhanNotificationController._();
+
   static const String _adhanMasterEnabledKey = 'azkari_adhan_master_enabled_v1';
   static const String _adhanDisabledPrayersKey = 'azkari_adhan_disabled_prayers_v1';
   static const String _adhanAudioEnabledKey = 'azkari_adhan_audio_enabled_v1';
@@ -101,6 +114,8 @@ class AdhanNotificationController {
   static Timer? _backgroundWatchTimer;
   static String? _lastTriggeredSlotKey;
   static AdhanAlertPayload? _currentAlert;
+  static Future<Map<String, TimeOfDay>> Function()? _loadPrayerTimesProvider;
+  static bool _observerRegistered = false;
 
   static Stream<AdhanAlertPayload?> get activeAlertStream =>
       _activeAlertController.stream;
@@ -117,6 +132,8 @@ class AdhanNotificationController {
     await prefs.setBool(_adhanMasterEnabledKey, enabled);
     if (!enabled) {
       await dismissActiveAlert(stopAudio: true);
+    } else if (_loadPrayerTimesProvider != null) {
+      await _checkAndTriggerDueAdhan(_loadPrayerTimesProvider!);
     }
   }
 
@@ -167,21 +184,39 @@ class AdhanNotificationController {
     return !disabled.contains(prayerName);
   }
 
-  // تشغيل مراقبة الوقت في الخلفية أثناء عمل التطبيق
+  // تشغيل مراقبة الوقت في الخلفية وبقاء المتابعة عند عودة التطبيق للواجهة
   static void startBackgroundWatch({
     required Future<Map<String, TimeOfDay>> Function() loadPrayerTimesFn,
   }) {
+    _loadPrayerTimesProvider = loadPrayerTimesFn;
+    if (!_observerRegistered) {
+      WidgetsBinding.instance.addObserver(instance);
+      _observerRegistered = true;
+    }
+
     _backgroundWatchTimer?.cancel();
-    _backgroundWatchTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
+    _backgroundWatchTimer =
+        Timer.periodic(const Duration(seconds: 20), (_) async {
       await _checkAndTriggerDueAdhan(loadPrayerTimesFn);
     });
-    // فحص فوري عند البدء
     _checkAndTriggerDueAdhan(loadPrayerTimesFn);
   }
 
   static void stopBackgroundWatch() {
     _backgroundWatchTimer?.cancel();
     _backgroundWatchTimer = null;
+    if (_observerRegistered) {
+      WidgetsBinding.instance.removeObserver(instance);
+      _observerRegistered = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _loadPrayerTimesProvider != null) {
+      _checkAndTriggerDueAdhan(_loadPrayerTimesProvider!);
+    }
   }
 
   static Future<void> _checkAndTriggerDueAdhan(
@@ -248,11 +283,15 @@ class AdhanNotificationController {
     }
   }
 
-  static Future<void> playAdhanAudio() async {
+  static Future<bool> playAdhanAudio() async {
     try {
       await _player.stop();
       await _player.play(AssetSource(AdhanAudioRegistry.adhanPlayerSourcePath));
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      // في حال لم يُرفع ملف الأذان بعد، لا يُكسر التنبيه أو الواجهة
+      return false;
+    }
   }
 
   static Future<void> stopAdhanAudio() async {
@@ -399,4 +438,3 @@ class AdhanBannerCard extends StatelessWidget {
     );
   }
 }
-
