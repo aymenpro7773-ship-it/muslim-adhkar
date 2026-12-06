@@ -11,7 +11,6 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
 
-import '../data/adhkar/adhkar_registry_and_loader.dart';
 import '../services/adhan_service.dart';
 import '../services/azkari_hub_service.dart';
 import '../data/adhkar/stories_data.dart' as stories_mod;
@@ -245,7 +244,7 @@ class _HomeScreenState extends State<HomeScreen> {
             'أذكاري — الأذكار والورد والقبلة',
             style: GoogleFonts.cairo(
               fontWeight: FontWeight.w700,
-              fontSize: 18 * _config.appFontScale * _config.largeTextScale,
+              fontSize: 18 * _config.appFontScale * 1.05,
             ),
           ),
           actions: [
@@ -284,7 +283,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 right: 12,
                 child: AdhanBannerCard(
                   alert: _activeAdhanAlert!,
-                  config: _config,
                   onDismissOnly: () async {
                     await AdhanNotificationController.dismissActiveAlert(
                       stopAudio: true,
@@ -319,10 +317,10 @@ class _HomeScreenState extends State<HomeScreen> {
               isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
           selectedLabelStyle: GoogleFonts.cairo(
             fontWeight: FontWeight.bold,
-            fontSize: 11.5 * _config.appFontScale * _config.smallTextScale,
+            fontSize: 11.5 * _config.appFontScale * 0.95,
           ),
           unselectedLabelStyle: GoogleFonts.cairo(
-            fontSize: 11 * _config.appFontScale * _config.smallTextScale,
+            fontSize: 11 * _config.appFontScale * 0.95,
           ),
           onTap: (idx) => setState(() => _currentIndex = idx),
           items: const [
