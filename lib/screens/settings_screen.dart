@@ -346,13 +346,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _save(_config.copyWith(periodicReminderEnabled: v)),
                 ),
                 SwitchListTile(
-                  title: const Text('تفعيل تذكير الصباح والمساء والورد'),
-                  value: _config.morningReminderEnabled && _config.eveningReminderEnabled,
+                  title: const Text('تفعيل التنبيهات الصوتية والحسية معاً'),
+                  value: _config.soundEnabled && _config.vibrationEnabled,
                   onChanged: (v) => _save(
                     _config.copyWith(
-                      morningReminderEnabled: v,
-                      eveningReminderEnabled: v,
-                      wirdReminderEnabled: v,
+                      soundEnabled: v,
+                      vibrationEnabled: v,
                     ),
                   ),
                 ),
