@@ -57,7 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
   double _smallTextScale = 0.95;
   bool _showOrnamentation = true;
 
-  // إعدادات الإشعارات (بالدقائق ومضاعفات 5 دقائق + الشكل واللون والمكان)
+  // إعدادات الإشعارات (بالدقائق ومضاعفات 5 دقائق + الشكل واللون والمكان والحجم)
   int _periodicIntervalMinutes = 30;
   String _notificationColorPreset = 'neon_white';
   String _notificationPosition = 'top';
@@ -176,6 +176,8 @@ class _HomeScreenState extends State<HomeScreen> {
               (map['notificationPosition'] as String?) ?? _notificationPosition;
           _notificationShape =
               (map['notificationShape'] as String?) ?? _notificationShape;
+          _notificationSize =
+              (map['notificationSize'] as String?) ?? _notificationSize;
           _soundEnabled = (map['soundEnabled'] as bool?) ?? _soundEnabled;
           _vibrationEnabled =
               (map['vibrationEnabled'] as bool?) ?? _vibrationEnabled;
@@ -209,6 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'notificationColorPreset': _notificationColorPreset,
       'notificationPosition': _notificationPosition,
       'notificationShape': _notificationShape,
+      'notificationSize': _notificationSize,
       'soundEnabled': _soundEnabled,
       'vibrationEnabled': _vibrationEnabled,
     };
@@ -268,7 +271,6 @@ class _HomeScreenState extends State<HomeScreen> {
     required String body,
     required int remainingCount,
   }) async {
-    // إظهار محاكاة واضحة بنص الذكر الفعلي مباشرة على الشاشة
     _showSimulatedDhikrBanner(
       title: title,
       dhikrPhrase: body,
@@ -346,7 +348,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final bool useDark = _themeMode == 'dark' ||
         (_themeMode == 'system' && platformDark);
 
-    final base = useDark ? ThemeData.dark(useMaterial3: true) : ThemeData.light(useMaterial3: true);
+    final base = useDark
+        ? ThemeData.dark(useMaterial3: true)
+        : ThemeData.light(useMaterial3: true);
     final primary = useDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
     final dynamic appColorsDyn = AppColors;
     final Color bg = useDark
@@ -447,22 +451,33 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _triggerAdhanSimulation({
+  Future<void> _triggerAdhanSimulation({
     String prayerName = 'المغرب',
     String timeText = '05:36 م',
-  }) {
-    setState(() {
-      _activeAdhanAlert = AdhanAlertPayload(
-        prayerName: prayerName,
-        timeText: timeText,
-      );
-    });
-    try {
-      AdhanNotificationController.triggerTestAdhan(
-        prayerName: prayerName,
-        timeText: timeText,
-      );
-    } catch (_) {}
+  }) async {
+    final reward = AdhanAudioRegistry.prayerVirtueAndReward[prayerName] ??
+        'حَيَّ عَلَى الصَّلَاةِ • حَيَّ عَلَى الْفَلَاحِ.';
+    final sunnah = AdhanAudioRegistry.postPrayerSunnahDhikr[prayerName] ??
+        'أَسْتَغْفِرُ اللَّهَ • سُبْحَانَ اللَّهِ • الْحَمْدُ لِلَّهِ • اللَّهُ أَكْبَرُ.';
+    final audioAllowed = await AdhanNotificationController.isAdhanAudioEnabled();
+
+    if (mounted) {
+      setState(() {
+        _activeAdhanAlert = AdhanAlertPayload(
+          id: 'sim_adhan_${DateTime.now().millisecondsSinceEpoch}',
+          prayerName: prayerName,
+          scheduledTimeLabel: timeText,
+          rewardText: reward,
+          sunnahDhikrText: sunnah,
+          playAudio: audioAllowed,
+        );
+      });
+    }
+
+    await AdhanNotificationController.triggerAdhanAlert(
+      prayerName: prayerName,
+      scheduledTimeLabel: timeText,
+    );
   }
 
   Color _notifNeonBorder(String preset) {
@@ -533,6 +548,7 @@ class _HomeScreenState extends State<HomeScreen> {
         notificationColorPreset: _notificationColorPreset,
         notificationPosition: _notificationPosition,
         notificationShape: _notificationShape,
+        notificationSize: _notificationSize,
         soundEnabled: _soundEnabled,
         vibrationEnabled: _vibrationEnabled,
         onUpdateAlertSettings: ({
@@ -540,6 +556,7 @@ class _HomeScreenState extends State<HomeScreen> {
           String? colorPreset,
           String? position,
           String? shape,
+          String? size,
           bool? sound,
           bool? vibration,
         }) async {
@@ -550,6 +567,7 @@ class _HomeScreenState extends State<HomeScreen> {
             if (colorPreset != null) _notificationColorPreset = colorPreset;
             if (position != null) _notificationPosition = position;
             if (shape != null) _notificationShape = shape;
+            if (size != null) _notificationSize = size;
             if (sound != null) _soundEnabled = sound;
             if (vibration != null) _vibrationEnabled = vibration;
           });
@@ -564,6 +582,10 @@ class _HomeScreenState extends State<HomeScreen> {
             remainingCount: 3,
           );
         },
+        onTriggerAdhanSimulation: () => _triggerAdhanSimulation(
+          prayerName: 'المغرب',
+          timeText: '05:36 م',
+        ),
         onRequestOverlayPermission: _requestOverlayPermission,
         onTriggerFloatingNotification: _triggerFloatingAdhkarPopup,
         onOpenAdhkar: () => setState(() => _currentIndex = 1),
@@ -783,6 +805,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   right: 12,
                   child: AdhanBannerCard(
                     alert: _activeAdhanAlert!,
+                    config: _config,
                     onDismissOnly: () async {
                       await AdhanNotificationController.dismissActiveAlert(
                         stopAudio: true,
@@ -1138,9 +1161,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
     final Color subtextColor =
         isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
-    // ترتيب الأقسام في الفهرس الموحد:
-    // 0: أذكار الصباح | 1: أذكار المساء | 2: الأدعية المأثورة | 3: السفر
-    // 4: الاستخارة | 5: الجمعة | 6: الرقية الشرعية
     const quickSections = [
       ('أذكار الصباح', Icons.wb_sunny_outlined, 0),
       ('أذكار المساء', Icons.nights_stay_outlined, 1),
@@ -1215,7 +1235,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
         ),
         const SizedBox(height: 12),
 
-        // تنظيم مواقيت الصلاة بشكل مرتب وواضح (شبكة 3 أعمدة × صفين)
         Card(
           color: cardColor,
           child: Padding(
@@ -1310,7 +1329,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
         ),
         const SizedBox(height: 12),
 
-        // أقسام الأذكار والأدعية المأثورة والسفر والاستخارة والجمعة والرقية الشرعية
         Text(
           'الأذكار والأدعية المأثورة والأقسام',
           style: _styledText(
@@ -1539,7 +1557,7 @@ class AdhkarLibraryTab extends StatefulWidget {
 class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
   final AudioPlayer _audioPlayer = AudioPlayer();
 
-  static const List<Map<String, String>> _sectionMeta = [
+  static const List> _sectionMeta = [
     {
       'name': 'أذكار الصباح',
       'description': 'أذكار يقال بها المسلم بعد الفجر وحتى الزوال لتحصين النفس والبدء بيوم مبارك.',
@@ -1596,7 +1614,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     },
   ];
 
-  List<Map<String, dynamic>> _items = [
+  List> _items = [
     {
       'id': 's_m1',
       'category': 'أذكار الصباح',
@@ -1700,7 +1718,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
   String? _playingItemId;
   bool _isPlayingAllSection = false;
   int _playAllQueueIndex = 0;
-  List<Map<String, dynamic>> _activeQueue = [];
+  List> _activeQueue = [];
   final Map<String, int> _progress = {};
 
   @override
@@ -1752,8 +1770,9 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     );
   }
 
-  List<Map<String, dynamic>> _extractNormalizedList(dynamic rawSource, String category) {
-    final List<Map<String, dynamic>> result = [];
+  List> _extractNormalizedList(
+      dynamic rawSource, String category) {
+    final List> result = [];
     if (rawSource == null) return result;
 
     Iterable<dynamic> iterable = const [];
@@ -1862,7 +1881,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     return result;
   }
 
-  List<Map<String, dynamic>> _loadCategoryFromFile(String category) {
+  List> _loadCategoryFromFile(String category) {
     switch (category) {
       case 'أذكار الصباح':
         return _extractNormalizedList(morning_mod.morningAdhkarList, category);
@@ -1905,7 +1924,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
   }
 
   void _hydrateAllSectionsFromFiles() {
-    final List<Map<String, dynamic>> merged = [];
+    final List> merged = [];
     final loadedCategories = <String>{};
 
     for (final meta in _sectionMeta) {
@@ -1969,7 +1988,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     }
   }
 
-  Future<void> _togglePlayAllSection(List<Map<String, dynamic>> list) async {
+  Future<void> _togglePlayAllSection(List> list) async {
     if (_isPlayingAllSection) {
       await _audioPlayer.stop();
       if (!mounted) return;
@@ -1983,7 +2002,7 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
     if (list.isEmpty) return;
     setState(() {
       _isPlayingAllSection = true;
-      _activeQueue = List<Map<String, dynamic>>.from(list);
+      _activeQueue = List>.from(list);
       _playAllQueueIndex = 0;
     });
     await _playSingleFromQueue(_activeQueue.first);
@@ -2189,7 +2208,6 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                 ),
               ),
               const SizedBox(height: 10),
-              // بطاقة شرح القسم + اسم الشيخ + زر تشغيل وإيقاف كلي أنيق
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -2420,7 +2438,7 @@ class _TasbihTabState extends State<TasbihTab> {
   int _count = 0;
   int _target = 33;
   String _currentPhrase = 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ';
-  List<Map<String, dynamic>> _wirdPresets = [];
+  List> _wirdPresets = [];
 
   @override
   void initState() {
@@ -2430,7 +2448,7 @@ class _TasbihTabState extends State<TasbihTab> {
   }
 
   void _loadWirdPresets() {
-    final List<Map<String, dynamic>> list = [];
+    final List> list = [];
     for (final item in wird_mod.initialWirdItems) {
       list.add({
         'text': item.text,
@@ -2692,6 +2710,7 @@ class AlertsAndWirdTab extends StatefulWidget {
   final String notificationColorPreset;
   final String notificationPosition;
   final String notificationShape;
+  final String notificationSize;
   final bool soundEnabled;
   final bool vibrationEnabled;
   final Future<void> Function({
@@ -2699,10 +2718,12 @@ class AlertsAndWirdTab extends StatefulWidget {
     String? colorPreset,
     String? position,
     String? shape,
+    String? size,
     bool? sound,
     bool? vibration,
   }) onUpdateAlertSettings;
   final VoidCallback onSimulateNotification;
+  final VoidCallback onTriggerAdhanSimulation;
   final Future<void> Function() onRequestOverlayPermission;
   final Future<void> Function({
     required String title,
@@ -2722,10 +2743,12 @@ class AlertsAndWirdTab extends StatefulWidget {
     required this.notificationColorPreset,
     required this.notificationPosition,
     required this.notificationShape,
+    required this.notificationSize,
     required this.soundEnabled,
     required this.vibrationEnabled,
     required this.onUpdateAlertSettings,
     required this.onSimulateNotification,
+    required this.onTriggerAdhanSimulation,
     required this.onRequestOverlayPermission,
     required this.onTriggerFloatingNotification,
     required this.onOpenAdhkar,
@@ -2780,16 +2803,16 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
         isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
     final wirdState = _wirdState;
-    final safeInterval = _fiveMinuteMultiples.contains(widget.periodicIntervalMinutes)
-        ? widget.periodicIntervalMinutes
-        : 30;
+    final safeInterval =
+        _fiveMinuteMultiples.contains(widget.periodicIntervalMinutes)
+            ? widget.periodicIntervalMinutes
+            : 30;
 
     return Stack(
       children: [
         ListView(
           padding: const EdgeInsets.all(14),
           children: [
-            // بطاقة واضحة لصلاحية الظهور فوق التطبيقات
             Card(
               color: cardColor,
               child: Padding(
@@ -2837,7 +2860,6 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
             ),
             const SizedBox(height: 12),
 
-            // تخصيص الإشعارات: كل 5 دقائق ومضاعفاتها + الشكل + اللون + المكان + زر محاكاة
             Card(
               color: cardColor,
               child: Padding(
@@ -3024,9 +3046,10 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                         ButtonSegment(value: 'medium', label: Text('متوسط')),
                         ButtonSegment(value: 'large', label: Text('كبير')),
                       ],
-                      selected: {_notificationSize},
-                      onSelectionChanged: (s) {
-                        setState(() => _notificationSize = s.first);
+                      selected: {widget.notificationSize},
+                      onSelectionChanged: (Set<String> s) {
+                        if (s.isEmpty) return;
+                        widget.onUpdateAlertSettings(size: s.first);
                       },
                     ),
                     const SizedBox(height: 8),
@@ -3036,10 +3059,7 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
                         side: BorderSide(color: primary),
                         padding: const EdgeInsets.symmetric(vertical: 11),
                       ),
-                      onPressed: () => _triggerAdhanSimulation(
-                        prayerName: 'المغرب',
-                        timeText: '05:36 م',
-                      ),
+                      onPressed: widget.onTriggerAdhanSimulation,
                       icon: const Icon(Icons.mosque_rounded),
                       label: Text(
                         'محاكاة الأذان الآن (تجربة التنبيه)',
@@ -3052,7 +3072,6 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
             ),
             const SizedBox(height: 12),
 
-            // بطاقة الورد المستقل
             Card(
               color: cardColor,
               child: Padding(
@@ -3126,7 +3145,6 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
             ),
             const SizedBox(height: 12),
 
-            // إشعار دائري لأذكار الصباح والمساء على الشاشة
             Card(
               color: cardColor,
               child: Padding(
@@ -3300,7 +3318,6 @@ class MoreSettingsHubTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        // تحكم فوري في المظهر والخطوط والتكبير مباشرة من المزيد
         Card(
           color: cardColor,
           child: Padding(
