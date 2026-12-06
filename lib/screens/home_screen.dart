@@ -109,6 +109,11 @@ class _HomeScreenState extends State<HomeScreen> {
         'title': title,
         'body': body,
         'remainingCount': remainingCount,
+        'shape': _config.notificationShape,
+        'colorPreset': _config.notificationColorPreset,
+        'position': _config.notificationPosition,
+        'soundEnabled': _config.soundEnabled,
+        'vibrationEnabled': _config.vibrationEnabled,
       });
     } catch (_) {
       if (!mounted) return;
@@ -183,17 +188,20 @@ class _HomeScreenState extends State<HomeScreen> {
         onOpenQibla: _openQiblaSheet,
       ),
       AdhkarLibraryTab(
+        config: _config,
         initialCategoryIndex: _adhkarSectionIndex,
         onDhikrCompleted: _recordDhikrCompletion,
         onTriggerFloatingNotification: _triggerFloatingAdhkarPopup,
       ),
       TasbihTab(
+        config: _config,
         onCountChanged: (newTotal) {
           if (mounted) setState(() => _totalTasbihCount = newTotal);
         },
       ),
       AlertsAndWirdTab(
         config: _config,
+        onConfigChanged: (nextCfg) => setState(() => _config = nextCfg),
         onRequestOverlayPermission: _requestOverlayPermission,
         onTriggerFloatingNotification: _triggerFloatingAdhkarPopup,
         onOpenAdhkar: () => setState(() => _currentIndex = 1),
@@ -222,7 +230,7 @@ class _HomeScreenState extends State<HomeScreen> {
             'أذكاري — الأذكار والورد والقبلة',
             style: GoogleFonts.cairo(
               fontWeight: FontWeight.w700,
-              fontSize: 18 * _config.appFontScale,
+              fontSize: 18 * _config.appFontScale * _config.largeTextScale,
             ),
           ),
           actions: [
@@ -260,10 +268,10 @@ class _HomeScreenState extends State<HomeScreen> {
               isDark ? AppColors.darkSubtext : AppColors.lightSubtext,
           selectedLabelStyle: GoogleFonts.cairo(
             fontWeight: FontWeight.bold,
-            fontSize: 11.5 * _config.appFontScale,
+            fontSize: 11.5 * _config.appFontScale * _config.smallTextScale,
           ),
           unselectedLabelStyle: GoogleFonts.cairo(
-            fontSize: 11 * _config.appFontScale,
+            fontSize: 11 * _config.appFontScale * _config.smallTextScale,
           ),
           onTap: (idx) => setState(() => _currentIndex = idx),
           items: const [
@@ -451,7 +459,8 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
 
       String occasion = '';
       if (date.weekday == DateTime.friday) {
-        occasion = 'يوم الجمعة المبارك — لا تنسَ سورة الكهف والإكثار من الصلاة على النبي ﷺ';
+        occasion =
+            'يوم الجمعة المبارك — لا تنسَ سورة الكهف والإكثار من الصلاة على النبي ﷺ';
       }
       if (h.$2 == 9) {
         occasion = occasion.isEmpty
@@ -525,7 +534,8 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
     final now = DateTime.now();
     final bool isMorning = now.hour >= 3 && now.hour < 15;
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    final double scale = widget.config.appFontScale;
+    final double largeScale = widget.config.appFontScale * widget.config.largeTextScale;
+    final double smallScale = widget.config.appFontScale * widget.config.smallTextScale;
     final hijriInfo = _getHijriAndOccasion(now);
     final dailyStory = _getDailyStory(now);
 
@@ -539,7 +549,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        // 1. الاستفتاح حسب الحالة (صباح أو مساء) كما في الصورة
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -551,6 +560,9 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
               end: Alignment.bottomLeft,
             ),
             borderRadius: BorderRadius.circular(22),
+            border: widget.config.showOrnamentation
+                ? Border.all(color: Colors.white.withOpacity(0.28), width: 1.2)
+                : null,
           ),
           child: Row(
             children: [
@@ -579,7 +591,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                       style: GoogleFonts.cairo(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
-                        fontSize: 20 * scale,
+                        fontSize: 20 * largeScale,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -587,7 +599,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                       'أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ',
                       style: GoogleFonts.amiri(
                         color: Colors.white.withOpacity(0.95),
-                        fontSize: 18 * scale,
+                        fontSize: 18 * largeScale,
                       ),
                     ),
                   ],
@@ -598,7 +610,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
         ),
         const SizedBox(height: 12),
 
-        // 2. إحصائيات الذكر لك
         Card(
           color: cardColor,
           child: Padding(
@@ -613,7 +624,8 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                   color: primary,
                   textColor: textColor,
                   subtextColor: subtextColor,
-                  scale: scale,
+                  largeScale: largeScale,
+                  smallScale: smallScale,
                 ),
                 _statItem(
                   label: 'أذكار مكتملة',
@@ -622,7 +634,8 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                   color: gold,
                   textColor: textColor,
                   subtextColor: subtextColor,
-                  scale: scale,
+                  largeScale: largeScale,
+                  smallScale: smallScale,
                 ),
                 _statItem(
                   label: 'أوراد محفوظة',
@@ -631,7 +644,8 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                   color: primary,
                   textColor: textColor,
                   subtextColor: subtextColor,
-                  scale: scale,
+                  largeScale: largeScale,
+                  smallScale: smallScale,
                 ),
               ],
             ),
@@ -639,7 +653,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
         ),
         const SizedBox(height: 12),
 
-        // 3. التاريخ الهجري والمناسبة الدينية إن وُجدت
         Card(
           color: cardColor,
           child: Padding(
@@ -656,7 +669,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                         hijriInfo['hijri'] ?? '',
                         style: GoogleFonts.cairo(
                           fontWeight: FontWeight.bold,
-                          fontSize: 16 * scale,
+                          fontSize: 16 * largeScale,
                           color: textColor,
                         ),
                       ),
@@ -674,7 +687,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                     child: Text(
                       hijriInfo['occasion']!,
                       style: GoogleFonts.cairo(
-                        fontSize: 13 * scale,
+                        fontSize: 13 * smallScale,
                         fontWeight: FontWeight.w600,
                         color: primary,
                       ),
@@ -687,7 +700,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
         ),
         const SizedBox(height: 12),
 
-        // 4. مواقيت الصلوات حسب موقعك
         Card(
           color: cardColor,
           child: Padding(
@@ -707,14 +719,14 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                             'مواقيت الصلوات اليوم',
                             style: GoogleFonts.cairo(
                               fontWeight: FontWeight.bold,
-                              fontSize: 15.5 * scale,
+                              fontSize: 15.5 * largeScale,
                               color: textColor,
                             ),
                           ),
                           Text(
                             _locationLabel,
                             style: GoogleFonts.cairo(
-                              fontSize: 11.5 * scale,
+                              fontSize: 11.5 * smallScale,
                               color: subtextColor,
                             ),
                           ),
@@ -751,7 +763,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                             e.key,
                             style: GoogleFonts.cairo(
                               fontWeight: FontWeight.bold,
-                              fontSize: 13 * scale,
+                              fontSize: 13 * smallScale,
                               color: primary,
                             ),
                           ),
@@ -760,7 +772,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                             e.value,
                             style: GoogleFonts.cairo(
                               fontWeight: FontWeight.w600,
-                              fontSize: 13 * scale,
+                              fontSize: 13 * smallScale,
                               color: textColor,
                             ),
                           ),
@@ -775,7 +787,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
         ),
         const SizedBox(height: 12),
 
-        // 5. أهم التبويبات السريعة
         Row(
           children: [
             Expanded(
@@ -785,7 +796,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                 color: primary,
                 cardColor: cardColor,
                 textColor: textColor,
-                scale: scale,
+                scale: smallScale,
                 onTap: () => widget.onOpenAdhkarSection(0),
               ),
             ),
@@ -797,7 +808,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                 color: primary,
                 cardColor: cardColor,
                 textColor: textColor,
-                scale: scale,
+                scale: smallScale,
                 onTap: () => widget.onOpenAdhkarSection(1),
               ),
             ),
@@ -809,7 +820,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                 color: gold,
                 cardColor: cardColor,
                 textColor: textColor,
-                scale: scale,
+                scale: smallScale,
                 onTap: widget.onOpenTasbih,
               ),
             ),
@@ -825,7 +836,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                 color: gold,
                 cardColor: cardColor,
                 textColor: textColor,
-                scale: scale,
+                scale: smallScale,
                 onTap: widget.onOpenAlerts,
               ),
             ),
@@ -837,7 +848,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                 color: primary,
                 cardColor: cardColor,
                 textColor: textColor,
-                scale: scale,
+                scale: smallScale,
                 onTap: widget.onOpenQibla,
               ),
             ),
@@ -845,7 +856,6 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
         ),
         const SizedBox(height: 14),
 
-        // 6. قصة اليوم وحكمة اليوم المتغيرة كل يوم بتوالي
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -853,7 +863,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
               'قصة وحكمة اليوم',
               style: GoogleFonts.cairo(
                 fontWeight: FontWeight.bold,
-                fontSize: 16 * scale,
+                fontSize: 16 * largeScale,
                 color: textColor,
               ),
             ),
@@ -863,7 +873,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                   : 'مكتبة (${stories_mod.storiesDataList.length})',
               style: GoogleFonts.cairo(
                 fontWeight: FontWeight.bold,
-                fontSize: 13 * scale,
+                fontSize: 13 * smallScale,
                 color: primary,
               ),
             ),
@@ -891,7 +901,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                     child: Text(
                       dailyStory.category,
                       style: GoogleFonts.cairo(
-                        fontSize: 12 * scale,
+                        fontSize: 12 * smallScale,
                         fontWeight: FontWeight.bold,
                         color: primary,
                       ),
@@ -903,7 +913,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                   dailyStory.title,
                   style: GoogleFonts.cairo(
                     fontWeight: FontWeight.bold,
-                    fontSize: 17 * scale,
+                    fontSize: 17 * largeScale,
                     color: gold,
                   ),
                 ),
@@ -911,7 +921,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                 Text(
                   dailyStory.body,
                   style: GoogleFonts.cairo(
-                    fontSize: 14 * scale,
+                    fontSize: 14 * largeScale,
                     height: 1.65,
                     color: textColor,
                   ),
@@ -926,7 +936,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
                   child: Text(
                     'حكمة وفائدة: ${dailyStory.lesson}',
                     style: GoogleFonts.cairo(
-                      fontSize: 13 * scale,
+                      fontSize: 13 * smallScale,
                       fontWeight: FontWeight.w600,
                       color: textColor,
                     ),
@@ -1009,7 +1019,8 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
     required Color color,
     required Color textColor,
     required Color subtextColor,
-    required double scale,
+    required double largeScale,
+    required double smallScale,
   }) {
     return Column(
       children: [
@@ -1019,14 +1030,14 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
           value,
           style: GoogleFonts.cairo(
             fontWeight: FontWeight.bold,
-            fontSize: 18 * scale,
+            fontSize: 18 * largeScale,
             color: textColor,
           ),
         ),
         Text(
           label,
           style: GoogleFonts.cairo(
-            fontSize: 11.5 * scale,
+            fontSize: 11.5 * smallScale,
             color: subtextColor,
           ),
         ),
@@ -1073,6 +1084,7 @@ class _TodayDashboardTabState extends State<TodayDashboardTab> {
 }
 
 class AdhkarLibraryTab extends StatefulWidget {
+  final AzkariSettingsConfig config;
   final int initialCategoryIndex;
   final VoidCallback onDhikrCompleted;
   final Future<void> Function({
@@ -1083,6 +1095,7 @@ class AdhkarLibraryTab extends StatefulWidget {
 
   const AdhkarLibraryTab({
     super.key,
+    required this.config,
     this.initialCategoryIndex = 0,
     required this.onDhikrCompleted,
     required this.onTriggerFloatingNotification,
@@ -1172,12 +1185,14 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
       if (next == item.count) {
         widget.onDhikrCompleted();
       }
-      try {
-        final hasVibrator = await Vibration.hasVibrator();
-        if (hasVibrator == true) {
-          Vibration.vibrate(duration: next == item.count ? 75 : 22);
-        }
-      } catch (_) {}
+      if (widget.config.vibrationEnabled) {
+        try {
+          final hasVibrator = await Vibration.hasVibrator();
+          if (hasVibrator == true) {
+            Vibration.vibrate(duration: next == item.count ? 75 : 22);
+          }
+        } catch (_) {}
+      }
     }
   }
 
@@ -1467,14 +1482,17 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
                               const SizedBox(height: 8),
                               Text(
                                 item.text,
-                                style: AppTheme.dhikrTextStyle(context, 0.9),
+                                style: AppTheme.dhikrTextStyle(
+                                  context,
+                                  0.9 * widget.config.largeTextScale,
+                                ),
                               ),
                               if (item.reward.isNotEmpty) ...[
                                 const SizedBox(height: 8),
                                 Text(
                                   item.reward,
                                   style: GoogleFonts.cairo(
-                                    fontSize: 12.5,
+                                    fontSize: 12.5 * widget.config.smallTextScale,
                                     color: subtextColor,
                                   ),
                                 ),
@@ -1493,9 +1511,14 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
 }
 
 class TasbihTab extends StatefulWidget {
+  final AzkariSettingsConfig config;
   final void Function(int newTotal)? onCountChanged;
 
-  const TasbihTab({super.key, this.onCountChanged});
+  const TasbihTab({
+    super.key,
+    required this.config,
+    this.onCountChanged,
+  });
 
   @override
   State<TasbihTab> createState() => _TasbihTabState();
@@ -1547,16 +1570,18 @@ class _TasbihTabState extends State<TasbihTab> {
     final bool reached33Cycle = next % 33 == 0;
     final bool reachedTarget = _target > 0 && next % _target == 0;
 
-    try {
-      final hasVibrator = await Vibration.hasVibrator();
-      if (hasVibrator == true) {
-        if (reached33Cycle || reachedTarget) {
-          Vibration.vibrate(pattern: [0, 70, 50, 110]);
-        } else {
-          Vibration.vibrate(duration: 18);
+    if (widget.config.vibrationEnabled) {
+      try {
+        final hasVibrator = await Vibration.hasVibrator();
+        if (hasVibrator == true) {
+          if (reached33Cycle || reachedTarget) {
+            Vibration.vibrate(pattern: [0, 70, 50, 110]);
+          } else {
+            Vibration.vibrate(duration: 18);
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
     if (reached33Cycle && mounted) {
       ScaffoldMessenger.of(context).removeCurrentSnackBar();
@@ -1597,42 +1622,46 @@ class _TasbihTabState extends State<TasbihTab> {
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          SizedBox(
-            height: 42,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _wirdPresets.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, idx) {
-                final preset = _wirdPresets[idx];
-                final active = preset['text'] == _currentPhrase;
-                return ChoiceChip(
-                  selected: active,
-                  selectedColor: primary,
-                  backgroundColor: cardColor,
-                  label: Text(
-                    preset['text'].toString(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.cairo(
-                      fontSize: 12.5,
-                      color: active ? Colors.white : textColor,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  onSelected: (_) {
-                    setState(() {
-                      _currentPhrase = preset['text'].toString();
-                      _target = preset['count'] as int;
-                      _count = 0;
-                    });
-                  },
-                );
-              },
+          // قائمة منسدلة لاختيار الذكر أو الورد المطلوب في المسبحة
+          DropdownButtonFormField<String>(
+            value: _currentPhrase,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'اختر الذكر أو الورد من القائمة المنسدلة',
+              filled: true,
+              fillColor: cardColor,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: primary.withOpacity(0.35)),
+              ),
             ),
+            items: _wirdPresets.map((preset) {
+              final text = preset['text'].toString();
+              final cnt = preset['count'] as int;
+              return DropdownMenuItem<String>(
+                value: text,
+                child: Text(
+                  '$text  ($cnt)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.cairo(fontSize: 13, color: textColor),
+                ),
+              );
+            }).toList(),
+            onChanged: (val) {
+              if (val == null) return;
+              final found = _wirdPresets.firstWhere(
+                (e) => e['text'].toString() == val,
+                orElse: () => {'count': 33},
+              );
+              setState(() {
+                _currentPhrase = val;
+                _target = (found['count'] as int?) ?? 33;
+                _count = 0;
+              });
+            },
           ),
           const SizedBox(height: 10),
-          // أزرار الأهداف السريعة كما في الصورة (33 / 100 / 1000)
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [33, 100, 1000].map((targetOption) {
@@ -1655,7 +1684,7 @@ class _TasbihTabState extends State<TasbihTab> {
               );
             }).toList(),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(14),
@@ -1676,7 +1705,6 @@ class _TasbihTabState extends State<TasbihTab> {
             ),
           ),
           const Spacer(),
-          // مسبحة إلكترونية بحبات متصلة وعداد مركزي
           GestureDetector(
             onTap: _tapTasbih,
             child: SizedBox(
@@ -1790,6 +1818,7 @@ class _TasbihTabState extends State<TasbihTab> {
 
 class AlertsAndWirdTab extends StatefulWidget {
   final AzkariSettingsConfig config;
+  final ValueChanged<AzkariSettingsConfig> onConfigChanged;
   final Future<void> Function() onRequestOverlayPermission;
   final Future<void> Function({
     required String title,
@@ -1801,6 +1830,7 @@ class AlertsAndWirdTab extends StatefulWidget {
   const AlertsAndWirdTab({
     super.key,
     required this.config,
+    required this.onConfigChanged,
     required this.onRequestOverlayPermission,
     required this.onTriggerFloatingNotification,
     required this.onOpenAdhkar,
@@ -1827,6 +1857,11 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
     final st = await NotificationService.ensureWirdCountdownInitialized();
     if (!mounted) return;
     setState(() => _wirdState = st);
+  }
+
+  Future<void> _updateConfig(AzkariSettingsConfig next) async {
+    widget.onConfigChanged(next);
+    await NotificationService.saveSettingsConfig(next);
   }
 
   Future<void> _addCustomWirdDialog() async {
@@ -1910,12 +1945,218 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
         isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
     final wirdState = _wirdState;
+    final cfg = widget.config;
 
     return Stack(
       children: [
         ListView(
           padding: const EdgeInsets.all(14),
           children: [
+            // إعدادات الإشعارات الكاملة (الزمن، الوقت، اللون، المكان، الشكل، الصوت، الاهتزاز)
+            Card(
+              color: cardColor,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.tune_rounded, color: primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'تخصيص الإشعارات (الزمن، الوقت، اللون، المكان، الشكل)',
+                            style: GoogleFonts.cairo(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: textColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final t = await showTimePicker(
+                                context: context,
+                                initialTime: TimeOfDay(
+                                  hour: cfg.morningHour,
+                                  minute: cfg.morningMinute,
+                                ),
+                              );
+                              if (t != null) {
+                                _updateConfig(
+                                  cfg.copyWith(
+                                    morningHour: t.hour,
+                                    morningMinute: t.minute,
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.wb_sunny_outlined, size: 18),
+                            label: Text(
+                              'صباح: ${cfg.morningHour.toString().padLeft(2, '0')}:${cfg.morningMinute.toString().padLeft(2, '0')}',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final t = await showTimePicker(
+                                context: context,
+                                initialTime: TimeOfDay(
+                                  hour: cfg.eveningHour,
+                                  minute: cfg.eveningMinute,
+                                ),
+                              );
+                              if (t != null) {
+                                _updateConfig(
+                                  cfg.copyWith(
+                                    eveningHour: t.hour,
+                                    eveningMinute: t.minute,
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.nights_stay_outlined, size: 18),
+                            label: Text(
+                              'مساء: ${cfg.eveningHour.toString().padLeft(2, '0')}:${cfg.eveningMinute.toString().padLeft(2, '0')}',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<int>(
+                      value: cfg.periodicIntervalMinutes,
+                      decoration: const InputDecoration(
+                        labelText: 'زمن التكرار الدوري',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 0, child: Text('متوقف')),
+                        DropdownMenuItem(value: 15, child: Text('كل 15 دقيقة')),
+                        DropdownMenuItem(value: 30, child: Text('كل 30 دقيقة')),
+                        DropdownMenuItem(value: 60, child: Text('كل ساعة')),
+                        DropdownMenuItem(value: 120, child: Text('كل ساعتين')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          _updateConfig(cfg.copyWith(periodicIntervalMinutes: v));
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            value: cfg.notificationColorPreset,
+                            decoration: const InputDecoration(
+                              labelText: 'لون الإشعار',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: const [
+                              DropdownMenuItem(value: 'neon_white', child: Text('أبيض بحواف نيون')),
+                              DropdownMenuItem(value: 'emerald', child: Text('زمردي')),
+                              DropdownMenuItem(value: 'gold', child: Text('ذهبي')),
+                              DropdownMenuItem(value: 'night', child: Text('ليلي')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) {
+                                _updateConfig(
+                                  cfg.copyWith(notificationColorPreset: v),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            value: cfg.notificationPosition,
+                            decoration: const InputDecoration(
+                              labelText: 'مكان الإشعار',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: const [
+                              DropdownMenuItem(value: 'top', child: Text('أعلى')),
+                              DropdownMenuItem(value: 'center', child: Text('منتصف')),
+                              DropdownMenuItem(value: 'bottom', child: Text('أسفل')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) {
+                                _updateConfig(
+                                  cfg.copyWith(notificationPosition: v),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      value: cfg.notificationShape,
+                      decoration: const InputDecoration(
+                        labelText: 'شكل الإشعار (الأساسي: أبيض أسطواني بحواف نيون)',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'cylindrical_neon',
+                          child: Text('أبيض أسطواني بحواف نيون (الأساسي)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'rounded_card',
+                          child: Text('بطاقة مستديرة'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'circle_badge',
+                          child: Text('دائري مختصر'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          _updateConfig(cfg.copyWith(notificationShape: v));
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('الصوت'),
+                            value: cfg.soundEnabled,
+                            onChanged: (v) =>
+                                _updateConfig(cfg.copyWith(soundEnabled: v)),
+                          ),
+                        ),
+                        Expanded(
+                          child: SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('الاهتزاز'),
+                            value: cfg.vibrationEnabled,
+                            onChanged: (v) =>
+                                _updateConfig(cfg.copyWith(vibrationEnabled: v)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
             // بطاقة الورد المستقل مع ضغطة تناقص وزر لاحقاً
             Card(
               color: cardColor,
@@ -2064,7 +2305,6 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
             ),
             const SizedBox(height: 12),
 
-            // قائمة الأوراد للاختيار السريع
             Text(
               'قائمة الأوراد (${_wirdList.length})',
               style: GoogleFonts.cairo(
@@ -2107,7 +2347,6 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
           ],
         ),
 
-        // الزر الدائري لأذكار الصباح وتحته زر الإغلاق (×)
         if (_showMorningFloatingCircle)
           Positioned(
             left: 16,
@@ -2123,7 +2362,6 @@ class _AlertsAndWirdTabState extends State<AlertsAndWirdTab> {
             ),
           ),
 
-        // الزر الدائري لأذكار المساء وتحته زر الإغلاق (×)
         if (_showEveningFloatingCircle)
           Positioned(
             right: 16,
@@ -2503,4 +2741,3 @@ class _QiblaCompassTabState extends State<QiblaCompassTab> {
     );
   }
 }
-
