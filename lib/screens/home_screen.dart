@@ -337,7 +337,30 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final base = useDark ? ThemeData.dark(useMaterial3: true) : ThemeData.light(useMaterial3: true);
     final primary = useDark ? AppColors.darkPrimary : AppColors.primaryEmerald;
-    final bg = useDark ? AppColors.darkBackground : AppColors.lightBackground;
+    final dynamic appColorsDyn = AppColors;
+    final Color bg = useDark
+        ? ((() {
+            try {
+              return appColorsDyn.darkBackground as Color;
+            } catch (_) {
+              try {
+                return appColorsDyn.darkBg as Color;
+              } catch (_) {
+                return const Color(0xFF0B1310);
+              }
+            }
+          })())
+        : ((() {
+            try {
+              return appColorsDyn.lightBackground as Color;
+            } catch (_) {
+              try {
+                return appColorsDyn.lightBg as Color;
+              } catch (_) {
+                return const Color(0xFFF6FAF8);
+              }
+            }
+          })());
     final card = useDark ? AppColors.darkCard : AppColors.lightCard;
     final text = useDark ? AppColors.darkText : AppColors.lightText;
 
@@ -1743,75 +1766,12 @@ class _AdhkarLibraryTabState extends State<AdhkarLibraryTab> {
 
   List<Map<String, dynamic>> _loadCategoryFromFile(String category) {
     final List<dynamic> candidates = [];
-    try {
-      switch (category) {
-        case 'أذكار الصباح':
-          candidates.addAll([
-            (morning_mod as dynamic).morningAdhkar,
-            (morning_mod as dynamic).morningAdhkarList,
-            (morning_mod as dynamic).morningItems,
-          ]);
-          break;
-        case 'أذكار المساء':
-          candidates.addAll([
-            (evening_mod as dynamic).eveningAdhkar,
-            (evening_mod as dynamic).eveningAdhkarList,
-            (evening_mod as dynamic).eveningItems,
-          ]);
-          break;
-        case 'الأدعية المأثورة':
-          candidates.addAll([
-            (maathura_mod as dynamic).maathuraSupplications,
-            (maathura_mod as dynamic).maathuraAdhkar,
-            (maathura_mod as dynamic).maathuraList,
-          ]);
-          break;
-        case 'دعاء الاستخارة':
-          candidates.addAll([
-            (istikhara_mod as dynamic).istikharaAdhkar,
-            (istikhara_mod as dynamic).istikharaList,
-            (istikhara_mod as dynamic).istikharaSupplications,
-          ]);
-          break;
-        case 'أذكار الجمعة':
-          candidates.addAll([
-            (friday_mod as dynamic).kahfFridayAdhkar,
-            (friday_mod as dynamic).fridayAdhkar,
-            (friday_mod as dynamic).fridayList,
-          ]);
-          break;
-        case 'الرقية الشرعية':
-          candidates.addAll([
-            (ruqyah_mod as dynamic).ruqyahAdhkar,
-            (ruqyah_mod as dynamic).ruqyahShariah,
-            (ruqyah_mod as dynamic).ruqyahList,
-          ]);
-          break;
-        case 'أذكار بعد الصلاة':
-          candidates.addAll([
-            (after_prayer_mod as dynamic).afterPrayerAdhkar,
-            (after_prayer_mod as dynamic).afterPrayerList,
-            (after_prayer_mod as dynamic).afterPrayerItems,
-          ]);
-          break;
-        default:
-          break;
-      }
-    } catch (_) {}
-
-    try {
-      candidates.add((bundle_mod as dynamic).adhkarBundle);
-      candidates.add((bundle_mod as dynamic).adhkarByCategory);
-      candidates.add((bundle_mod as dynamic).allAdhkar);
-    } catch (_) {}
-
-    for (final cand in candidates) {
-      final parsed = _extractNormalizedList(cand, category);
-      if (parsed.isNotEmpty) {
-        return parsed;
-      }
+    if (category == 'أذكار الصباح') {
+      candidates.add(morning_mod.morningAdhkarList);
     }
-    return const [];
+    return candidates.isEmpty
+        ? const []
+        : _extractNormalizedList(candidates.first, category);
   }
 
   void _hydrateAllSectionsFromFiles() {
