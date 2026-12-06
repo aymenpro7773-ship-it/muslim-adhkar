@@ -213,9 +213,9 @@ class AdhanNotificationController with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        _loadPrayerTimesProvider != null) {
-      _checkAndTriggerDueAdhan(_loadPrayerTimesProvider!);
+    final provider = _loadPrayerTimesProvider;
+    if (state == AppLifecycleState.resumed && provider != null) {
+      _checkAndTriggerDueAdhan(provider);
     }
   }
 
@@ -362,7 +362,7 @@ class AdhanBannerCard extends StatelessWidget {
               Row(
                 children: [
                   CircleAvatar(
-                    backgroundColor: primary.withValues(alpha: 0.14),
+                    backgroundColor: primary.withOpacity(0.14),
                     child: Icon(Icons.mosque_rounded, color: primary),
                   ),
                   const SizedBox(width: 10),
@@ -391,7 +391,8 @@ class AdhanBannerCard extends StatelessWidget {
                   IconButton(
                     tooltip: 'إغلاق وإيقاف الصوت',
                     onPressed: onDismissOnly,
-                    icon: Icon(Icons.close_rounded, color: palette.mutedTextColor),
+                    icon:
+                        Icon(Icons.close_rounded, color: palette.mutedTextColor),
                   ),
                 ],
               ),
@@ -399,7 +400,7 @@ class AdhanBannerCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: primary.withValues(alpha: 0.08),
+                  color: primary.withOpacity(0.08),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Column(
