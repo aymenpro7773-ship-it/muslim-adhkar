@@ -4,6 +4,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'notification_service.dart';
+
 class AdhanPrayerConfig {
   final bool enabled;
   final bool playAdhanAudio;
@@ -37,10 +39,7 @@ class AdhanPrayerConfig {
 }
 
 class AdhanAudioRegistry {
-  // الاسم المعتمد لملف الأذان داخل مجلد الأوديو
   static const String adhanFileName = 'adhan_call.mp3';
-
-  // المسار داخل مشروع Flutter assets (لاستخدامه في pubspec.yaml و AudioPlayer)
   static const String adhanAssetPath = 'assets/audio/adhan_call.mp3';
   static const String adhanPlayerSourcePath = 'audio/adhan_call.mp3';
 
@@ -104,7 +103,8 @@ class AdhanNotificationController with WidgetsBindingObserver {
       AdhanNotificationController._();
 
   static const String _adhanMasterEnabledKey = 'azkari_adhan_master_enabled_v1';
-  static const String _adhanDisabledPrayersKey = 'azkari_adhan_disabled_prayers_v1';
+  static const String _adhanDisabledPrayersKey =
+      'azkari_adhan_disabled_prayers_v1';
   static const String _adhanAudioEnabledKey = 'azkari_adhan_audio_enabled_v1';
 
   static final AudioPlayer _player = AudioPlayer();
@@ -114,7 +114,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static Timer? _backgroundWatchTimer;
   static String? _lastTriggeredSlotKey;
   static AdhanAlertPayload? _currentAlert;
-  static Future<Map<String, TimeOfDay>> Function()? _loadPrayerTimesProvider;
+  static Future> Function()? _loadPrayerTimesProvider;
   static bool _observerRegistered = false;
 
   static Stream<AdhanAlertPayload?> get activeAlertStream =>
@@ -174,7 +174,8 @@ class AdhanNotificationController with WidgetsBindingObserver {
         await dismissActiveAlert(stopAudio: true);
       }
     }
-    await prefs.setString(_adhanDisabledPrayersKey, jsonEncode(disabled.toList()));
+    await prefs.setString(
+        _adhanDisabledPrayersKey, jsonEncode(disabled.toList()));
   }
 
   static Future<bool> isPrayerEnabled(String prayerName) async {
@@ -184,9 +185,8 @@ class AdhanNotificationController with WidgetsBindingObserver {
     return !disabled.contains(prayerName);
   }
 
-  // تشغيل مراقبة الوقت في الخلفية وبقاء المتابعة عند عودة التطبيق للواجهة
   static void startBackgroundWatch({
-    required Future<Map<String, TimeOfDay>> Function() loadPrayerTimesFn,
+    required Future> Function() loadPrayerTimesFn,
   }) {
     _loadPrayerTimesProvider = loadPrayerTimesFn;
     if (!_observerRegistered) {
@@ -220,7 +220,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
   }
 
   static Future<void> _checkAndTriggerDueAdhan(
-    Future<Map<String, TimeOfDay>> Function() loadPrayerTimesFn,
+    Future> Function() loadPrayerTimesFn,
   ) async {
     final masterEnabled = await isMasterEnabled();
     if (!masterEnabled) return;
@@ -289,7 +289,6 @@ class AdhanNotificationController with WidgetsBindingObserver {
       await _player.play(AssetSource(AdhanAudioRegistry.adhanPlayerSourcePath));
       return true;
     } catch (_) {
-      // في حال لم يُرفع ملف الأذان بعد، لا يُكسر التنبيه أو الواجهة
       return false;
     }
   }
@@ -300,7 +299,6 @@ class AdhanNotificationController with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  // إلغاء وإيقاف الأذان والإشعار من داخل الإشعار نفسه
   static Future<void> dismissActiveAlert({bool stopAudio = true}) async {
     if (stopAudio) {
       await stopAdhanAudio();
@@ -311,7 +309,6 @@ class AdhanNotificationController with WidgetsBindingObserver {
     }
   }
 
-  // إلغاء تنبيه هذه الصلاة تحديداً من داخل بطاقة الإشعار
   static Future<void> disableThisPrayerFromAlert(String prayerName) async {
     await setPrayerEnabled(prayerName, false);
     await dismissActiveAlert(stopAudio: true);
@@ -320,6 +317,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
 
 class AdhanBannerCard extends StatelessWidget {
   final AdhanAlertPayload alert;
+  final AzkariSettingsConfig? config;
   final VoidCallback onDismissOnly;
   final VoidCallback onDisablePrayer;
   final VoidCallback onOpenTasbihOrDhikr;
@@ -327,6 +325,7 @@ class AdhanBannerCard extends StatelessWidget {
   const AdhanBannerCard({
     super.key,
     required this.alert,
+    this.config,
     required this.onDismissOnly,
     required this.onDisablePrayer,
     required this.onOpenTasbihOrDhikr,
@@ -335,19 +334,26 @@ class AdhanBannerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final primary = theme.colorScheme.primary;
+    final cfg = config ?? const AzkariSettingsConfig();
+    final palette = NotificationPalette.fromConfig(cfg);
+    final primary = palette.primaryColor;
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Material(
         elevation: 10,
         borderRadius: BorderRadius.circular(22),
-        color: theme.cardColor,
+        color: palette.surfaceStart,
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [palette.surfaceStart, palette.surfaceEnd],
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+            ),
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: primary.withOpacity(0.65), width: 1.6),
+            border: Border.all(color: palette.borderColor, width: 1.6),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -356,7 +362,7 @@ class AdhanBannerCard extends StatelessWidget {
               Row(
                 children: [
                   CircleAvatar(
-                    backgroundColor: primary.withOpacity(0.14),
+                    backgroundColor: primary.withValues(alpha: 0.14),
                     child: Icon(Icons.mosque_rounded, color: primary),
                   ),
                   const SizedBox(width: 10),
@@ -367,12 +373,17 @@ class AdhanBannerCard extends StatelessWidget {
                         Text(
                           'حان الآن موعد أذان ${alert.prayerName} (${alert.scheduledTimeLabel})',
                           style: theme.textTheme.titleMedium?.copyWith(
+                            fontFamily: cfg.fontFamily,
                             fontWeight: FontWeight.bold,
+                            color: palette.textColor,
                           ),
                         ),
                         Text(
                           'استعد للصلاة واغتنم أجر الوقت والذكر',
-                          style: theme.textTheme.bodySmall,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontFamily: cfg.fontFamily,
+                            color: palette.mutedTextColor,
+                          ),
                         ),
                       ],
                     ),
@@ -380,7 +391,7 @@ class AdhanBannerCard extends StatelessWidget {
                   IconButton(
                     tooltip: 'إغلاق وإيقاف الصوت',
                     onPressed: onDismissOnly,
-                    icon: const Icon(Icons.close_rounded),
+                    icon: Icon(Icons.close_rounded, color: palette.mutedTextColor),
                   ),
                 ],
               ),
@@ -388,7 +399,7 @@ class AdhanBannerCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: primary.withOpacity(0.08),
+                  color: primary.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Column(
@@ -397,13 +408,18 @@ class AdhanBannerCard extends StatelessWidget {
                     Text(
                       'فضل الوقت: ${alert.rewardText}',
                       style: theme.textTheme.bodyMedium?.copyWith(
+                        fontFamily: cfg.fontFamily,
                         fontWeight: FontWeight.w600,
+                        color: palette.textColor,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       'ذكر ما بعد الصلاة: ${alert.sunnahDhikrText}',
-                      style: theme.textTheme.bodySmall,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontFamily: cfg.fontFamily,
+                        color: palette.mutedTextColor,
+                      ),
                     ),
                   ],
                 ),
