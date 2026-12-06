@@ -7,56 +7,63 @@ import android.os.Build
 
 class DhikrOverlayReceiver : BroadcastReceiver() {
 
-override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(context: Context, intent: Intent) {
 
-    val title = intent.getStringExtra("title") ?: "ذكر الله"
-    val body = intent.getStringExtra("body") ?: ""
-    val remainingCount = intent.getIntExtra("remainingCount", 0)
+        val title = intent.getStringExtra("title") ?: "ذكر الله"
+        val body = intent.getStringExtra("body") ?: ""
 
-    val primaryColor = intent.getIntExtra(
-        "primaryColor",
-        0xFF0F766E.toInt()
-    )
+        val serviceIntent = Intent(
+            context,
+            DhikrOverlayService::class.java
+        ).apply {
 
-    val surfaceColor = intent.getIntExtra(
-        "surfaceColor",
-        0xFFFFFFFF.toInt()
-    )
+            action = DhikrOverlayService.ACTION_SHOW
 
-    val borderColor = intent.getIntExtra(
-        "borderColor",
-        0xFF2DD4BF.toInt()
-    )
+            putExtra("title", title)
+            putExtra("body", body)
 
-    val textColor = intent.getIntExtra(
-        "textColor",
-        0xFF102A27.toInt()
-    )
+            putExtra(
+                "remainingCount",
+                intent.getIntExtra("remainingCount", 0)
+            )
 
-    val serviceIntent = Intent(
-        context,
-        DhikrOverlayService::class.java
-    ).apply {
-        action = DhikrOverlayService.ACTION_SHOW
+            putExtra(
+                "primaryColor",
+                intent.getIntExtra(
+                    "primaryColor",
+                    0xFF0F766E.toInt()
+                )
+            )
 
-        putExtra("title", title)
-        putExtra("body", body)
-        putExtra("remainingCount", remainingCount)
-        putExtra("primaryColor", primaryColor)
-        putExtra("surfaceColor", surfaceColor)
-        putExtra("borderColor", borderColor)
-        putExtra("textColor", textColor)
-    }
+            putExtra(
+                "surfaceColor",
+                intent.getIntExtra(
+                    "surfaceColor",
+                    0xFFFFFFFF.toInt()
+                )
+            )
 
-    try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(serviceIntent)
-        } else {
-            context.startService(serviceIntent)
+            putExtra(
+                "borderColor",
+                intent.getIntExtra(
+                    "borderColor",
+                    0xFF2DD4BF.toInt()
+                )
+            )
+
+            putExtra(
+                "textColor",
+                intent.getIntExtra(
+                    "textColor",
+                    0xFF102A27.toInt()
+                )
+            )
         }
-    } catch (_: Exception) {
-        // يتعامل النظام مع تعذر تشغيل الخدمة دون إسقاط التطبيق.
-    }
-}
 
+        try {
+            context.startService(serviceIntent)
+        } catch (_: Exception) {
+            // لا يتسبب تعذر عرض النافذة في إيقاف التطبيق.
+        }
+    }
 }
