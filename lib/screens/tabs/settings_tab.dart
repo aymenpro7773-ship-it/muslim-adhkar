@@ -1,11 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../services/adhan_service.dart';
 import '../../services/notification_service.dart';
 import '../../theme/app_theme.dart';
 
@@ -19,12 +17,13 @@ class AppSettingsState {
 
   final TimeOfDay morningAdhkarTime; // زمن ظهور أذكار الصباح
   final TimeOfDay eveningAdhkarTime; // زمن ظهور أذكار المساء
-  final TimeOfDay wirdTime; // وقت الورد
-  final int repeatIntervalMinutes; // زمن التكرار (من 5 د ومضاعفاتها)
 
-  final bool notifSoundEnabled; // تفعيل الصوت للإشعار
-  final bool notifVibrationEnabled; // تفعيل الاهتزاز للإشعار
-  final bool adhanNotificationEnabled; // تفعيل الإشعار للأذان وكل ما يتعلق به
+  // محفوظة للتوافق مع الشاشة الأب دون عرضها في SettingsTab
+  final TimeOfDay wirdTime;
+  final int repeatIntervalMinutes;
+  final bool notifSoundEnabled;
+  final bool notifVibrationEnabled;
+  final bool adhanNotificationEnabled;
 
   const AppSettingsState({
     this.themeMode = 'dark',
@@ -94,25 +93,6 @@ class SettingsTab extends StatefulWidget {
 
 class _SettingsTabState extends State<SettingsTab> {
   static const String _prefsKey = 'azkari_settings_tab_state_v1';
-  static const MethodChannel _platformChannel =
-      MethodChannel('muslim_adhkar/overlay_channel');
-
-  static const List<int> _multiplesOfFive = [
-    5,
-    10,
-    15,
-    20,
-    25,
-    30,
-    35,
-    40,
-    45,
-    50,
-    55,
-    60,
-    90,
-    120,
-  ];
 
   static const List<String> _fonts = [
     'Amiri',
@@ -132,19 +112,11 @@ class _SettingsTabState extends State<SettingsTab> {
       final updated = current.copyWith(
         fontFamily: st.fontFamily,
         appFontScale: st.appFontScale.clamp(0.85, 1.45),
-        // حجم الإشعار مستقل ولا يتغير مع مؤشر حجم الخط
-        cardScaleFactor: current.cardScaleFactor.clamp(0.8, 1.25),
         showOrnaments: st.showOrnamentation,
-        soundEnabled: st.notifSoundEnabled,
-        vibrationEnabled: st.notifVibrationEnabled,
         morningHour: st.morningAdhkarTime.hour,
         morningMinute: st.morningAdhkarTime.minute,
         eveningHour: st.eveningAdhkarTime.hour,
         eveningMinute: st.eveningAdhkarTime.minute,
-        wirdHour: st.wirdTime.hour,
-        wirdMinute: st.wirdTime.minute,
-        intervalMinutes: st.repeatIntervalMinutes.clamp(1, 240),
-        prayerTimesReminderEnabled: st.adhanNotificationEnabled,
       );
       await NotificationService.saveSettingsConfig(updated);
     } catch (_) {}
@@ -184,18 +156,6 @@ class _SettingsTabState extends State<SettingsTab> {
           minute: (map['eveningMinute'] as int?) ??
               widget.state.eveningAdhkarTime.minute,
         ),
-        wirdTime: TimeOfDay(
-          hour: (map['wirdHour'] as int?) ?? widget.state.wirdTime.hour,
-          minute: (map['wirdMinute'] as int?) ?? widget.state.wirdTime.minute,
-        ),
-        repeatIntervalMinutes: (map['repeatIntervalMinutes'] as int?) ??
-            widget.state.repeatIntervalMinutes,
-        notifSoundEnabled: (map['notifSoundEnabled'] as bool?) ??
-            widget.state.notifSoundEnabled,
-        notifVibrationEnabled: (map['notifVibrationEnabled'] as bool?) ??
-            widget.state.notifVibrationEnabled,
-        adhanNotificationEnabled: (map['adhanNotificationEnabled'] as bool?) ??
-            widget.state.adhanNotificationEnabled,
       );
       if (mounted) widget.onStateChanged(loaded);
       await _syncToNotificationService(loaded);
@@ -218,12 +178,6 @@ class _SettingsTabState extends State<SettingsTab> {
         'morningMinute': next.morningAdhkarTime.minute,
         'eveningHour': next.eveningAdhkarTime.hour,
         'eveningMinute': next.eveningAdhkarTime.minute,
-        'wirdHour': next.wirdTime.hour,
-        'wirdMinute': next.wirdTime.minute,
-        'repeatIntervalMinutes': next.repeatIntervalMinutes,
-        'notifSoundEnabled': next.notifSoundEnabled,
-        'notifVibrationEnabled': next.notifVibrationEnabled,
-        'adhanNotificationEnabled': next.adhanNotificationEnabled,
       }),
     );
     await _syncToNotificationService(next);
@@ -249,21 +203,6 @@ class _SettingsTabState extends State<SettingsTab> {
     return '${h12.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} $period';
   }
 
-  Future<void> _requestAccessPermission() async {
-    try {
-      await _platformChannel.invokeMethod('requestOverlayPermission');
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'افتح إعدادات الهاتف > التطبيقات > أذكاري > الظهور فوق التطبيقات / الإشعارات',
-          ),
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final st = widget.state;
@@ -274,10 +213,6 @@ class _SettingsTabState extends State<SettingsTab> {
     final textColor = isDark ? AppColors.darkText : AppColors.lightText;
     final subColor = isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
-    final safeRepeat = _multiplesOfFive.contains(st.repeatIntervalMinutes)
-        ? st.repeatIntervalMinutes
-        : 15;
-
     final largeSize = 16 * st.appFontScale * st.largeTextScale;
     final smallSize = 11.5 * st.appFontScale * st.smallTextScale;
     final bodySize = 14 * st.appFontScale;
@@ -285,6 +220,144 @@ class _SettingsTabState extends State<SettingsTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
       children: [
+        // ==================== أذكار الصباح والمساء ووقتهما ====================
+        Card(
+          color: cardColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: st.showOrnamentation
+                ? BorderSide(color: gold.withOpacity(0.55), width: 1.3)
+                : BorderSide.none,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (st.showOrnamentation)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      '❖ ✦ ❖',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: gold, fontSize: smallSize),
+                    ),
+                  ),
+                Text(
+                  'أذكار الصباح والمساء ووقتهما',
+                  style: TextStyle(
+                    fontFamily: st.fontFamily,
+                    fontWeight: FontWeight.bold,
+                    fontSize: largeSize,
+                    color: textColor,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => _pickClock(
+                          initial: st.morningAdhkarTime,
+                          onSelected: (t) =>
+                              _saveState(st.copyWith(morningAdhkarTime: t)),
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            color: gold.withOpacity(0.10),
+                            border: Border.all(
+                              color: gold.withOpacity(0.45),
+                              width: st.showOrnamentation ? 1.4 : 0.8,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(Icons.wb_sunny_rounded, color: gold, size: 28),
+                              const SizedBox(height: 6),
+                              Text(
+                                'أذكار الصباح',
+                                style: TextStyle(
+                                  fontFamily: st.fontFamily,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: bodySize,
+                                  color: textColor,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _fmt12(st.morningAdhkarTime),
+                                style: TextStyle(
+                                  fontFamily: st.fontFamily,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: smallSize + 1,
+                                  color: gold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => _pickClock(
+                          initial: st.eveningAdhkarTime,
+                          onSelected: (t) =>
+                              _saveState(st.copyWith(eveningAdhkarTime: t)),
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            color: primary.withOpacity(0.10),
+                            border: Border.all(
+                              color: primary.withOpacity(0.45),
+                              width: st.showOrnamentation ? 1.4 : 0.8,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(Icons.nights_stay_rounded,
+                                  color: primary, size: 28),
+                              const SizedBox(height: 6),
+                              Text(
+                                'أذكار المساء',
+                                style: TextStyle(
+                                  fontFamily: st.fontFamily,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: bodySize,
+                                  color: textColor,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _fmt12(st.eveningAdhkarTime),
+                                style: TextStyle(
+                                  fontFamily: st.fontFamily,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: smallSize + 1,
+                                  color: primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // ==================== المظهر والخطوط والأحجام لكل التطبيق ====================
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -430,199 +503,13 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 12),
-        Card(
-          color: cardColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: st.showOrnamentation
-                ? BorderSide(color: primary.withOpacity(0.35), width: 1.1)
-                : BorderSide.none,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'مواعيد الأذكار والورد والتنبيهات (تعمل خارج التطبيق أيضاً)',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: largeSize,
-                    color: textColor,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.wb_sunny_rounded, color: gold),
-                  title: Text(
-                    'زمن ظهور أذكار الصباح',
-                    style:
-                        TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
-                  ),
-                  trailing: TextButton(
-                    onPressed: () => _pickClock(
-                      initial: st.morningAdhkarTime,
-                      onSelected: (t) =>
-                          _saveState(st.copyWith(morningAdhkarTime: t)),
-                    ),
-                    child: Text(
-                      _fmt12(st.morningAdhkarTime),
-                      style: TextStyle(
-                        fontFamily: st.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        color: primary,
-                      ),
-                    ),
-                  ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.nights_stay_rounded, color: primary),
-                  title: Text(
-                    'زمن ظهور أذكار المساء',
-                    style:
-                        TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
-                  ),
-                  trailing: TextButton(
-                    onPressed: () => _pickClock(
-                      initial: st.eveningAdhkarTime,
-                      onSelected: (t) =>
-                          _saveState(st.copyWith(eveningAdhkarTime: t)),
-                    ),
-                    child: Text(
-                      _fmt12(st.eveningAdhkarTime),
-                      style: TextStyle(
-                        fontFamily: st.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        color: primary,
-                      ),
-                    ),
-                  ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.auto_awesome_rounded, color: gold),
-                  title: Text(
-                    'وقت الورد',
-                    style:
-                        TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
-                  ),
-                  trailing: TextButton(
-                    onPressed: () => _pickClock(
-                      initial: st.wirdTime,
-                      onSelected: (t) => _saveState(st.copyWith(wirdTime: t)),
-                    ),
-                    child: Text(
-                      _fmt12(st.wirdTime),
-                      style: TextStyle(
-                        fontFamily: st.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        color: primary,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                DropdownButtonFormField<int>(
-                  value: safeRepeat,
-                  decoration: InputDecoration(
-                    labelText: 'زمن التكرار (من 5 دقائق ومضاعفاتها)',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  items: _multiplesOfFive
-                      .map(
-                        (m) => DropdownMenuItem<int>(
-                          value: m,
-                          child: Text('كل $m دقيقة'),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      _saveState(st.copyWith(repeatIntervalMinutes: v));
-                    }
-                  },
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: primary,
-                  title: Text(
-                    'تفعيل الصوت للإشعار',
-                    style:
-                        TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
-                  ),
-                  value: st.notifSoundEnabled,
-                  onChanged: (v) =>
-                      _saveState(st.copyWith(notifSoundEnabled: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: primary,
-                  title: Text(
-                    'تفعيل الاهتزاز للإشعار',
-                    style:
-                        TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
-                  ),
-                  value: st.notifVibrationEnabled,
-                  onChanged: (v) =>
-                      _saveState(st.copyWith(notifVibrationEnabled: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: gold,
-                  title: Text(
-                    'تفعيل الإشعار للأذان وكل ما يتعلق به',
-                    style: TextStyle(
-                      fontFamily: st.fontFamily,
-                      fontWeight: FontWeight.bold,
-                      fontSize: bodySize,
-                    ),
-                  ),
-                  value: st.adhanNotificationEnabled,
-                  onChanged: (v) async {
-                    await _saveState(st.copyWith(adhanNotificationEnabled: v));
-                    await AdhanNotificationController.setMasterEnabled(v);
-                    await AdhanNotificationController.setAdhanAudioEnabled(v);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
+
+        // ==================== خيارات التطبيق والمشاركة ====================
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
           child: Column(
             children: [
-              ListTile(
-                leading:
-                    Icon(Icons.admin_panel_settings_rounded, color: primary),
-                title: Text(
-                  'صلاحية الوصول',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: bodySize,
-                  ),
-                ),
-                subtitle: Text(
-                  'تفعيل الظهور فوق التطبيقات وخارج التطبيق عند حلول الوقت',
-                  style: TextStyle(
-                    fontFamily: st.fontFamily,
-                    fontSize: smallSize,
-                    color: subColor,
-                  ),
-                ),
-                trailing: const Icon(Icons.chevron_left_rounded),
-                onTap: _requestAccessPermission,
-              ),
-              const Divider(height: 1),
               ListTile(
                 leading: Icon(Icons.tune_rounded, color: gold),
                 title: Text(
