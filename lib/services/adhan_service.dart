@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'notification_service.dart';
@@ -116,6 +117,9 @@ class AdhanNotificationController with WidgetsBindingObserver {
       'azkari_adhan_disabled_prayers_v1';
   static const String _adhanAudioEnabledKey = 'azkari_adhan_audio_enabled_v1';
 
+  static const MethodChannel _platformChannel =
+      MethodChannel('muslim_adhkar/overlay_channel');
+
   static final AudioPlayer _player = AudioPlayer();
   static final StreamController<AdhanAlertPayload?> _activeAlertController =
       StreamController<AdhanAlertPayload?>.broadcast();
@@ -156,7 +160,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_adhanAudioEnabledKey, enabled);
     if (!enabled) {
-      await _player.stop();
+      await stopAdhanAudio();
     }
   }
 
@@ -215,10 +219,19 @@ class AdhanNotificationController with WidgetsBindingObserver {
 
     _backgroundWatchTimer?.cancel();
     _backgroundWatchTimer =
-        Timer.periodic(const Duration(seconds: 20), (_) async {
+        Timer.periodic(const Duration(seconds: 15), (_) async {
       await _checkAndTriggerDueAdhan(loader);
     });
     _checkAndTriggerDueAdhan(loader);
+  }
+
+  static Future<void> syncAndCheckPrayers({
+    PrayerTimesLoader? loadPrayerTimesFn,
+  }) async {
+    final loader = loadPrayerTimesFn ?? _loadPrayerTimesProvider;
+    if (loader == null) return;
+    _loadPrayerTimesProvider = loader;
+    await _checkAndTriggerDueAdhan(loader);
   }
 
   static void stopBackgroundWatch() {
@@ -273,11 +286,12 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static Future<void> triggerAdhanAlert({
     required String prayerName,
     required String scheduledTimeLabel,
+    bool forceAudio = false,
   }) async {
     final enabled = await isPrayerEnabled(prayerName);
     if (!enabled) return;
 
-    final audioAllowed = await isAdhanAudioEnabled();
+    final audioAllowed = forceAudio || await isAdhanAudioEnabled();
     final reward = AdhanAudioRegistry.prayerVirtueAndReward[prayerName] ??
         'حَيَّ عَلَى الصَّلَاةِ • حَيَّ عَلَى الْفَلَاحِ • أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ.';
     final sunnah = AdhanAudioRegistry.postPrayerSunnahDhikr[prayerName] ??
@@ -298,23 +312,53 @@ class AdhanNotificationController with WidgetsBindingObserver {
     }
 
     if (audioAllowed) {
-      await playAdhanAudio();
+      await playAdhanAudio(prayerName: prayerName);
     }
   }
 
-  static Future<bool> playAdhanAudio() async {
+  static Future<bool> playAdhanAudio({String prayerName = 'الأذان'}) async {
     try {
       await _player.stop();
+      await _player.setReleaseMode(ReleaseMode.stop);
+      await _player.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: true,
+            stayAwake: true,
+            contentType: AndroidContentType.music,
+            usageType: AndroidUsageType.alarm,
+            audioFocus: AndroidAudioFocus.gain,
+          ),
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.playback,
+            options: const {
+              AVAudioSessionOptions.defaultToSpeaker,
+              AVAudioSessionOptions.mixWithOthers,
+            },
+          ),
+        ),
+      );
       await _player.play(AssetSource(AdhanAudioRegistry.adhanPlayerSourcePath));
       return true;
     } catch (_) {
-      return false;
+      try {
+        await _platformChannel.invokeMethod('playAdhanAudio', {
+          'prayerName': prayerName,
+          'assetPath': AdhanAudioRegistry.adhanAssetPath,
+        });
+        return true;
+      } catch (_) {
+        return false;
+      }
     }
   }
 
   static Future<void> stopAdhanAudio() async {
     try {
       await _player.stop();
+    } catch (_) {}
+    try {
+      await _platformChannel.invokeMethod('stopAdhanAudio');
     } catch (_) {}
   }
 
