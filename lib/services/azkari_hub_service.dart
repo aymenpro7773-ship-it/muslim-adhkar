@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'notification_service.dart';
 
 class DailyActivityRecord {
@@ -79,19 +82,34 @@ class AzkariHubService {
   static const String _historyKey = 'azkari_daily_history_v1';
   static const String _prayerTimesKey = 'azkari_prayer_times_v1';
 
+  // قناة الربط مع نظام الأذان في Android
+  static const MethodChannel _adhanChannel =
+      MethodChannel('muslim_adhkar/adhan_channel');
+
+  // أسماء الصلوات المعتمدة في الجدولة
+  static const List<String> _fivePrayerNames = [
+    'الفجر',
+    'الظهر',
+    'العصر',
+    'المغرب',
+    'العشاء',
+  ];
+
   // إحداثيات الكعبة المشرفة
   static const double _kaabaLat = 21.422487;
   static const double _kaabaLng = 39.826206;
 
-  // إحداثيات افتراضية تُحدّث تلقائياً من GPS أو من إعدادات المستخدم
+  // إحداثيات المستخدم
   static double _userLat = 21.4225;
   static double _userLng = 39.8262;
   static bool _hasRealLocation = false;
+
   static double _lastAccelX = 0.0;
   static double _lastAccelY = 0.0;
   static double _lastAccelZ = 9.8;
 
-  static CompassMotionState _latestCompassState = const CompassMotionState(
+  static CompassMotionState _latestCompassState =
+      const CompassMotionState(
     rawHeadingDeg: 0,
     qiblaBearingDeg: 0,
     needleAngleDeg: 0,
@@ -100,7 +118,8 @@ class AzkariHubService {
   static final StreamController<CompassMotionState> _compassController =
       StreamController<CompassMotionState>.broadcast();
 
-  static final StreamController<List<DailyActivityRecord>> _historyController =
+  static final StreamController<List<DailyActivityRecord>>
+      _historyController =
       StreamController<List<DailyActivityRecord>>.broadcast();
 
   static Stream<CompassMotionState> get compassStream =>
@@ -109,7 +128,8 @@ class AzkariHubService {
   static Stream<List<DailyActivityRecord>> get historyStream =>
       _historyController.stream;
 
-  static CompassMotionState get currentCompassState => _latestCompassState;
+  static CompassMotionState get currentCompassState =>
+      _latestCompassState;
 
   static bool get hasRealLocation => _hasRealLocation;
 
@@ -121,6 +141,8 @@ class AzkariHubService {
     return '$y-$m-$d';
   }
 
+  // ==================== الموقع والقبلة ====================
+
   static void setUserLocation({
     required double latitude,
     required double longitude,
@@ -128,6 +150,7 @@ class AzkariHubService {
     _userLat = latitude;
     _userLng = longitude;
     _hasRealLocation = true;
+
     updateCompassWithPhoneMotion(
       headingDegrees: _latestCompassState.rawHeadingDeg,
       accelX: _lastAccelX,
@@ -142,14 +165,20 @@ class AzkariHubService {
   }) {
     final double phi1 = latitude * math.pi / 180.0;
     final double phi2 = _kaabaLat * math.pi / 180.0;
-    final double deltaLambda = (_kaabaLng - longitude) * math.pi / 180.0;
+    final double deltaLambda =
+        (_kaabaLng - longitude) * math.pi / 180.0;
 
     final double y = math.sin(deltaLambda) * math.cos(phi2);
+
     final double x = math.cos(phi1) * math.sin(phi2) -
-        math.sin(phi1) * math.cos(phi2) * math.cos(deltaLambda);
+        math.sin(phi1) *
+            math.cos(phi2) *
+            math.cos(deltaLambda);
 
     double bearing = math.atan2(y, x) * 180.0 / math.pi;
+
     bearing = (bearing + 360.0) % 360.0;
+
     return bearing;
   }
 
@@ -163,26 +192,39 @@ class AzkariHubService {
     _lastAccelY = accelY;
     _lastAccelZ = accelZ;
 
-    final double normalizedHeading = (headingDegrees % 360.0 + 360.0) % 360.0;
+    final double normalizedHeading =
+        (headingDegrees % 360.0 + 360.0) % 360.0;
+
     final double qibla = calculateQiblaBearing(
       latitude: _userLat,
       longitude: _userLng,
     );
 
-    final double gNorm =
-        math.sqrt(accelX * accelX + accelY * accelY + accelZ * accelZ);
+    final double gNorm = math.sqrt(
+      accelX * accelX +
+          accelY * accelY +
+          accelZ * accelZ,
+    );
+
     double tilt = 0.0;
+
     if (gNorm > 0.001) {
-      final double cosTilt = (accelZ.abs() / gNorm).clamp(-1.0, 1.0);
+      final double cosTilt =
+          (accelZ.abs() / gNorm).clamp(-1.0, 1.0);
+
       tilt = math.acos(cosTilt) * 180.0 / math.pi;
     }
 
-    final double needle = (qibla - normalizedHeading + 360.0) % 360.0;
+    final double needle =
+        (qibla - normalizedHeading + 360.0) % 360.0;
+
     final bool aligned = needle <= 5.0 || needle >= 355.0;
 
     String status;
+
     if (!_hasRealLocation) {
-      status = 'جارٍ التقاط موقع الهاتف تلقائياً لتحديد القبلة...';
+      status =
+          'جارٍ التقاط موقع الهاتف تلقائياً لتحديد القبلة...';
     } else if (aligned) {
       status = 'أنت الآن باتجاه القبلة مباشرة بإذن الله';
     } else {
@@ -200,6 +242,7 @@ class AzkariHubService {
     if (!_compassController.isClosed) {
       _compassController.add(_latestCompassState);
     }
+
     return _latestCompassState;
   }
 
@@ -212,7 +255,9 @@ class AzkariHubService {
 
   static Future<String> getTasbihPhrase() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_tasbihPhraseKey) ?? 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ';
+
+    return prefs.getString(_tasbihPhraseKey) ??
+        'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ';
   }
 
   static Future<void> setTasbihPhrase(String phrase) async {
@@ -222,17 +267,26 @@ class AzkariHubService {
 
   static Future<int> incrementTasbih({String? phrase}) async {
     final prefs = await SharedPreferences.getInstance();
+
     if (phrase != null && phrase.trim().isNotEmpty) {
-      await prefs.setString(_tasbihPhraseKey, phrase.trim());
+      await prefs.setString(
+        _tasbihPhraseKey,
+        phrase.trim(),
+      );
     }
+
     final next = (prefs.getInt(_tasbihCountKey) ?? 0) + 1;
+
     await prefs.setInt(_tasbihCountKey, next);
+
     await recordDailyActivity(tasbihDelta: 1);
+
     return next;
   }
 
   static Future<void> resetTasbih() async {
     final prefs = await SharedPreferences.getInstance();
+
     await prefs.setInt(_tasbihCountKey, 0);
   }
 
@@ -240,31 +294,48 @@ class AzkariHubService {
 
   static Future<List<DailyActivityRecord>> loadHistory() async {
     final prefs = await SharedPreferences.getInstance();
+
     final raw = prefs.getString(_historyKey);
+
     if (raw == null || raw.isEmpty) {
-      final initial = [DailyActivityRecord(dateKey: _todayKey())];
+      final initial = [
+        DailyActivityRecord(dateKey: _todayKey()),
+      ];
+
       await _saveHistory(initial, prefs: prefs);
+
       return initial;
     }
 
     try {
       final decoded = jsonDecode(raw);
+
       if (decoded is List) {
         final records = decoded
             .whereType<Map>()
             .map((item) => DailyActivityRecord.fromMap(item))
             .toList();
+
         if (records.isEmpty) {
-          final fallback = [DailyActivityRecord(dateKey: _todayKey())];
+          final fallback = [
+            DailyActivityRecord(dateKey: _todayKey()),
+          ];
+
           await _saveHistory(fallback, prefs: prefs);
+
           return fallback;
         }
+
         return records;
       }
     } catch (_) {}
 
-    final fallback = [DailyActivityRecord(dateKey: _todayKey())];
+    final fallback = [
+      DailyActivityRecord(dateKey: _todayKey()),
+    ];
+
     await _saveHistory(fallback, prefs: prefs);
+
     return fallback;
   }
 
@@ -273,10 +344,17 @@ class AzkariHubService {
     SharedPreferences? prefs,
   }) async {
     final sp = prefs ?? await SharedPreferences.getInstance();
-    final encoded = jsonEncode(list.map((e) => e.toMap()).toList());
+
+    final encoded = jsonEncode(
+      list.map((e) => e.toMap()).toList(),
+    );
+
     await sp.setString(_historyKey, encoded);
+
     if (!_historyController.isClosed) {
-      _historyController.add(List<DailyActivityRecord>.unmodifiable(list));
+      _historyController.add(
+        List<DailyActivityRecord>.unmodifiable(list),
+      );
     }
   }
 
@@ -287,16 +365,25 @@ class AzkariHubService {
     int wirdDelta = 0,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    final list = List<DailyActivityRecord>.from(await loadHistory());
+
+    final list = List<DailyActivityRecord>.from(
+      await loadHistory(),
+    );
+
     final today = _todayKey();
 
-    final idx = list.indexWhere((r) => r.dateKey == today);
+    final idx = list.indexWhere(
+      (r) => r.dateKey == today,
+    );
+
     if (idx >= 0) {
       final existing = list[idx];
+
       list[idx] = existing.copyWith(
         tasbihCount: existing.tasbihCount + tasbihDelta,
         storiesRead: existing.storiesRead + storiesDelta,
-        adhkarCompleted: existing.adhkarCompleted + adhkarDelta,
+        adhkarCompleted:
+            existing.adhkarCompleted + adhkarDelta,
         wirdCompleted: existing.wirdCompleted + wirdDelta,
       );
     } else {
@@ -317,6 +404,7 @@ class AzkariHubService {
 
   static Future<Map<String, int>> getTotalStats() async {
     final list = await loadHistory();
+
     int totalTasbih = 0;
     int totalStories = 0;
     int totalAdhkar = 0;
@@ -352,43 +440,157 @@ class AzkariHubService {
 
   static Future<Map<String, TimeOfDay>> loadPrayerTimes() async {
     final prefs = await SharedPreferences.getInstance();
+
     final raw = prefs.getString(_prayerTimesKey);
-    final defaults = Map<String, TimeOfDay>.from(defaultPrayerTimesForToday());
-    if (raw == null || raw.isEmpty) return defaults;
+
+    final defaults = Map<String, TimeOfDay>.from(
+      defaultPrayerTimesForToday(),
+    );
+
+    if (raw == null || raw.isEmpty) {
+      return defaults;
+    }
 
     try {
       final decoded = jsonDecode(raw);
+
       if (decoded is Map) {
         decoded.forEach((key, value) {
           if (value is String && value.contains(':')) {
             final parts = value.split(':');
+
             final h = int.tryParse(parts[0]);
             final m = int.tryParse(parts[1]);
-            if (h != null && m != null) {
-              defaults[key.toString()] = TimeOfDay(hour: h, minute: m);
+
+            if (h != null &&
+                m != null &&
+                h >= 0 &&
+                h <= 23 &&
+                m >= 0 &&
+                m <= 59) {
+              defaults[key.toString()] = TimeOfDay(
+                hour: h,
+                minute: m,
+              );
             }
           }
         });
       }
     } catch (_) {}
+
     return defaults;
   }
+
+  // ==================== ربط جدولة الأذان مع Android ====================
+
+  static Future<bool> scheduleNativeAdhan(
+    Map<String, TimeOfDay> times,
+  ) async {
+    // لا نستخدم المواقيت الافتراضية لجدولة الأذان.
+    // يجب أن تكون هناك مواقيت محسوبة وموقع حقيقي.
+    if (!_hasRealLocation) {
+      debugPrint(
+        'Adhan: لم يتم تحديد موقع حقيقي، لم تتم الجدولة.',
+      );
+      return false;
+    }
+
+    final prayers = <Map<String, dynamic>>[];
+
+    for (final name in _fivePrayerNames) {
+      final time = times[name];
+
+      if (time == null) {
+        debugPrint('Adhan: وقت صلاة $name غير موجود.');
+        return false;
+      }
+
+      prayers.add({
+        'name': name,
+        'hour': time.hour,
+        'minute': time.minute,
+      });
+    }
+
+    try {
+      final result = await _adhanChannel.invokeMethod<bool>(
+        'schedulePrayerTimes',
+        {
+          'prayers': prayers,
+        },
+      );
+
+      debugPrint(
+        'Adhan: نتيجة جدولة الصلوات: $result',
+      );
+
+      return result == true;
+    } on PlatformException catch (e) {
+      debugPrint(
+        'Adhan scheduling error: ${e.code} - ${e.message}',
+      );
+
+      return false;
+    } on MissingPluginException catch (e) {
+      debugPrint(
+        'Adhan channel not found: $e',
+      );
+
+      return false;
+    } catch (e) {
+      debugPrint(
+        'Adhan scheduling unexpected error: $e',
+      );
+
+      return false;
+    }
+  }
+
+  // إلغاء جدولة الأذان من Android
+  static Future<void> cancelNativeAdhan() async {
+    try {
+      await _adhanChannel.invokeMethod(
+        'cancelPrayerTimes',
+      );
+    } catch (e) {
+      debugPrint('Adhan cancel error: $e');
+    }
+  }
+
+  // ==================== مزامنة مواقيت الصلاة ====================
 
   static Future<void> syncPrayerReminders({
     Map<String, TimeOfDay>? customTimes,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+
     final times = customTimes ?? await loadPrayerTimes();
 
+    // حفظ المواقيت
     final serialized = <String, String>{};
+
     times.forEach((name, tod) {
       serialized[name] =
-          '${tod.hour.toString().padLeft(2, '0')}:${tod.minute.toString().padLeft(2, '0')}';
+          '${tod.hour.toString().padLeft(2, '0')}:'
+          '${tod.minute.toString().padLeft(2, '0')}';
     });
-    await prefs.setString(_prayerTimesKey, jsonEncode(serialized));
 
+    await prefs.setString(
+      _prayerTimesKey,
+      jsonEncode(serialized),
+    );
+
+    // جدولة الأذان عند وجود مواقيت محسوبة وموقع حقيقي
+    if (customTimes != null && _hasRealLocation) {
+      await scheduleNativeAdhan(times);
+    }
+
+    // المحافظة على نظام إشعارات الصلاة القديم
     final cfg = await NotificationService.getSettingsConfig();
-    if (!cfg.prayerTimesReminderEnabled) return;
+
+    if (!cfg.prayerTimesReminderEnabled) {
+      return;
+    }
 
     await NotificationService.scheduleDailyPrayers(
       prayerTimes: times,
