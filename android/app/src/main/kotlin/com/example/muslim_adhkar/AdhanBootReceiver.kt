@@ -3,6 +3,7 @@ package com.example.muslim_adhkar
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 
 class AdhanBootReceiver : BroadcastReceiver() {
 
@@ -17,8 +18,8 @@ class AdhanBootReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
 
                 try {
-                    // استعادة مواقيت الصلاة المحفوظة
-                    val prayers = AdhanScheduler.loadSavedPrayers(context)
+                    val prayers =
+                        AdhanScheduler.loadSavedPrayers(context)
 
                     if (prayers.size == 5) {
                         AdhanScheduler.scheduleAll(
@@ -28,9 +29,9 @@ class AdhanBootReceiver : BroadcastReceiver() {
                     }
 
                 } catch (e: Exception) {
-                    android.util.Log.e(
+                    Log.e(
                         "AdhanBootReceiver",
-                        "Failed to restore adhan alarms",
+                        "Failed to restore prayer alarms",
                         e
                     )
                 }
