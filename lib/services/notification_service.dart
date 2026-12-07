@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -9,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../data/adhkar/adhkar_my_notifications.dart';
 import '../data/adhkar/wird_items.dart';
 
 enum NotificationStylePreset {
@@ -506,6 +508,34 @@ class ActiveDhikrAlert {
   }
 }
 
+class AudioTrackSession {
+  final String id;
+  final String title;
+  final String assetOrUrl;
+  final bool isPlaying;
+
+  const AudioTrackSession({
+    required this.id,
+    required this.title,
+    required this.assetOrUrl,
+    this.isPlaying = false,
+  });
+
+  AudioTrackSession copyWith({
+    String? id,
+    String? title,
+    String? assetOrUrl,
+    bool? isPlaying,
+  }) {
+    return AudioTrackSession(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      assetOrUrl: assetOrUrl ?? this.assetOrUrl,
+      isPlaying: isPlaying ?? this.isPlaying,
+    );
+  }
+}
+
 class NotificationService {
   NotificationService._();
 
@@ -515,9 +545,61 @@ class NotificationService {
       MethodChannel('muslim_adhkar/overlay_channel');
   static const MethodChannel _adhanChannel =
       MethodChannel('muslim_adhkar/adhan_channel');
+  static final AudioPlayer _audioPlayer = AudioPlayer();
 
   static bool _initialized = false;
   static bool _isRescheduling = false;
+
+  static AudioTrackSession? _currentAudioSession;
+  static AudioTrackSession? get currentAudioSession => _currentAudioSession;
+
+  static final StreamController<AudioTrackSession?> _audioSessionController =
+      StreamController<AudioTrackSession?>.broadcast();
+  static Stream<AudioTrackSession?> get audioSessionStream =>
+      _audioSessionController.stream;
+
+  static Future<void> playAudioTrack({
+    String id = 'dhikr_audio',
+    String title = 'تلاوة وذكر',
+    String assetPath = '',
+  }) async {
+    try {
+      await _audioPlayer.stop();
+      if (assetPath.trim().isNotEmpty) {
+        final cleanPath = assetPath.trim().replaceFirst(RegExp(r'^assets/'), '');
+        await _audioPlayer.play(AssetSource(cleanPath));
+      }
+      _currentAudioSession = AudioTrackSession(
+        id: id,
+        title: title,
+        assetOrUrl: assetPath,
+        isPlaying: true,
+      );
+      _audioSessionController.add(_currentAudioSession);
+    } catch (_) {}
+  }
+
+  static Future<void> pauseOrResumeAudioTrack() async {
+    try {
+      if (_currentAudioSession?.isPlaying == true) {
+        await _audioPlayer.pause();
+        _currentAudioSession = _currentAudioSession!.copyWith(isPlaying: false);
+        _audioSessionController.add(_currentAudioSession);
+      } else if (_currentAudioSession != null) {
+        await _audioPlayer.resume();
+        _currentAudioSession = _currentAudioSession!.copyWith(isPlaying: true);
+        _audioSessionController.add(_currentAudioSession);
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> stopAudioTrack() async {
+    try {
+      await _audioPlayer.stop();
+    } catch (_) {}
+    _currentAudioSession = null;
+    _audioSessionController.add(null);
+  }
 
   static const String _periodChannelId = 'azkari_period_channel_v2';
   static const String _wirdChannelId = 'azkari_wird_channel_v2';
@@ -1483,6 +1565,15 @@ class NotificationService {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final List<String> pool = <String>[];
 
+    try {
+      for (final item in myNotificationAdhkarList) {
+        final t = item.text.trim();
+        if (t.isNotEmpty && !pool.contains(t)) {
+          pool.add(t);
+        }
+      }
+    } catch (_) {}
+
     final String? rawCustom = prefs.getString(_customAdhkarKey);
     if (rawCustom != null && rawCustom.isNotEmpty) {
       try {
@@ -1494,7 +1585,7 @@ class NotificationService {
               final String txt = (item['text'] ?? '').toString().trim();
               if (txt.isNotEmpty &&
                   (cat == 'أذكاري' || cat.contains('إشعار'))) {
-                pool.add(txt);
+                pool.insert(0, txt);
               }
             }
           }
