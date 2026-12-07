@@ -1737,7 +1737,6 @@ class NotificationService {
     int idx = 0;
     final List> nativePrayers = [];
 
-
     for (final entry in prayerTimes.entries) {
       final String prayerName = entry.key;
       final TimeOfDay tod = entry.value;
