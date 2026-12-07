@@ -18,7 +18,7 @@ class NotificationConfigState {
   final String colorName; // ذهبي | زمردي | فيروزي | كحلي
   final String iconShapeName; // هلال | نجمة | مسبحة | جرس | مسجد
   final String alertFontFamily; // Cairo | Amiri | Tajawal
-  final double notifSizeScale; // حجم الإشعار
+  final double notifSizeScale; // حجم الإشعار (0.55 .. 1.0)
   final bool notifDecoration; // زخرفة الإشعار
 
   // ثالثاً: إشعار الورد (بدون خيار "لاحقاً")
@@ -37,7 +37,7 @@ class NotificationConfigState {
     this.colorName = 'ذهبي',
     this.iconShapeName = 'هلال',
     this.alertFontFamily = 'Amiri',
-    this.notifSizeScale = 1.0,
+    this.notifSizeScale = 0.85,
     this.notifDecoration = true,
     this.wirdAlertEnabled = true,
     this.wirdStartTime = const TimeOfDay(hour: 6, minute: 0),
@@ -220,7 +220,9 @@ class _NotificationTabState extends State<NotificationTab> {
 
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_storageKey);
-    NotificationConfigState loaded = widget.config;
+    NotificationConfigState loaded = widget.config.copyWith(
+      notifSizeScale: widget.config.notifSizeScale.clamp(0.55, 1.0),
+    );
 
     if (raw != null && raw.isNotEmpty) {
       try {
@@ -246,9 +248,10 @@ class _NotificationTabState extends State<NotificationTab> {
                 (decoded['iconShapeName'] as String?) ?? loaded.iconShapeName,
             alertFontFamily: (decoded['alertFontFamily'] as String?) ??
                 loaded.alertFontFamily,
-            notifSizeScale:
-                ((decoded['notifSizeScale'] as num?) ?? loaded.notifSizeScale)
-                    .toDouble(),
+            notifSizeScale: (((decoded['notifSizeScale'] as num?) ??
+                        loaded.notifSizeScale)
+                    .toDouble())
+                .clamp(0.55, 1.0),
             notifDecoration: (decoded['notifDecoration'] as bool?) ??
                 loaded.notifDecoration,
             wirdAlertEnabled: (decoded['wirdAlertEnabled'] as bool?) ??
@@ -286,28 +289,31 @@ class _NotificationTabState extends State<NotificationTab> {
   }
 
   Future<void> _updateConfig(NotificationConfigState next) async {
-    widget.onConfigChanged(next);
+    final normalized = next.copyWith(
+      notifSizeScale: next.notifSizeScale.clamp(0.55, 1.0),
+    );
+    widget.onConfigChanged(normalized);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _storageKey,
       jsonEncode({
-        'notifEnabled': next.notifEnabled,
-        'intervalMinutes': next.intervalMinutes,
-        'shapeIndex': next.shapeIndex,
-        'placement': next.placement,
-        'colorName': next.colorName,
-        'iconShapeName': next.iconShapeName,
-        'alertFontFamily': next.alertFontFamily,
-        'notifSizeScale': next.notifSizeScale,
-        'notifDecoration': next.notifDecoration,
-        'wirdAlertEnabled': next.wirdAlertEnabled,
-        'wirdStartHour': next.wirdStartTime.hour,
-        'wirdStartMinute': next.wirdStartTime.minute,
-        'wirdEndHour': next.wirdEndTime.hour,
-        'wirdEndMinute': next.wirdEndTime.minute,
-        'wirdDisplaySeconds': next.wirdDisplaySeconds,
-        'selectedWirdText': next.selectedWirdText,
-        'customWirds': next.customWirds,
+        'notifEnabled': normalized.notifEnabled,
+        'intervalMinutes': normalized.intervalMinutes,
+        'shapeIndex': normalized.shapeIndex,
+        'placement': normalized.placement,
+        'colorName': normalized.colorName,
+        'iconShapeName': normalized.iconShapeName,
+        'alertFontFamily': normalized.alertFontFamily,
+        'notifSizeScale': normalized.notifSizeScale,
+        'notifDecoration': normalized.notifDecoration,
+        'wirdAlertEnabled': normalized.wirdAlertEnabled,
+        'wirdStartHour': normalized.wirdStartTime.hour,
+        'wirdStartMinute': normalized.wirdStartTime.minute,
+        'wirdEndHour': normalized.wirdEndTime.hour,
+        'wirdEndMinute': normalized.wirdEndTime.minute,
+        'wirdDisplaySeconds': normalized.wirdDisplaySeconds,
+        'selectedWirdText': normalized.selectedWirdText,
+        'customWirds': normalized.customWirds,
       }),
     );
   }
@@ -467,7 +473,6 @@ class _NotificationTabState extends State<NotificationTab> {
 
   @override
   Widget build(BuildContext context) {
-    // الإبقاء على الثيم الداكن/الكحلي كما هو في الصورتين المرفقتين[span_14](start_span)[span_14](end_span)[span_15](start_span)[span_15](end_span)
     const navyBg = Color(0xFF0E1626);
     const navyCard = Color(0xFF162136);
     const navyField = Color(0xFF1D2B45);
@@ -475,6 +480,7 @@ class _NotificationTabState extends State<NotificationTab> {
     const textSecondary = Color(0xFF9FB0C9);
 
     final cfg = widget.config;
+    final clampedScale = cfg.notifSizeScale.clamp(0.55, 1.0);
     final accent = cfg.colorName == 'زمردي'
         ? const Color(0xFF10B981)
         : cfg.colorName == 'فيروزي'
@@ -502,7 +508,7 @@ class _NotificationTabState extends State<NotificationTab> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
         children: [
-          // ==================== أولاً وثانياً: الإشعار الأساسي (5 أشكال، ألوان، أيقونة، وقت، خط، مكان، حجم، محاكاة) ====================
+          // ==================== أولاً وثانياً: الإشعار الأساسي ====================
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -760,7 +766,7 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
 
                 Text(
-                  'حجم الإشعار: ${(cfg.notifSizeScale * 100).round()}%',
+                  'حجم الإشعار: ${(clampedScale * 100).round()}% (55% أصغر - 100% أقصى)',
                   style: TextStyle(
                     fontFamily: widget.fontFamily,
                     fontWeight: FontWeight.bold,
@@ -771,11 +777,12 @@ class _NotificationTabState extends State<NotificationTab> {
                 Slider(
                   activeColor: accent,
                   inactiveColor: Colors.white.withOpacity(0.16),
-                  value: cfg.notifSizeScale.clamp(0.8, 1.4),
-                  min: 0.8,
-                  max: 1.4,
-                  onChanged: (v) =>
-                      _updateConfig(cfg.copyWith(notifSizeScale: v)),
+                  value: clampedScale,
+                  min: 0.55,
+                  max: 1.0,
+                  onChanged: (v) => _updateConfig(
+                    cfg.copyWith(notifSizeScale: v.clamp(0.55, 1.0)),
+                  ),
                 ),
 
                 // محاكاة الإشعار المختار كإشعار رئيسي
@@ -832,7 +839,7 @@ class _NotificationTabState extends State<NotificationTab> {
           ),
           const SizedBox(height: 14),
 
-          // ==================== ثالثاً: إشعار الورد (الوقت + المهلة + بدون "لاحقاً" + اختيار/إضافة ورد) ====================
+          // ==================== ثالثاً: إشعار الورد ====================
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -870,7 +877,6 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 6),
 
-                // متى / في أي وقت يظهر الورد
                 Row(
                   children: [
                     Expanded(
@@ -914,7 +920,6 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 8),
 
-                // مهلة بقاء الإشعار عند ظهوره بالثواني
                 Text(
                   'مهلة بقاء الورد عند ظهوره: ${cfg.wirdDisplaySeconds} ثانية',
                   style: TextStyle(
@@ -937,7 +942,6 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 4),
 
-                // اختيار ورد اليوم أو إضافة ورد من عندك
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -1028,7 +1032,7 @@ class _NotificationTabState extends State<NotificationTab> {
           ),
           const SizedBox(height: 14),
 
-          // ==================== رابعاً: التحكم بالأذان + الموعد القادم + صوت الأوديو ====================
+          // ==================== رابعاً: التحكم بالأذان ====================
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -1082,7 +1086,6 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 6),
 
-                // عرض الموعد القادم للصلاة وشكله
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -1131,7 +1134,6 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 10),
 
-                // أزرار الفروض الخمسة
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -1163,7 +1165,6 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 12),
 
-                // مشغل صوت الأوديو + محاكاة تشغيل الأذان
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
