@@ -452,6 +452,8 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
   static const MethodChannel _overlayChannel =
       MethodChannel('muslim_adhkar/overlay_channel');
+  static const MethodChannel _adhanChannel =
+      MethodChannel('muslim_adhkar/adhan_channel');
 
   static bool _initialized = false;
   static bool _isRescheduling = false;
@@ -580,7 +582,6 @@ class NotificationService {
     removeSettingsListener(listener);
   }
 
-  // إخفاء أي شريط أو نافذة سوداء خارجية نهائياً
   static Future<void> hideBlackOverlayCompletely() async {
     for (final method in const [
       'hideFloatingDhikr',
@@ -606,7 +607,6 @@ class NotificationService {
     }
   }
 
-  // لا يتم عرض الشريط الأسود؛ يظهر الإشعار المختار لوناً وشكلاً ومكاناً وحجماً
   static Future<void> pushNativeFloatingOverlay(
     ActiveDhikrAlert alert,
     AzkariSettingsConfig config,
@@ -1370,13 +1370,26 @@ class NotificationService {
     }
 
     final AzkariSettingsConfig cfg = await getSettingsConfig();
-    if (!cfg.generalNotifications || !cfg.prayerTimesReminderEnabled) return;
+    if (!cfg.generalNotifications || !cfg.prayerTimesReminderEnabled) {
+      try {
+        await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
+      } catch (_) {}
+      return;
+    }
 
     int idx = 0;
+    final List> nativePrayers = [];
+
     for (final entry in prayerTimes.entries) {
       final String prayerName = entry.key;
       final TimeOfDay tod = entry.value;
       final tz.TZDateTime atTime = _nextInstanceOfTime(tod.hour, tod.minute);
+
+      nativePrayers.add({
+        'name': prayerName,
+        'hour': tod.hour,
+        'minute': tod.minute,
+      });
 
       const AndroidNotificationDetails details = AndroidNotificationDetails(
         _prayerChannelId,
@@ -1396,4 +1409,161 @@ class NotificationService {
           const NotificationDetails(android: details),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           uiLocalNotificationDateInterpretation:
-              UILoca
+              UILocalNotificationDateInterpretation.absoluteTime,
+          matchDateTimeComponents: DateTimeComponents.time,
+          payload: 'route:/qibla',
+        );
+      } catch (_) {}
+    }
+
+    if (nativePrayers.length == 5) {
+      try {
+        await _adhanChannel.invokeMethod<void>('schedulePrayerTimes', {
+          'prayers': nativePrayers,
+        });
+      } catch (_) {}
+    }
+  }
+
+  static Future<void> rescheduleAll() async {
+    if (_isRescheduling) return;
+    _isRescheduling = true;
+    try {
+      final AzkariSettingsConfig cfg = await getSettingsConfig();
+      await _syncPersistentLauncherNotification(
+        generalEnabled: cfg.generalNotifications,
+        backgroundEnabled: cfg.backgroundWorkEnabled,
+      );
+
+      await _plugin.cancel(_morningId);
+      await _plugin.cancel(_eveningId);
+      await _plugin.cancel(_wirdScheduledId);
+      for (int i = 0; i < 16; i++) {
+        await _plugin.cancel(_periodicBaseId + i);
+      }
+
+      if (!cfg.generalNotifications) return;
+
+      if (cfg.morningNotifications) {
+        final tz.TZDateTime morningTime =
+            _nextInstanceOfTime(cfg.morningHour, cfg.morningMinute);
+        const AndroidNotificationDetails morningDetails =
+            AndroidNotificationDetails(
+          _periodChannelId,
+          'أذكار الصباح والمساء',
+          channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
+          importance: Importance.max,
+          priority: Priority.max,
+        );
+        try {
+          await _plugin.zonedSchedule(
+            _morningId,
+            'أذكار الصباح',
+            'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ',
+            morningTime,
+            const NotificationDetails(android: morningDetails),
+            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            matchDateTimeComponents: DateTimeComponents.time,
+            payload: 'route:/morning',
+          );
+        } catch (_) {}
+      }
+
+      if (cfg.eveningNotifications) {
+        final tz.TZDateTime eveningTime =
+            _nextInstanceOfTime(cfg.eveningHour, cfg.eveningMinute);
+        const AndroidNotificationDetails eveningDetails =
+            AndroidNotificationDetails(
+          _periodChannelId,
+          'أذكار الصباح والمساء',
+          channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
+          importance: Importance.max,
+          priority: Priority.max,
+        );
+        try {
+          await _plugin.zonedSchedule(
+            _eveningId,
+            'أذكار المساء',
+            'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ',
+            eveningTime,
+            const NotificationDetails(android: eveningDetails),
+            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            matchDateTimeComponents: DateTimeComponents.time,
+            payload: 'route:/evening',
+          );
+        } catch (_) {}
+      }
+
+      if (cfg.wirdNotifications) {
+        final WirdCountdownState wird = await ensureWirdCountdownInitialized();
+        final tz.TZDateTime wirdTime =
+            _nextInstanceOfTime(cfg.wirdHour, cfg.wirdMinute);
+        const AndroidNotificationDetails wirdDetails =
+            AndroidNotificationDetails(
+          _wirdChannelId,
+          'الورد اليومي والعد التنازلي',
+          channelDescription: 'إشعارات الورد اليومي والعد التنازلي مع خيار لاحقاً',
+          importance: Importance.high,
+          priority: Priority.high,
+          actions: <AndroidNotificationAction>[
+            AndroidNotificationAction('open_wird', 'فتح الورد'),
+            AndroidNotificationAction('later_wird', 'لاحقاً'),
+          ],
+        );
+        try {
+          await _plugin.zonedSchedule(
+            _wirdScheduledId,
+            '${wird.title} • متبقي ${wird.remainingCount}',
+            wird.text,
+            wirdTime,
+            const NotificationDetails(android: wirdDetails),
+            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            matchDateTimeComponents: DateTimeComponents.time,
+            payload: 'route:/wird',
+          );
+        } catch (_) {}
+      }
+
+      if (cfg.periodicNotifications && cfg.backgroundWorkEnabled) {
+        final List<String> pool = await _loadMyAdhkarPool();
+        final int stepMins = cfg.intervalMinutes.clamp(1, 240);
+        const AndroidNotificationDetails periodicDetails =
+            AndroidNotificationDetails(
+          _periodicChannelId,
+          'الإشعارات العادية والدورية',
+          channelDescription: 'إشعارات تختفي عند النقر وتذكير دوري من أذكاري',
+          importance: Importance.high,
+          priority: Priority.high,
+          autoCancel: true,
+        );
+
+        for (int i = 1; i <= 12; i++) {
+          final tz.TZDateTime nextAt =
+              tz.TZDateTime.now(tz.local).add(Duration(minutes: stepMins * i));
+          final String dhikrText = pool[(i - 1) % pool.length];
+          try {
+            await _plugin.zonedSchedule(
+              _periodicBaseId + i,
+              'تذكير من أذكاري',
+              dhikrText,
+              nextAt,
+              const NotificationDetails(android: periodicDetails),
+              androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+              uiLocalNotificationDateInterpretation:
+                  UILocalNotificationDateInterpretation.absoluteTime,
+              payload: 'dismiss_route:/my_adhkar',
+            );
+          } catch (_) {}
+        }
+      }
+    } finally {
+      _isRescheduling = false;
+    }
+  }
+}
