@@ -3,12 +3,11 @@ import 'dart:convert';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/adhan_service.dart';
 import '../../services/azkari_hub_service.dart';
-import '../../theme/app_theme.dart';
+import '../../services/notification_service.dart';
 
 class NotificationConfigState {
   final bool notifEnabled;
@@ -18,14 +17,16 @@ class NotificationConfigState {
   final String colorName; // ذهبي | زمردي | فيروزي | كحلي
   final String iconShapeName; // هلال | نجمة | مسبحة | جرس | مسجد
   final String alertFontFamily; // Cairo | Amiri | Tajawal
-  final double notifSizeScale; // حجم الإشعار (0.55 .. 1.0)
+  final double notifSizeScale; // يبدأ من 0.55 (إشعار عادي مضغوط) حتى 1.0
   final bool notifDecoration; // زخرفة الإشعار
 
-  // ثالثاً: إشعار الورد (بدون خيار "لاحقاً")
+  // إشعار الورد (بدون خيار "لاحقاً" وبإنقاص العدد مع كل نقرة)
   final bool wirdAlertEnabled;
   final TimeOfDay wirdStartTime;
   final TimeOfDay wirdEndTime;
-  final int wirdDisplaySeconds; // مهلة بقاء الإشعار عند ظهوره بالثواني
+  final int wirdDisplaySeconds;
+  final int wirdTargetCount;
+  final int wirdRemainingCount;
   final String selectedWirdText;
   final List<String> customWirds;
 
@@ -37,12 +38,14 @@ class NotificationConfigState {
     this.colorName = 'ذهبي',
     this.iconShapeName = 'هلال',
     this.alertFontFamily = 'Amiri',
-    this.notifSizeScale = 0.85,
+    this.notifSizeScale = 0.55,
     this.notifDecoration = true,
     this.wirdAlertEnabled = true,
     this.wirdStartTime = const TimeOfDay(hour: 6, minute: 0),
     this.wirdEndTime = const TimeOfDay(hour: 23, minute: 0),
     this.wirdDisplaySeconds = 12,
+    this.wirdTargetCount = 50,
+    this.wirdRemainingCount = 50,
     this.selectedWirdText =
         'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
     this.customWirds = const [],
@@ -62,9 +65,15 @@ class NotificationConfigState {
     TimeOfDay? wirdStartTime,
     TimeOfDay? wirdEndTime,
     int? wirdDisplaySeconds,
+    int? wirdTargetCount,
+    int? wirdRemainingCount,
     String? selectedWirdText,
     List<String>? customWirds,
   }) {
+    final nextTarget = (wirdTargetCount ?? this.wirdTargetCount).clamp(1, 10000);
+    final nextRem = (wirdRemainingCount ?? this.wirdRemainingCount)
+        .clamp(0, nextTarget);
+
     return NotificationConfigState(
       notifEnabled: notifEnabled ?? this.notifEnabled,
       intervalMinutes: intervalMinutes ?? this.intervalMinutes,
@@ -73,12 +82,15 @@ class NotificationConfigState {
       colorName: colorName ?? this.colorName,
       iconShapeName: iconShapeName ?? this.iconShapeName,
       alertFontFamily: alertFontFamily ?? this.alertFontFamily,
-      notifSizeScale: notifSizeScale ?? this.notifSizeScale,
+      notifSizeScale:
+          (notifSizeScale ?? this.notifSizeScale).clamp(0.55, 1.0),
       notifDecoration: notifDecoration ?? this.notifDecoration,
       wirdAlertEnabled: wirdAlertEnabled ?? this.wirdAlertEnabled,
       wirdStartTime: wirdStartTime ?? this.wirdStartTime,
       wirdEndTime: wirdEndTime ?? this.wirdEndTime,
       wirdDisplaySeconds: wirdDisplaySeconds ?? this.wirdDisplaySeconds,
+      wirdTargetCount: nextTarget,
+      wirdRemainingCount: nextRem,
       selectedWirdText: selectedWirdText ?? this.selectedWirdText,
       customWirds: customWirds ?? this.customWirds,
     );
@@ -115,7 +127,6 @@ class NotificationTab extends StatefulWidget {
 class _NotificationTabState extends State<NotificationTab> {
   static const String _storageKey = 'azkari_notif_tab_state_v1';
 
-  // من 5 دقائق ومضاعفاتها
   static const List<int> _minuteMultiples = [
     5,
     10,
@@ -134,9 +145,19 @@ class _NotificationTabState extends State<NotificationTab> {
     180,
   ];
 
-  // 5 أشكال للإشعار
+  static const List<int> _wirdCountOptions = [
+    10,
+    33,
+    50,
+    70,
+    100,
+    200,
+    500,
+    1000,
+  ];
+
   static const List<String> _fiveShapes = [
-    '1. أبيض أسطواني بحواف نيون',
+    '1. إشعار عادي مضغوط بحواف ناعمة',
     '2. بطاقة مزخرفة بإطار مزدوج',
     '3. شريط أنيق مدمج',
     '4. نافذة جانبية مزخرفة',
@@ -178,7 +199,6 @@ class _NotificationTabState extends State<NotificationTab> {
     'حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ',
   ];
 
-  // ملفات الأوديو المرتبطة بالأذان داخل مجلد أوديو المشروع
   static const List<String> _adhanAudioCandidates = [
     'audio/adhan.mp3',
     'audio/adhan_makkah.mp3',
@@ -188,6 +208,8 @@ class _NotificationTabState extends State<NotificationTab> {
   ];
 
   final AudioPlayer _adhanAudioPlayer = AudioPlayer();
+  StreamSubscription<WirdCountdownState>? _wirdSub;
+
   bool _adhanEnabled = true;
   bool _adhanAudioEnabled = true;
   bool _playingAdhanAudio = false;
@@ -199,20 +221,65 @@ class _NotificationTabState extends State<NotificationTab> {
   @override
   void initState() {
     super.initState();
-    _loadSavedStateAndPrayers();
+    // لا يتم إطلاق أي إشعار عند فتح التبويب
+    _loadSavedStateSilently();
     _adhanAudioPlayer.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playingAdhanAudio = false);
+    });
+    _wirdSub = NotificationService.wirdStateStream.listen((wirdState) {
+      if (!mounted) return;
+      final synced = widget.config.copyWith(
+        wirdTargetCount: wirdState.targetCount,
+        wirdRemainingCount: wirdState.remainingCount,
+        selectedWirdText: wirdState.text.trim().isNotEmpty
+            ? wirdState.text.trim()
+            : widget.config.selectedWirdText,
+      );
+      widget.onConfigChanged(synced);
     });
   }
 
   @override
   void dispose() {
+    _wirdSub?.cancel();
     _adhanAudioPlayer.stop();
     _adhanAudioPlayer.dispose();
     super.dispose();
   }
 
-  Future<void> _loadSavedStateAndPrayers() async {
+  OverlayAnchorPosition _mapPlacementToAnchor(String placement) {
+    if (placement == 'أعلى الشاشة') return OverlayAnchorPosition.top;
+    if (placement == 'أسفل الشاشة') return OverlayAnchorPosition.bottom;
+    return OverlayAnchorPosition.center;
+  }
+
+  Future<void> _pushToNotificationService(
+    NotificationConfigState state,
+  ) async {
+    try {
+      final currentCfg = await NotificationService.getSettingsConfig();
+      final updatedCfg = currentCfg.copyWith(
+        generalNotifications: state.notifEnabled,
+        periodicNotifications: state.notifEnabled,
+        intervalMinutes: state.intervalMinutes.clamp(5, 240),
+        stylePreset: NotificationStylePreset
+            .values[state.shapeIndex.clamp(0, 4)],
+        anchorPosition: _mapPlacementToAnchor(state.placement),
+        colorName: state.colorName,
+        iconShapeName: state.iconShapeName,
+        alertFontFamily: state.alertFontFamily,
+        cardScaleFactor: state.notifSizeScale.clamp(0.55, 1.0),
+        showOrnaments: state.notifDecoration,
+        wirdNotifications: state.wirdAlertEnabled,
+        wirdHour: state.wirdStartTime.hour,
+        wirdMinute: state.wirdStartTime.minute,
+        wirdTargetCount: state.wirdTargetCount.clamp(1, 10000),
+      );
+      await NotificationService.saveSettingsConfig(updatedCfg);
+    } catch (_) {}
+  }
+
+  Future<void> _loadSavedStateSilently() async {
     final prayersMap = await AzkariHubService.loadPrayerTimes();
     final masterAdhan = await AdhanNotificationController.isMasterEnabled();
     final audioAdhan = await AdhanNotificationController.isAdhanAudioEnabled();
@@ -234,6 +301,13 @@ class _NotificationTabState extends State<NotificationTab> {
                   .where((e) => e.isNotEmpty)
                   .toList()
               : loaded.customWirds;
+
+          final savedTarget =
+              ((decoded['wirdTargetCount'] as int?) ?? loaded.wirdTargetCount)
+                  .clamp(1, 10000);
+          final savedRem = ((decoded['wirdRemainingCount'] as int?) ??
+                  savedTarget)
+              .clamp(0, savedTarget);
 
           loaded = loaded.copyWith(
             notifEnabled:
@@ -270,6 +344,8 @@ class _NotificationTabState extends State<NotificationTab> {
             ),
             wirdDisplaySeconds: (decoded['wirdDisplaySeconds'] as int?) ??
                 loaded.wirdDisplaySeconds,
+            wirdTargetCount: savedTarget,
+            wirdRemainingCount: savedRem,
             selectedWirdText: (decoded['selectedWirdText'] as String?) ??
                 loaded.selectedWirdText,
             customWirds: customList,
@@ -286,13 +362,18 @@ class _NotificationTabState extends State<NotificationTab> {
       _disabledPrayers = disabled;
     });
     widget.onConfigChanged(loaded);
+    await _pushToNotificationService(loaded);
   }
 
-  Future<void> _updateConfig(NotificationConfigState next) async {
+  Future<void> _updateConfig(
+    NotificationConfigState next, {
+    bool syncToService = true,
+  }) async {
     final normalized = next.copyWith(
       notifSizeScale: next.notifSizeScale.clamp(0.55, 1.0),
     );
     widget.onConfigChanged(normalized);
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _storageKey,
@@ -312,10 +393,62 @@ class _NotificationTabState extends State<NotificationTab> {
         'wirdEndHour': normalized.wirdEndTime.hour,
         'wirdEndMinute': normalized.wirdEndTime.minute,
         'wirdDisplaySeconds': normalized.wirdDisplaySeconds,
+        'wirdTargetCount': normalized.wirdTargetCount,
+        'wirdRemainingCount': normalized.wirdRemainingCount,
         'selectedWirdText': normalized.selectedWirdText,
         'customWirds': normalized.customWirds,
       }),
     );
+
+    if (syncToService) {
+      await _pushToNotificationService(normalized);
+    }
+  }
+
+  Future<void> _onWirdTapDecrement(NotificationConfigState cfg) async {
+    // في الورد: بكل نقرة يتنقص العدد الذي اخترناه فقط دون إغلاق الورد تلقائياً
+    final int currentRem = cfg.wirdRemainingCount > 0
+        ? cfg.wirdRemainingCount
+        : cfg.wirdTargetCount;
+    final int nextRem = currentRem > 0 ? currentRem - 1 : 0;
+
+    final nextCfg = cfg.copyWith(wirdRemainingCount: nextRem);
+    await _updateConfig(nextCfg, syncToService: false);
+
+    try {
+      await NotificationService.decrementWirdOnTap(
+        openAlertCard: false,
+        updateActiveAlert: true,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _onResetWirdCount(NotificationConfigState cfg) async {
+    final nextCfg = cfg.copyWith(wirdRemainingCount: cfg.wirdTargetCount);
+    await _updateConfig(nextCfg, syncToService: false);
+    try {
+      await NotificationService.resetWirdCountdown();
+    } catch (_) {}
+  }
+
+  Future<void> _onChangeWirdTarget(
+    NotificationConfigState cfg,
+    int newTarget,
+  ) async {
+    final clampedTarget = newTarget.clamp(1, 10000);
+    final nextCfg = cfg.copyWith(
+      wirdTargetCount: clampedTarget,
+      wirdRemainingCount: clampedTarget,
+    );
+    await _updateConfig(nextCfg, syncToService: true);
+  }
+
+  Future<void> _onTapDismissRegularNotification() async {
+    // في الإشعار العادي: بالنقرة يختفي
+    try {
+      NotificationService.dismissCurrentAlert();
+      await NotificationService.hideOverlayCard();
+    } catch (_) {}
   }
 
   Future<void> _pickTime({
@@ -481,6 +614,10 @@ class _NotificationTabState extends State<NotificationTab> {
 
     final cfg = widget.config;
     final clampedScale = cfg.notifSizeScale.clamp(0.55, 1.0);
+    // يكبر الخط والقالب مع زيادة حجم الإشعار والعكس
+    final dynamicScale = clampedScale / 0.55;
+    final effectiveFontScale = widget.appFontScale * dynamicScale;
+
     final accent = cfg.colorName == 'زمردي'
         ? const Color(0xFF10B981)
         : cfg.colorName == 'فيروزي'
@@ -508,7 +645,77 @@ class _NotificationTabState extends State<NotificationTab> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
         children: [
-          // ==================== أولاً وثانياً: الإشعار الأساسي ====================
+          // ==================== معاينة حية للقالب والخط والحجم ====================
+          Container(
+            padding: EdgeInsets.all(12 * dynamicScale.clamp(0.85, 1.45)),
+            decoration: BoxDecoration(
+              color: navyCard,
+              borderRadius: BorderRadius.circular(18 * dynamicScale.clamp(0.85, 1.35)),
+              border: Border.all(
+                color: accent.withOpacity(0.55),
+                width: cfg.notifDecoration ? 1.8 : 1.0,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.tune_rounded, color: accent, size: 18 * effectiveFontScale.clamp(0.9, 1.5)),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'الإشعار العادي (يختفي بالنقر) • الحجم ${(clampedScale * 100).round()}% • ${cfg.placement}',
+                        style: TextStyle(
+                          fontFamily: widget.fontFamily,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12.5 * effectiveFontScale,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: _onTapDismissRegularNotification,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.close_rounded,
+                          color: textSecondary,
+                          size: 18 * effectiveFontScale.clamp(0.9, 1.5),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                InkWell(
+                  onTap: _onTapDismissRegularNotification,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: EdgeInsets.all(10 * dynamicScale.clamp(0.85, 1.5)),
+                    decoration: BoxDecoration(
+                      color: navyField,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      safeWird,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: cfg.alertFontFamily,
+                        fontSize: 14 * effectiveFontScale,
+                        height: 1.55,
+                        color: textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // ==================== الإشعار الأساسي والقالب ====================
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -527,7 +734,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 16 * widget.appFontScale,
+                      fontSize: 15 * effectiveFontScale,
                       color: textPrimary,
                     ),
                   ),
@@ -537,11 +744,11 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 8),
 
-                // وقت الظهور من 5 دقائق ومضاعفاتها
                 _labeledBox(
                   label: 'الوقت / التكرار (من 5 دقائق ومضاعفاتها)',
                   bg: navyField,
                   borderColor: Colors.white.withOpacity(0.14),
+                  fontScale: effectiveFontScale,
                   child: DropdownButton<int>(
                     value: safeInterval,
                     isExpanded: true,
@@ -550,7 +757,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 15 * widget.appFontScale,
+                      fontSize: 14 * effectiveFontScale,
                       color: textPrimary,
                     ),
                     items: _minuteMultiples
@@ -570,11 +777,11 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 10),
 
-                // 5 أشكال للإشعار
                 _labeledBox(
                   label: 'شكل الإشعار (5 أشكال)',
                   bg: navyField,
                   borderColor: Colors.white.withOpacity(0.14),
+                  fontScale: effectiveFontScale,
                   child: DropdownButton<int>(
                     value: cfg.shapeIndex.clamp(0, 4),
                     isExpanded: true,
@@ -583,7 +790,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 15 * widget.appFontScale,
+                      fontSize: 14 * effectiveFontScale,
                       color: textPrimary,
                     ),
                     items: List.generate(
@@ -602,11 +809,11 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 10),
 
-                // مكان ظهور الإشعار
                 _labeledBox(
                   label: 'مكان ظهور الإشعار',
                   bg: navyField,
                   borderColor: Colors.white.withOpacity(0.14),
+                  fontScale: effectiveFontScale,
                   child: DropdownButton<String>(
                     value: _placementOptions.contains(cfg.placement)
                         ? cfg.placement
@@ -617,7 +824,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 15 * widget.appFontScale,
+                      fontSize: 14 * effectiveFontScale,
                       color: textPrimary,
                     ),
                     items: _placementOptions
@@ -637,11 +844,11 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 10),
 
-                // لون الإشعار
                 _labeledBox(
                   label: 'لون الإشعار',
                   bg: navyField,
                   borderColor: accent.withOpacity(0.75),
+                  fontScale: effectiveFontScale,
                   child: DropdownButton<String>(
                     value: _colorOptions.contains(cfg.colorName)
                         ? cfg.colorName
@@ -652,7 +859,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 15 * widget.appFontScale,
+                      fontSize: 14 * effectiveFontScale,
                       color: textPrimary,
                     ),
                     items: _colorOptions
@@ -672,7 +879,6 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 10),
 
-                // شكل الأيقونة + الخط داخل الإشعار
                 Row(
                   children: [
                     Expanded(
@@ -680,6 +886,7 @@ class _NotificationTabState extends State<NotificationTab> {
                         label: 'شكل الأيقونة',
                         bg: navyField,
                         borderColor: Colors.white.withOpacity(0.14),
+                        fontScale: effectiveFontScale,
                         child: DropdownButton<String>(
                           value: _iconShapeOptions.contains(cfg.iconShapeName)
                               ? cfg.iconShapeName
@@ -690,7 +897,7 @@ class _NotificationTabState extends State<NotificationTab> {
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
-                            fontSize: 14 * widget.appFontScale,
+                            fontSize: 13 * effectiveFontScale,
                             color: textPrimary,
                           ),
                           items: _iconShapeOptions
@@ -715,6 +922,7 @@ class _NotificationTabState extends State<NotificationTab> {
                         label: 'الخط في الإشعار',
                         bg: navyField,
                         borderColor: Colors.white.withOpacity(0.14),
+                        fontScale: effectiveFontScale,
                         child: DropdownButton<String>(
                           value: _alertFontOptions.contains(cfg.alertFontFamily)
                               ? cfg.alertFontFamily
@@ -725,7 +933,7 @@ class _NotificationTabState extends State<NotificationTab> {
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
-                            fontSize: 14 * widget.appFontScale,
+                            fontSize: 13 * effectiveFontScale,
                             color: textPrimary,
                           ),
                           items: _alertFontOptions
@@ -756,7 +964,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 15 * widget.appFontScale,
+                      fontSize: 14 * effectiveFontScale,
                       color: textPrimary,
                     ),
                   ),
@@ -766,11 +974,11 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
 
                 Text(
-                  'حجم الإشعار: ${(clampedScale * 100).round()}% (55% أصغر - 100% أقصى)',
+                  'حجم الإشعار والخط والقالب: ${(clampedScale * 100).round()}% (55% عادي - 100% مكبّر)',
                   style: TextStyle(
                     fontFamily: widget.fontFamily,
                     fontWeight: FontWeight.bold,
-                    fontSize: 14 * widget.appFontScale,
+                    fontSize: 13.5 * effectiveFontScale,
                     color: textPrimary,
                   ),
                 ),
@@ -785,7 +993,6 @@ class _NotificationTabState extends State<NotificationTab> {
                   ),
                 ),
 
-                // محاكاة الإشعار المختار كإشعار رئيسي
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: navyField,
@@ -808,7 +1015,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 15 * widget.appFontScale,
+                      fontSize: 14.5 * effectiveFontScale,
                     ),
                   ),
                 ),
@@ -830,7 +1037,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 14.5 * widget.appFontScale,
+                      fontSize: 14 * effectiveFontScale,
                     ),
                   ),
                 ),
@@ -839,7 +1046,7 @@ class _NotificationTabState extends State<NotificationTab> {
           ),
           const SizedBox(height: 14),
 
-          // ==================== ثالثاً: إشعار الورد ====================
+          // ==================== إشعار الورد (عدّاد يتنقص بكل نقرة فقط) ====================
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -851,11 +1058,11 @@ class _NotificationTabState extends State<NotificationTab> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'ثالثاً: إشعار الورد',
+                  'إشعار الورد (يتنقص العدد بكل نقرة)',
                   style: TextStyle(
                     fontFamily: widget.fontFamily,
                     fontWeight: FontWeight.bold,
-                    fontSize: 16 * widget.appFontScale,
+                    fontSize: 15 * effectiveFontScale,
                     color: accent,
                   ),
                 ),
@@ -867,7 +1074,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.w700,
-                      fontSize: 14 * widget.appFontScale,
+                      fontSize: 13.5 * effectiveFontScale,
                       color: textPrimary,
                     ),
                   ),
@@ -876,6 +1083,101 @@ class _NotificationTabState extends State<NotificationTab> {
                       _updateConfig(cfg.copyWith(wirdAlertEnabled: v)),
                 ),
                 const SizedBox(height: 6),
+
+                // اختيار العدد المستهدف للورد
+                _labeledBox(
+                  label: 'العدد المختار للورد',
+                  bg: navyField,
+                  borderColor: Colors.white.withOpacity(0.14),
+                  fontScale: effectiveFontScale,
+                  child: DropdownButton<int>(
+                    value: _wirdCountOptions.contains(cfg.wirdTargetCount)
+                        ? cfg.wirdTargetCount
+                        : _wirdCountOptions[2],
+                    isExpanded: true,
+                    underline: const SizedBox.shrink(),
+                    dropdownColor: navyField,
+                    style: TextStyle(
+                      fontFamily: widget.fontFamily,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14 * effectiveFontScale,
+                      color: textPrimary,
+                    ),
+                    items: _wirdCountOptions
+                        .map(
+                          (cnt) => DropdownMenuItem<int>(
+                            value: cnt,
+                            child: Text('$cnt مرة'),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        _onChangeWirdTarget(cfg, v);
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // بطاقة النقر لإنقاص العدد فقط
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: navyField,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: accent.withOpacity(0.45)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'المتبقي في الورد: ${cfg.wirdRemainingCount} / ${cfg.wirdTargetCount}',
+                              style: TextStyle(
+                                fontFamily: widget.fontFamily,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15 * effectiveFontScale,
+                                color: textPrimary,
+                              ),
+                            ),
+                            Text(
+                              'انقر لإنقاص العدد بمقدار 1 فقط',
+                              style: TextStyle(
+                                fontFamily: widget.fontFamily,
+                                fontSize: 12 * effectiveFontScale,
+                                color: textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: const Color(0xFF0B1220),
+                        ),
+                        onPressed: () => _onWirdTapDecrement(cfg),
+                        child: Text(
+                          'تسبيح (-1)',
+                          style: TextStyle(
+                            fontFamily: widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: 'إعادة ضبط العدد',
+                        onPressed: () => _onResetWirdCount(cfg),
+                        icon: Icon(Icons.refresh_rounded, color: accent),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
 
                 Row(
                   children: [
@@ -925,7 +1227,7 @@ class _NotificationTabState extends State<NotificationTab> {
                   style: TextStyle(
                     fontFamily: widget.fontFamily,
                     fontWeight: FontWeight.bold,
-                    fontSize: 13.5 * widget.appFontScale,
+                    fontSize: 13 * effectiveFontScale,
                     color: textPrimary,
                   ),
                 ),
@@ -950,7 +1252,7 @@ class _NotificationTabState extends State<NotificationTab> {
                       style: TextStyle(
                         fontFamily: widget.fontFamily,
                         fontWeight: FontWeight.bold,
-                        fontSize: 13 * widget.appFontScale,
+                        fontSize: 12.5 * effectiveFontScale,
                         color: textSecondary,
                       ),
                     ),
@@ -972,6 +1274,7 @@ class _NotificationTabState extends State<NotificationTab> {
                   label: 'الورد المختار',
                   bg: navyField,
                   borderColor: Colors.white.withOpacity(0.14),
+                  fontScale: effectiveFontScale,
                   child: DropdownButton<String>(
                     value: safeWird,
                     isExpanded: true,
@@ -979,7 +1282,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     dropdownColor: navyField,
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
-                      fontSize: 13.5 * widget.appFontScale,
+                      fontSize: 13 * effectiveFontScale,
                       color: textPrimary,
                     ),
                     items: allWirds
@@ -1013,7 +1316,8 @@ class _NotificationTabState extends State<NotificationTab> {
                     ),
                   ),
                   onPressed: () => widget.onTriggerPrimarySimulation(
-                    title: 'إشعار الورد (مهلة ${cfg.wirdDisplaySeconds}ث)',
+                    title:
+                        'الورد • متبقي ${cfg.wirdRemainingCount} من ${cfg.wirdTargetCount}',
                     body: safeWird,
                     isWird: true,
                     durationSeconds: cfg.wirdDisplaySeconds,
@@ -1032,7 +1336,7 @@ class _NotificationTabState extends State<NotificationTab> {
           ),
           const SizedBox(height: 14),
 
-          // ==================== رابعاً: التحكم بالأذان ====================
+          // ==================== التحكم بالأذان ====================
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -1048,7 +1352,7 @@ class _NotificationTabState extends State<NotificationTab> {
                   style: TextStyle(
                     fontFamily: widget.fontFamily,
                     fontWeight: FontWeight.bold,
-                    fontSize: 16 * widget.appFontScale,
+                    fontSize: 15 * effectiveFontScale,
                     color: textPrimary,
                   ),
                 ),
@@ -1114,7 +1418,7 @@ class _NotificationTabState extends State<NotificationTab> {
                               style: TextStyle(
                                 fontFamily: widget.fontFamily,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 14.5 * widget.appFontScale,
+                                fontSize: 14 * effectiveFontScale,
                                 color: textPrimary,
                               ),
                             ),
@@ -1122,7 +1426,7 @@ class _NotificationTabState extends State<NotificationTab> {
                               'الوقت: ${_formatClock12(nextPrayer.$2)} • ${nextPrayer.$3}',
                               style: TextStyle(
                                 fontFamily: widget.fontFamily,
-                                fontSize: 12.5 * widget.appFontScale,
+                                fontSize: 12 * effectiveFontScale,
                                 color: accent,
                               ),
                             ),
@@ -1190,7 +1494,7 @@ class _NotificationTabState extends State<NotificationTab> {
                                   : 'ملف الأذان: $_activeAdhanSourceLabel',
                               style: TextStyle(
                                 fontFamily: widget.fontFamily,
-                                fontSize: 12 * widget.appFontScale,
+                                fontSize: 12 * effectiveFontScale,
                                 color: textPrimary,
                               ),
                             ),
@@ -1247,6 +1551,7 @@ class _NotificationTabState extends State<NotificationTab> {
     required String label,
     required Color bg,
     required Color borderColor,
+    required double fontScale,
     required Widget child,
   }) {
     return Container(
@@ -1263,7 +1568,7 @@ class _NotificationTabState extends State<NotificationTab> {
             label,
             style: TextStyle(
               fontFamily: widget.fontFamily,
-              fontSize: 11.5 * widget.appFontScale,
+              fontSize: 11.5 * fontScale,
               color: const Color(0xFF9FB0C9),
             ),
           ),
