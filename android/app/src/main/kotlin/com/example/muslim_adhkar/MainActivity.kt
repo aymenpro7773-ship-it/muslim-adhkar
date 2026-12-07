@@ -33,7 +33,11 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
-                "showFloatingDhikr", "showAdhanOverlay", "showFloatingAdhan", "showOverlayAlert" -> {
+                "showPrimaryNotification",
+                "showFloatingDhikr",
+                "showAdhanOverlay",
+                "showFloatingAdhan",
+                "showOverlayAlert" -> {
                     val args = call.arguments as? Map<*, *>
                     if (args == null) {
                         result.error(
@@ -54,7 +58,11 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
-                "hideFloatingDhikr", "hideOverlay", "stopOverlayService", "hideAdhanOverlay", "hideFloatingAdhan" -> {
+                "hideFloatingDhikr",
+                "hideOverlay",
+                "stopOverlayService",
+                "hideAdhanOverlay",
+                "hideFloatingAdhan" -> {
                     hideFloatingService()
                     pendingOverlay = null
                     result.success(true)
@@ -172,27 +180,75 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun resolveColorsFromName(colorName: String): IntArray {
+        return when (colorName) {
+            "زمردي" -> intArrayOf(
+                0xFF10B981.toInt(),
+                0xFFFFFFFF.toInt(),
+                0xFF10B981.toInt(),
+                0xFF062E22.toInt()
+            )
+            "فيروزي" -> intArrayOf(
+                0xFF14B8A6.toInt(),
+                0xFFFFFFFF.toInt(),
+                0xFF2DD4BF.toInt(),
+                0xFF0F2926.toInt()
+            )
+            "كحلي" -> intArrayOf(
+                0xFF2563EB.toInt(),
+                0xFFFFFFFF.toInt(),
+                0xFF3B82F6.toInt(),
+                0xFF0F172A.toInt()
+            )
+            else -> intArrayOf(
+                0xFFF59E0B.toInt(),
+                0xFFFFFFFF.toInt(),
+                0xFFF5B014.toInt(),
+                0xFF1E1B12.toInt()
+            )
+        }
+    }
+
     private fun showFloatingService(args: Map<*, *>) {
+        val colorName = args["colorName"]?.toString() ?: "ذهبي"
+        val palette = resolveColorsFromName(colorName)
+
+        val rawScale = (args["sizeScale"] as? Number)?.toDouble()
+            ?: (args["scale"] as? Number)?.toDouble()
+            ?: 1.0
+
         val intent = Intent(this, DhikrOverlayService::class.java).apply {
             action = DhikrOverlayService.ACTION_SHOW
             putExtra("title", args["title"]?.toString() ?: "ذكر الله")
             putExtra("body", args["body"]?.toString() ?: "")
+            putExtra("shapeIndex", (args["shapeIndex"] as? Number)?.toInt() ?: 0)
+            putExtra("placement", args["placement"]?.toString() ?: "وسط الشاشة")
+            putExtra("colorName", colorName)
+            putExtra("iconShapeName", args["iconShapeName"]?.toString() ?: "هلال")
+            putExtra("fontFamily", args["fontFamily"]?.toString() ?: "Amiri")
+            putExtra("scale", rawScale)
+            putExtra(
+                "showOrnaments",
+                (args["decoration"] as? Boolean)
+                    ?: (args["showOrnaments"] as? Boolean)
+                    ?: true
+            )
+            putExtra("allowLater", (args["isWird"] as? Boolean) ?: (args["allowLater"] as? Boolean) ?: false)
             putExtra(
                 "primaryColor",
-                (args["primaryColor"] as? Number)?.toInt() ?: 0xFF0F766E.toInt()
+                (args["primaryColor"] as? Number)?.toInt() ?: palette[0]
             )
             putExtra(
                 "surfaceColor",
-                (args["surfaceColor"] as? Number)?.toInt()
-                    ?: android.graphics.Color.WHITE
+                (args["surfaceColor"] as? Number)?.toInt() ?: palette[1]
             )
             putExtra(
                 "borderColor",
-                (args["borderColor"] as? Number)?.toInt() ?: 0xFF2DD4BF.toInt()
+                (args["borderColor"] as? Number)?.toInt() ?: palette[2]
             )
             putExtra(
                 "textColor",
-                (args["textColor"] as? Number)?.toInt() ?: 0xFF102A27.toInt()
+                (args["textColor"] as? Number)?.toInt() ?: palette[3]
             )
         }
 
