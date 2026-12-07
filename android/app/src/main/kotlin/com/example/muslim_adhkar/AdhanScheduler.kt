@@ -100,7 +100,6 @@ object AdhanScheduler {
         index: Int,
         prayer: Prayer
     ): PendingIntent {
-
         val intent = Intent(
             context,
             AdhanAlarmReceiver::class.java
@@ -141,7 +140,7 @@ object AdhanScheduler {
                     pendingIntent
                 )
             }
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 time,
@@ -199,14 +198,10 @@ object AdhanScheduler {
 
         return data.split(";").mapNotNull { item ->
             val parts = item.split(",")
-
             if (parts.size != 3) return@mapNotNull null
 
-            val hour = parts[1].toIntOrNull()
-                ?: return@mapNotNull null
-
-            val minute = parts[2].toIntOrNull()
-                ?: return@mapNotNull null
+            val hour = parts[1].toIntOrNull() ?: return@mapNotNull null
+            val minute = parts[2].toIntOrNull() ?: return@mapNotNull null
 
             if (hour !in 0..23 || minute !in 0..59) {
                 return@mapNotNull null
