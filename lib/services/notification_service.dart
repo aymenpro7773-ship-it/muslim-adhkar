@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -444,6 +445,20 @@ class ActiveDhikrAlert {
   }
 }
 
+class ExternalAudioSession {
+  final String title;
+  final String? assetPath;
+  final String? url;
+  final bool isPlaying;
+
+  const ExternalAudioSession({
+    required this.title,
+    this.assetPath,
+    this.url,
+    required this.isPlaying,
+  });
+}
+
 class NotificationService {
   NotificationService._();
 
@@ -454,6 +469,10 @@ class NotificationService {
   static const MethodChannel _adhanChannel =
       MethodChannel('muslim_adhkar/adhan_channel');
 
+  static final AudioPlayer _externalAudioPlayer = AudioPlayer();
+  static ExternalAudioSession? _currentAudioSession;
+  static StreamSubscription<PlayerState>? _playerStateSub;
+
   static bool _initialized = false;
   static bool _isRescheduling = false;
 
@@ -461,6 +480,7 @@ class NotificationService {
   static const String _wirdChannelId = 'azkari_wird_channel_v3';
   static const String _periodicChannelId = 'azkari_periodic_channel_v3';
   static const String _prayerChannelId = 'azkari_prayer_channel_v3';
+  static const String _mediaPlayerChannelId = 'azkari_media_player_channel_v1';
 
   static const int _morningId = 101;
   static const int _eveningId = 102;
@@ -468,6 +488,7 @@ class NotificationService {
   static const int _wirdCountdownNotifId = 151;
   static const int _periodicBaseId = 300;
   static const int _prayerBaseId = 500;
+  static const int _mediaPlayerNotifId = 808;
   static const int _testNotifId = 999;
 
   static const String _wirdStateKey = 'wird_countdown_state_v2';
@@ -513,6 +534,9 @@ class NotificationService {
   static final StreamController<AzkariSettingsConfig>
       _settingsStreamController =
       StreamController<AzkariSettingsConfig>.broadcast();
+  static final StreamController<ExternalAudioSession?>
+      _audioSessionController =
+      StreamController<ExternalAudioSession?>.broadcast();
 
   static Stream<ActiveDhikrAlert?> get activeAlertStream =>
       _alertStreamController.stream;
@@ -523,6 +547,10 @@ class NotificationService {
       _settingsStreamController.stream;
   static Stream<AzkariSettingsConfig> get appearanceStream =>
       _settingsStreamController.stream;
+  static Stream<ExternalAudioSession?> get audioSessionStream =>
+      _audioSessionController.stream;
+
+  static ExternalAudioSession? get currentAudioSession => _currentAudioSession;
 
   static void Function(String routeName)? onNavigateToRoute;
   static ActiveDhikrAlert? _currentAlert;
@@ -631,6 +659,8 @@ class NotificationService {
       onNavigateToRoute = onNavigate;
     }
 
+    _bindExternalAudioPlayer();
+
     if (!_initialized) {
       tz.initializeTimeZones();
       try {
@@ -701,6 +731,16 @@ class NotificationService {
             playSound: true,
           ),
         );
+        await androidPlugin.createNotificationChannel(
+          const AndroidNotificationChannel(
+            _mediaPlayerChannelId,
+            'مشغّل الصوت الخارجي',
+            description: 'إشعار التحكم بالصوت وإيقافه خارج التطبيق',
+            importance: Importance.low,
+            playSound: false,
+            showBadge: false,
+          ),
+        );
       }
 
       _initialized = true;
@@ -710,13 +750,196 @@ class NotificationService {
     await rescheduleAll();
   }
 
+  static void _bindExternalAudioPlayer() {
+    _playerStateSub ??= _externalAudioPlayer.onPlayerStateChanged.listen(
+      (PlayerState state) async {
+        if (state == PlayerState.completed || state == PlayerState.stopped) {
+          _currentAudioSession = null;
+          if (!_audioSessionController.isClosed) {
+            _audioSessionController.add(null);
+          }
+          await _cancelMediaPlayerNotification();
+        } else if (state == PlayerState.playing && _currentAudioSession != null) {
+          _currentAudioSession = ExternalAudioSession(
+            title: _currentAudioSession!.title,
+            assetPath: _currentAudioSession!.assetPath,
+            url: _currentAudioSession!.url,
+            isPlaying: true,
+          );
+          if (!_audioSessionController.isClosed) {
+            _audioSessionController.add(_currentAudioSession);
+          }
+          await _showMediaPlayerNotification(
+            title: _currentAudioSession!.title,
+            isPlaying: true,
+          );
+        } else if (state == PlayerState.paused && _currentAudioSession != null) {
+          _currentAudioSession = ExternalAudioSession(
+            title: _currentAudioSession!.title,
+            assetPath: _currentAudioSession!.assetPath,
+            url: _currentAudioSession!.url,
+            isPlaying: false,
+          );
+          if (!_audioSessionController.isClosed) {
+            _audioSessionController.add(_currentAudioSession);
+          }
+          await _showMediaPlayerNotification(
+            title: _currentAudioSession!.title,
+            isPlaying: false,
+          );
+        }
+      },
+    );
+  }
+
+  static Future<void> playAudioTrack({
+    required String title,
+    String? assetPath,
+    String? url,
+  }) async {
+    if (!_initialized) await init();
+
+    try {
+      await _externalAudioPlayer.stop();
+      await _externalAudioPlayer.setReleaseMode(ReleaseMode.stop);
+      await _externalAudioPlayer.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: true,
+            stayAwake: true,
+            contentType: AndroidContentType.music,
+            usageType: AndroidUsageType.media,
+            audioFocus: AndroidAudioFocus.gain,
+          ),
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.playback,
+            options: const {
+              AVAudioSessionOptions.defaultToSpeaker,
+              AVAudioSessionOptions.mixWithOthers,
+            },
+          ),
+        ),
+      );
+
+      _currentAudioSession = ExternalAudioSession(
+        title: title,
+        assetPath: assetPath,
+        url: url,
+        isPlaying: true,
+      );
+      if (!_audioSessionController.isClosed) {
+        _audioSessionController.add(_currentAudioSession);
+      }
+
+      await _showMediaPlayerNotification(title: title, isPlaying: true);
+
+      if (assetPath != null && assetPath.trim().isNotEmpty) {
+        final normalizedAsset = assetPath.startsWith('assets/')
+            ? assetPath.replaceFirst('assets/', '')
+            : assetPath;
+        await _externalAudioPlayer.play(AssetSource(normalizedAsset));
+      } else if (url != null && url.trim().isNotEmpty) {
+        await _externalAudioPlayer.play(UrlSource(url.trim()));
+      }
+    } catch (e) {
+      debugPrint('External audio play error: $e');
+      await stopAudioTrack();
+    }
+  }
+
+  static Future<void> pauseOrResumeAudioTrack() async {
+    final session = _currentAudioSession;
+    if (session == null) return;
+
+    try {
+      if (session.isPlaying) {
+        await _externalAudioPlayer.pause();
+      } else {
+        await _externalAudioPlayer.resume();
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> stopAudioTrack() async {
+    try {
+      await _externalAudioPlayer.stop();
+    } catch (_) {}
+    _currentAudioSession = null;
+    if (!_audioSessionController.isClosed) {
+      _audioSessionController.add(null);
+    }
+    await _cancelMediaPlayerNotification();
+  }
+
+  static Future<void> _showMediaPlayerNotification({
+    required String title,
+    required bool isPlaying,
+  }) async {
+    if (!_initialized) return;
+
+    final AndroidNotificationDetails details = AndroidNotificationDetails(
+      _mediaPlayerChannelId,
+      'مشغّل الصوت الخارجي',
+      channelDescription: 'إشعار التحكم بالصوت وإيقافه خارج التطبيق',
+      importance: Importance.low,
+      priority: Priority.low,
+      ongoing: true,
+      autoCancel: false,
+      showWhen: false,
+      actions: <AndroidNotificationAction>[
+        AndroidNotificationAction(
+          'toggle_audio',
+          isPlaying ? 'إيقاف مؤقت' : 'استئناف',
+        ),
+        const AndroidNotificationAction(
+          'stop_audio',
+          'إيقاف',
+        ),
+      ],
+    );
+
+    try {
+      await _plugin.show(
+        _mediaPlayerNotifId,
+        title,
+        isPlaying ? 'جاري التشغيل في الخلفية' : 'متوقف مؤقتاً',
+        NotificationDetails(android: details),
+        payload: 'audio_player',
+      );
+    } catch (_) {}
+  }
+
+  static Future<void> _cancelMediaPlayerNotification() async {
+    try {
+      await _plugin.cancel(_mediaPlayerNotifId);
+    } catch (_) {}
+  }
+
   @pragma('vm:entry-point')
   static void _handleBackgroundNotificationResponse(
-      NotificationResponse response) {}
+    NotificationResponse response,
+  ) {
+    if (response.actionId == 'stop_audio') {
+      _externalAudioPlayer.stop();
+      _plugin.cancel(_mediaPlayerNotifId);
+    }
+  }
 
   static void _handleNotificationResponse(NotificationResponse response) {
+    final String actionId = response.actionId ?? '';
     final String payload = response.payload ?? '';
-    if (response.actionId == 'later_wird' || payload == 'later_wird') {
+
+    if (actionId == 'stop_audio') {
+      stopAudioTrack();
+      return;
+    }
+
+    if (actionId == 'toggle_audio') {
+      pauseOrResumeAudioTrack();
+      return;
+    }
+
+    if (actionId == 'later_wird' || payload == 'later_wird') {
       snoozeWirdReminder(minutes: 15);
       return;
     }
@@ -1278,7 +1501,6 @@ class NotificationService {
     );
   }
 
-  /// يقرأ فقط الأذكار المختارة/المضافة من المستخدم في "أذكاري" دون أي قائمة احتياطية عشوائية.
   static Future<List<String>> _loadMyAdhkarPool() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final List<String> pool = [];
