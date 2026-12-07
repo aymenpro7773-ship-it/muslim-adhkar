@@ -1378,7 +1378,7 @@ class NotificationService {
     }
 
     int idx = 0;
-    final List> nativePrayers = [];
+    final List<Map<String, dynamic>> nativePrayers = [];
 
     for (final entry in prayerTimes.entries) {
       final String prayerName = entry.key;
