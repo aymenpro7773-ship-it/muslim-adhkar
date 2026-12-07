@@ -187,7 +187,7 @@ class AdhkarBundleRepository {
         id: item.id,
         category: 'أذكاري',
         text: item.text,
-        count: item.count: 1,
+        count:1,
         reward: item.reward,
         audioUrl: item.audioUrl,
         isCustom: item.isCustom,
