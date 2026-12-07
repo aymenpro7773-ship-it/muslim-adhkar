@@ -11,7 +11,8 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
 
-    private val channelName = "muslim_adhkar/overlay_channel"
+    private val overlayChannel = "muslim_adhkar/overlay_channel"
+    private val adhanChannel = "muslim_adhkar/adhan_channel"
 
     private var pendingOverlay: Map<*, *>? = null
 
@@ -20,11 +21,10 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            channelName
+            overlayChannel
         ).setMethodCallHandler { call, result ->
 
             when (call.method) {
-
                 "requestOverlayPermission" -> {
                     if (hasOverlayPermission()) {
                         result.success(true)
@@ -59,6 +59,68 @@ class MainActivity : FlutterActivity() {
                 "hideFloatingDhikr" -> {
                     hideFloatingService()
                     pendingOverlay = null
+                    result.success(true)
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            adhanChannel
+        ).setMethodCallHandler { call, result ->
+
+            when (call.method) {
+
+                "playAdhan" -> {
+                    val prayerName =
+                        call.argument<String>("prayerName") ?: "الصلاة"
+
+                    val prayerTime =
+                        call.argument<String>("prayerTime") ?: ""
+
+                    val intent = Intent(
+                        this,
+                        AdhanPlaybackService::class.java
+                    ).apply {
+                        action = AdhanPlaybackService.ACTION_PLAY
+
+                        putExtra(
+                            AdhanPlaybackService.EXTRA_PRAYER_NAME,
+                            prayerName
+                        )
+
+                        putExtra(
+                            AdhanPlaybackService.EXTRA_PRAYER_TIME,
+                            prayerTime
+                        )
+                    }
+
+                    try {
+                        ContextCompat.startForegroundService(
+                            this,
+                            intent
+                        )
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error(
+                            "ADHAN_START_ERROR",
+                            e.message,
+                            null
+                        )
+                    }
+                }
+
+                "stopAdhan" -> {
+                    val intent = Intent(
+                        this,
+                        AdhanPlaybackService::class.java
+                    ).apply {
+                        action = AdhanPlaybackService.ACTION_STOP
+                    }
+
+                    startService(intent)
                     result.success(true)
                 }
 
