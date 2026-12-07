@@ -7,12 +7,16 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.AssetFileDescriptor
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import io.flutter.FlutterInjector
 
 class AdhanPlaybackService : Service() {
 
@@ -28,6 +32,7 @@ class AdhanPlaybackService : Service() {
     }
 
     private var mediaPlayer: MediaPlayer? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -36,9 +41,7 @@ class AdhanPlaybackService : Service() {
         flags: Int,
         startId: Int
     ): Int {
-
         when (intent?.action) {
-
             ACTION_STOP -> {
                 stopAdhan()
                 return START_NOT_STICKY
@@ -47,28 +50,37 @@ class AdhanPlaybackService : Service() {
             ACTION_PLAY -> {
                 val prayerName =
                     intent.getStringExtra(EXTRA_PRAYER_NAME) ?: "الصلاة"
-
                 val prayerTime =
                     intent.getStringExtra(EXTRA_PRAYER_TIME) ?: ""
-
                 startAdhan(prayerName, prayerTime)
             }
         }
-
         return START_NOT_STICKY
+    }
+
+    private fun openAdhanAssetDescriptor(): AssetFileDescriptor? {
+        val loader = FlutterInjector.instance().flutterLoader()
+        val candidates = listOf(
+            loader.getLookupKeyForAsset("assets/audio/adhan_call.mp3"),
+            "flutter_assets/assets/audio/adhan_call.mp3",
+            "assets/audio/adhan_call.mp3"
+        )
+        for (path in candidates) {
+            try {
+                return assets.openFd(path)
+            } catch (_: Exception) {
+            }
+        }
+        return null
     }
 
     private fun startAdhan(
         prayerName: String,
         prayerTime: String
     ) {
-
         createNotificationChannel()
 
-        val notification = createNotification(
-            prayerName,
-            prayerTime
-        )
+        val notification = createNotification(prayerName, prayerTime)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -85,43 +97,49 @@ class AdhanPlaybackService : Service() {
 
         stopPlayer()
 
+        val descriptor = openAdhanAssetDescriptor()
+        if (descriptor == null) {
+            mainHandler.post {
+                Toast.makeText(
+                    applicationContext,
+                    "تعذر العثور على ملف صوت الأذان (assets/audio/adhan_call.mp3)",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            stopAdhan()
+            return
+        }
+
         try {
-            val assetPath = "flutter_assets/assets/audio/adhan_call.mp3"
-
-            val descriptor = assets.openFd(assetPath)
-
             mediaPlayer = MediaPlayer().apply {
-
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
-
                 setDataSource(
                     descriptor.fileDescriptor,
                     descriptor.startOffset,
                     descriptor.length
                 )
-
                 setOnCompletionListener {
                     stopAdhan()
                 }
-
                 setOnErrorListener { _, _, _ ->
                     stopAdhan()
                     true
                 }
-
                 prepare()
                 start()
             }
-
-            descriptor.close()
-
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             stopAdhan()
+        } finally {
+            try {
+                descriptor.close()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -129,11 +147,7 @@ class AdhanPlaybackService : Service() {
         prayerName: String,
         prayerTime: String
     ): Notification {
-
-        val stopIntent = Intent(
-            this,
-            AdhanPlaybackService::class.java
-        ).apply {
+        val stopIntent = Intent(this, AdhanPlaybackService::class.java).apply {
             action = ACTION_STOP
         }
 
@@ -141,21 +155,16 @@ class AdhanPlaybackService : Service() {
             this,
             7302,
             stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val openIntent = packageManager.getLaunchIntentForPackage(
-            packageName
-        )
-
+        val openIntent = packageManager.getLaunchIntentForPackage(packageName)
         val openPendingIntent = openIntent?.let {
             PendingIntent.getActivity(
                 this,
                 7303,
                 it,
-                PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
 
@@ -163,10 +172,8 @@ class AdhanPlaybackService : Service() {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("حان الآن موعد أذان $prayerName")
             .setContentText(
-                if (prayerTime.isNotEmpty())
-                    "وقت الصلاة: $prayerTime"
-                else
-                    "حان وقت الصلاة"
+                if (prayerTime.isNotEmpty()) "وقت الصلاة: $prayerTime"
+                else "حان وقت الصلاة"
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -187,9 +194,7 @@ class AdhanPlaybackService : Service() {
     }
 
     private fun createNotificationChannel() {
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "أذان الصلاة",
@@ -200,9 +205,7 @@ class AdhanPlaybackService : Service() {
                 enableVibration(true)
             }
 
-            val manager =
-                getSystemService(NotificationManager::class.java)
-
+            val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
         }
     }
@@ -212,23 +215,17 @@ class AdhanPlaybackService : Service() {
             mediaPlayer?.stop()
         } catch (_: Exception) {
         }
-
         try {
             mediaPlayer?.release()
         } catch (_: Exception) {
         }
-
         mediaPlayer = null
     }
 
     private fun stopAdhan() {
         stopPlayer()
-
-        val manager =
-            getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         manager.cancel(NOTIFICATION_ID)
-
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
