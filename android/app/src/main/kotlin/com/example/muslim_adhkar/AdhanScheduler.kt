@@ -17,22 +17,9 @@ object AdhanScheduler {
 
     private const val PREFS = "adhan_schedule"
     private const val KEY_PRAYERS = "prayers"
-
     private const val REQUEST_CODE_BASE = 8500
 
-    private val prayerNames = listOf(
-        "الفجر",
-        "الظهر",
-        "العصر",
-        "المغرب",
-        "العشاء"
-    )
-
-    fun scheduleAll(
-        context: Context,
-        prayers: List<Prayer>
-    ) {
-
+    fun scheduleAll(context: Context, prayers: List<Prayer>) {
         if (prayers.size != 5) return
 
         savePrayers(context, prayers)
@@ -47,10 +34,7 @@ object AdhanScheduler {
         index: Int,
         prayer: Prayer
     ) {
-
-        if (prayer.hour !in 0..23 ||
-            prayer.minute !in 0..59
-        ) return
+        if (prayer.hour !in 0..23 || prayer.minute !in 0..59) return
 
         val alarmManager =
             context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -66,77 +50,26 @@ object AdhanScheduler {
             }
         }
 
-        val intent = Intent(
+        val pendingIntent = createPendingIntent(
             context,
-            AdhanAlarmReceiver::class.java
-        ).apply {
-            putExtra("prayer_name", prayer.name)
-            putExtra(
-                "prayer_time",
-                String.format("%02d:%02d", prayer.hour, prayer.minute)
-            )
-            putExtra("prayer_index", index)
-        }
-
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            REQUEST_CODE_BASE + index,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
+            index,
+            prayer
         )
 
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    calendar.timeInMillis,
-                    pendingIntent
-                )
-            } else {
-                alarmManager.setExact(
-                    AlarmManager.RTC_WAKEUP,
-                    calendar.timeInMillis,
-                    pendingIntent
-                )
-            }
-        } catch (e: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                calendar.timeInMillis,
-                pendingIntent
-            )
-        }
+        setAlarm(
+            alarmManager,
+            calendar.timeInMillis,
+            pendingIntent
+        )
     }
 
-    fun scheduleNextDay(
-        context: Context,
-        prayerIndex: Int
-    ) {
-
+    fun scheduleNextDay(context: Context, prayerIndex: Int) {
         if (prayerIndex !in 0..4) return
 
         val prayers = loadSavedPrayers(context)
-
         if (prayers.size != 5) return
 
         val prayer = prayers[prayerIndex]
-
-        schedulePrayerForTomorrow(
-            context,
-            prayerIndex,
-            prayer
-        )
-    }
-
-    private fun schedulePrayerForTomorrow(
-        context: Context,
-        index: Int,
-        prayer: Prayer
-    ) {
-
-        val alarmManager =
-            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         val calendar = Calendar.getInstance().apply {
             add(Calendar.DAY_OF_YEAR, 1)
@@ -146,6 +79,28 @@ object AdhanScheduler {
             set(Calendar.MILLISECOND, 0)
         }
 
+        val alarmManager =
+            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+        val pendingIntent = createPendingIntent(
+            context,
+            prayerIndex,
+            prayer
+        )
+
+        setAlarm(
+            alarmManager,
+            calendar.timeInMillis,
+            pendingIntent
+        )
+    }
+
+    private fun createPendingIntent(
+        context: Context,
+        index: Int,
+        prayer: Prayer
+    ): PendingIntent {
+
         val intent = Intent(
             context,
             AdhanAlarmReceiver::class.java
@@ -158,44 +113,48 @@ object AdhanScheduler {
             putExtra("prayer_index", index)
         }
 
-        val pendingIntent = PendingIntent.getBroadcast(
+        return PendingIntent.getBroadcast(
             context,
             REQUEST_CODE_BASE + index,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or
                 PendingIntent.FLAG_IMMUTABLE
         )
+    }
 
+    private fun setAlarm(
+        alarmManager: AlarmManager,
+        time: Long,
+        pendingIntent: PendingIntent
+    ) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
-                    calendar.timeInMillis,
+                    time,
                     pendingIntent
                 )
             } else {
                 alarmManager.setExact(
                     AlarmManager.RTC_WAKEUP,
-                    calendar.timeInMillis,
+                    time,
                     pendingIntent
                 )
             }
         } catch (e: SecurityException) {
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
-                calendar.timeInMillis,
+                time,
                 pendingIntent
             )
         }
     }
 
     fun cancelAll(context: Context) {
-
         val alarmManager =
             context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         for (index in 0..4) {
-
             val intent = Intent(
                 context,
                 AdhanAlarmReceiver::class.java
@@ -218,7 +177,6 @@ object AdhanScheduler {
         context: Context,
         prayers: List<Prayer>
     ) {
-
         val data = prayers.joinToString(";") {
             "${it.name},${it.hour},${it.minute}"
         }
@@ -231,10 +189,7 @@ object AdhanScheduler {
             .apply()
     }
 
-    fun loadSavedPrayers(
-        context: Context
-    ): List<Prayer> {
-
+    fun loadSavedPrayers(context: Context): List<Prayer> {
         val data = context.getSharedPreferences(
             PREFS,
             Context.MODE_PRIVATE
@@ -243,7 +198,6 @@ object AdhanScheduler {
         if (data.isEmpty()) return emptyList()
 
         return data.split(";").mapNotNull { item ->
-
             val parts = item.split(",")
 
             if (parts.size != 3) return@mapNotNull null
