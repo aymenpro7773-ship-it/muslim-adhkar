@@ -557,33 +557,107 @@ class NotificationService {
     removeSettingsListener(listener);
   }
 
+  // طلب صلاحية الظهور فوق التطبيقات مع إظهار أي خطأ بدلاً من تجاهله بصمت.
   static Future<void> requestOverlayPermission() async {
     try {
-      await _overlayChannel.invokeMethod('requestOverlayPermission');
-    } catch (_) {}
+      await _overlayChannel.invokeMethod<void>(
+        'requestOverlayPermission',
+      );
+    } on PlatformException catch (e) {
+      debugPrint(
+        'Overlay permission error: ${e.code} - ${e.message}',
+      );
+    } on MissingPluginException catch (e) {
+      debugPrint('Overlay channel is not implemented: $e');
+    } catch (e) {
+      debugPrint('Unexpected overlay permission error: $e');
+    }
   }
 
+  // إرسال جميع إعدادات البطاقة إلى Android Native Overlay.
   static Future<void> pushNativeFloatingOverlay(
     ActiveDhikrAlert alert,
     AzkariSettingsConfig config,
   ) async {
     if (!config.showAboveApps) return;
-    final palette = NotificationPalette.fromConfig(config);
+
+    final NotificationPalette palette =
+        NotificationPalette.fromConfig(config);
+
     try {
-      await _overlayChannel.invokeMethod('showFloatingDhikr', {
+      final Map<String, dynamic> overlayData = {
+        // محتوى البطاقة
+        'id': alert.id,
         'title': alert.title,
         'body': alert.body,
+        'categoryTitle': alert.categoryTitle,
+        'routeTarget': alert.routeTarget,
+
+        // بيانات الورد
         'remainingCount': alert.remainingWird ?? 0,
+        'targetCount': alert.targetWird ?? 0,
+        'allowLater': alert.allowLater,
+        'dismissOnTap': alert.dismissOnTap,
+
+        // الألوان
         'primaryColor': palette.primaryColor.value,
+        'secondaryColor': palette.secondaryColor.value,
         'surfaceColor': palette.surfaceStart.value,
+        'surfaceStartColor': palette.surfaceStart.value,
+        'surfaceEndColor': palette.surfaceEnd.value,
         'borderColor': palette.borderColor.value,
         'textColor': palette.textColor.value,
-        'fontFamily': config.fontFamily,
+        'mutedTextColor': palette.mutedTextColor.value,
+        'badgeBgColor': palette.badgeBg.value,
+        'badgeTextColor': palette.badgeText.value,
+
+        // معلومات التصميم
+        'stylePreset': config.stylePreset.name,
+        'styleLabel': palette.styleLabel,
+        'ornamentGlyph': palette.ornamentGlyph,
+        'showOrnaments': config.showOrnaments,
+
+        // حجم البطاقة
+        'cardSize': config.cardSize.name,
+        'cardScaleFactor': config.cardScaleFactor,
+        'appFontScale': config.appFontScale,
         'scaleFactor': config.cardScaleFactor * config.appFontScale,
+
+        // الخط
+        'fontFamily': config.fontFamily,
+
+        // موضع البطاقة
         'anchor': config.anchorPosition.name,
         'side': config.sideAlignment.name,
-      });
-    } catch (_) {}
+        'useCustomAlignment': config.useCustomAlignment,
+        'customAlignmentX': config.customAlignmentX,
+        'customAlignmentY': config.customAlignmentY,
+
+        // خيارات العرض
+        'showAboveApps': config.showAboveApps,
+      };
+
+      await _overlayChannel.invokeMethod<void>(
+        'showFloatingDhikr',
+        overlayData,
+      );
+
+      debugPrint(
+        'Floating Dhikr overlay request sent: ${alert.id}',
+      );
+    } on PlatformException catch (e) {
+      debugPrint(
+        'Floating overlay platform error: ${e.code} - ${e.message}',
+      );
+    } on MissingPluginException catch (e) {
+      debugPrint(
+        'Floating overlay method not implemented: $e',
+      );
+    } catch (e) {
+      debugPrint(
+        'Unexpected floating overlay error: $e',
+      );
+    }
   }
 
   static Future<void> init({
