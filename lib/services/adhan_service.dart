@@ -392,7 +392,8 @@ class AdhanNotificationController with WidgetsBindingObserver {
     final args = <String, dynamic>{
       'id': payload.id,
       'prayerName': payload.prayerName,
-      'title': 'حان الآن موعد أذان ${payload.prayerName} (${payload.scheduledTimeLabel})',
+      'title':
+          'حان الآن موعد أذان ${payload.prayerName} (${payload.scheduledTimeLabel})',
       'body': '${payload.rewardText}\n\n${payload.sunnahDhikrText}',
       'scheduledTimeLabel': payload.scheduledTimeLabel,
       'rewardText': payload.rewardText,
