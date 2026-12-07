@@ -530,7 +530,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       await NotificationService.playAudioTrack(
         title: spec.audioTitle!,
         assetPath: (overrideUrl == null || overrideUrl.isEmpty)
-            ? spec.localAudioAsset
+            overrideUrl ?? ''
+
             : null,
         url: (overrideUrl != null && overrideUrl.isNotEmpty)
             ? overrideUrl
