@@ -462,7 +462,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
     }
 
     _entriesByFileKey.forEach((key, list) {
-      final serializedItems = >[];
+      final List> nativePrayers = [];
+
 
       for (final entry in list) {
         if (entry.id.startsWith('custom_')) {
