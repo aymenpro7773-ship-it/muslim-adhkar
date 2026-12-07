@@ -391,7 +391,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 end: Alignment.bottomRight,
                 colors: [primaryCircleColor, secondaryCircleColor],
               ),
-              border: _appSettings.showOrnaments
+              border: _appSettings.showOrnamentation
+
                   ? Border.all(color: const Color(0xFFFDE68A), width: 3)
                   : Border.all(color: Colors.white70, width: 1.5),
               boxShadow: [
