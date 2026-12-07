@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'notification_service.dart';
-
 class PrayerSlot {
   final String prayerName;
   final TimeOfDay time;
@@ -116,7 +114,6 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static const String _adhanDisabledPrayersKey =
       'azkari_adhan_disabled_prayers_v1';
   static const String _adhanAudioEnabledKey = 'azkari_adhan_audio_enabled_v1';
-  static const String _cachedPrayersKey = 'azkari_cached_prayer_slots_v1';
 
   static const MethodChannel _platformChannel =
       MethodChannel('muslim_adhkar/overlay_channel');
@@ -131,7 +128,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static String? _lastTriggeredSlotKey;
   static AdhanAlertPayload? _currentAlert;
   static PrayerTimesLoader? _loadPrayerTimesProvider;
-  static List<PrayerSlot> _latestSlots = const [];
+  static List<PrayerSlot> _liveSlots = const [];
   static bool _observerRegistered = false;
 
   static Stream<AdhanAlertPayload?> get activeAlertStream =>
@@ -142,78 +139,21 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static String _format24(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-  static Future<void> _cacheAndSyncPrayerSlots(List<PrayerSlot> slots) async {
-    if (slots.isEmpty) return;
-    _latestSlots = List<PrayerSlot>.from(slots);
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _cachedPrayersKey,
-      jsonEncode(
-        slots
-            .map(
-              (s) => {
-                'name': s.prayerName,
-                'hour': s.time.hour,
-                'minute': s.time.minute,
-              },
-            )
-            .toList(),
-      ),
-    );
-
-    final master = await isMasterEnabled();
-    final disabled = await getDisabledPrayers();
-    final Map<String, TimeOfDay> mapForService = {};
-    for (final s in slots) {
-      if (master && !disabled.contains(s.prayerName)) {
-        mapForService[s.prayerName] = s.time;
+  static Future<List<PrayerSlot>> _resolveDynamicSlots([
+    List<PrayerSlot>? explicitSlots,
+  ]) async {
+    if (explicitSlots != null && explicitSlots.isNotEmpty) {
+      _liveSlots = List<PrayerSlot>.from(explicitSlots);
+      return _liveSlots;
+    }
+    if (_loadPrayerTimesProvider != null) {
+      final loaded = await _loadPrayerTimesProvider!();
+      if (loaded.isNotEmpty) {
+        _liveSlots = List<PrayerSlot>.from(loaded);
+        return _liveSlots;
       }
     }
-    try {
-      await NotificationService.scheduleDailyPrayers(prayerTimes: mapForService);
-    } catch (_) {}
-  }
-
-  static Future<List<PrayerSlot>> _loadCachedOrDefaultSlots() async {
-    if (_latestSlots.isNotEmpty) return _latestSlots;
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_cachedPrayersKey);
-    if (raw != null && raw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is List && decoded.isNotEmpty) {
-          final parsed = <PrayerSlot>[];
-          for (final item in decoded) {
-            if (item is Map) {
-              final name = (item['name'] ?? '').toString().trim();
-              final hour = int.tryParse((item['hour'] ?? '').toString());
-              final minute = int.tryParse((item['minute'] ?? '').toString());
-              if (name.isNotEmpty &&
-                  hour != null &&
-                  minute != null &&
-                  hour >= 0 &&
-                  hour < 24 &&
-                  minute >= 0 &&
-                  minute < 60) {
-                parsed.add(PrayerSlot(name, TimeOfDay(hour: hour, minute: minute)));
-              }
-            }
-          }
-          if (parsed.isNotEmpty) {
-            _latestSlots = parsed;
-            return parsed;
-          }
-        }
-      } catch (_) {}
-    }
-    return const [
-      PrayerSlot('الفجر', TimeOfDay(hour: 5, minute: 0)),
-      PrayerSlot('الظهر', TimeOfDay(hour: 12, minute: 0)),
-      PrayerSlot('العصر', TimeOfDay(hour: 15, minute: 30)),
-      PrayerSlot('المغرب', TimeOfDay(hour: 17, minute: 45)),
-      PrayerSlot('العشاء', TimeOfDay(hour: 19, minute: 0)),
-    ];
+    return _liveSlots;
   }
 
   static Future<bool> isMasterEnabled() async {
@@ -227,16 +167,10 @@ class AdhanNotificationController with WidgetsBindingObserver {
     if (!enabled) {
       await dismissActiveAlert(stopAudio: true);
       try {
-        await NotificationService.scheduleDailyPrayers(prayerTimes: const {});
-      } catch (_) {}
-      try {
         await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
       } catch (_) {}
     } else {
-      final slots = _loadPrayerTimesProvider != null
-          ? await _loadPrayerTimesProvider!()
-          : await _loadCachedOrDefaultSlots();
-      await _cacheAndSyncPrayerSlots(slots);
+      final slots = await _resolveDynamicSlots();
       await _checkAndTriggerDueAdhan(slots);
     }
   }
@@ -280,8 +214,8 @@ class AdhanNotificationController with WidgetsBindingObserver {
     }
     await prefs.setString(
         _adhanDisabledPrayersKey, jsonEncode(disabled.toList()));
-    final slots = await _loadCachedOrDefaultSlots();
-    await _cacheAndSyncPrayerSlots(slots);
+    final slots = await _resolveDynamicSlots();
+    await _checkAndTriggerDueAdhan(slots);
   }
 
   static Future<bool> isPrayerEnabled(String prayerName) async {
@@ -306,17 +240,12 @@ class AdhanNotificationController with WidgetsBindingObserver {
     _backgroundWatchTimer?.cancel();
     _backgroundWatchTimer =
         Timer.periodic(const Duration(seconds: 10), (_) async {
-      final slots = _loadPrayerTimesProvider != null
-          ? await _loadPrayerTimesProvider!()
-          : await _loadCachedOrDefaultSlots();
+      final slots = await _resolveDynamicSlots();
       await _checkAndTriggerDueAdhan(slots);
     });
 
     Future<void>(() async {
-      final slots = _loadPrayerTimesProvider != null
-          ? await _loadPrayerTimesProvider!()
-          : await _loadCachedOrDefaultSlots();
-      await _cacheAndSyncPrayerSlots(slots);
+      final slots = await _resolveDynamicSlots();
       await _checkAndTriggerDueAdhan(slots);
     });
   }
@@ -328,11 +257,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
     if (loadPrayerTimesFn != null) {
       _loadPrayerTimesProvider = loadPrayerTimesFn;
     }
-    final resolvedSlots = slots ??
-        (_loadPrayerTimesProvider != null
-            ? await _loadPrayerTimesProvider!()
-            : await _loadCachedOrDefaultSlots());
-    await _cacheAndSyncPrayerSlots(resolvedSlots);
+    final resolvedSlots = await _resolveDynamicSlots(slots);
     await _checkAndTriggerDueAdhan(resolvedSlots);
   }
 
@@ -349,10 +274,7 @@ class AdhanNotificationController with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       Future<void>(() async {
-        final slots = _loadPrayerTimesProvider != null
-            ? await _loadPrayerTimesProvider!()
-            : await _loadCachedOrDefaultSlots();
-        await _cacheAndSyncPrayerSlots(slots);
+        final slots = await _resolveDynamicSlots();
         await _checkAndTriggerDueAdhan(slots);
       });
     }
@@ -388,7 +310,6 @@ class AdhanNotificationController with WidgetsBindingObserver {
   }
 
   static Future<void> _pushAdhanAboveApps(AdhanAlertPayload payload) async {
-    final cfg = await NotificationService.getSettingsConfig();
     final args = <String, dynamic>{
       'id': payload.id,
       'prayerName': payload.prayerName,
@@ -399,8 +320,6 @@ class AdhanNotificationController with WidgetsBindingObserver {
       'rewardText': payload.rewardText,
       'sunnahDhikrText': payload.sunnahDhikrText,
       'routeTarget': '/qibla',
-      'fontFamily': cfg.fontFamily,
-      'showOrnaments': cfg.showOrnaments,
       'playAudio': payload.playAudio,
     };
 
@@ -540,7 +459,6 @@ class AdhanNotificationController with WidgetsBindingObserver {
 
 class AdhanBannerCard extends StatelessWidget {
   final AdhanAlertPayload alert;
-  final AzkariSettingsConfig? config;
   final VoidCallback onDismissOnly;
   final VoidCallback onDisablePrayer;
   final VoidCallback onOpenTasbihOrDhikr;
@@ -548,7 +466,6 @@ class AdhanBannerCard extends StatelessWidget {
   const AdhanBannerCard({
     super.key,
     required this.alert,
-    this.config,
     required this.onDismissOnly,
     required this.onDisablePrayer,
     required this.onOpenTasbihOrDhikr,
@@ -557,26 +474,22 @@ class AdhanBannerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final cfg = config ?? const AzkariSettingsConfig();
-    final palette = NotificationPalette.fromConfig(cfg);
-    final primary = palette.primaryColor;
+    final primary = theme.colorScheme.primary;
+    final surface = theme.cardColor;
+    final onSurface = theme.colorScheme.onSurface;
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Material(
         elevation: 10,
         borderRadius: BorderRadius.circular(22),
-        color: palette.surfaceStart,
+        color: surface,
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [palette.surfaceStart, palette.surfaceEnd],
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-            ),
+            color: surface,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: palette.borderColor, width: 1.6),
+            border: Border.all(color: primary.withOpacity(0.55), width: 1.6),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -596,16 +509,14 @@ class AdhanBannerCard extends StatelessWidget {
                         Text(
                           'حان الآن موعد أذان ${alert.prayerName} (${alert.scheduledTimeLabel})',
                           style: theme.textTheme.titleMedium?.copyWith(
-                            fontFamily: cfg.fontFamily,
                             fontWeight: FontWeight.bold,
-                            color: palette.textColor,
+                            color: onSurface,
                           ),
                         ),
                         Text(
                           'استعد للصلاة واغتنم أجر الوقت والذكر',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            fontFamily: cfg.fontFamily,
-                            color: palette.mutedTextColor,
+                            color: onSurface.withOpacity(0.75),
                           ),
                         ),
                       ],
@@ -614,8 +525,8 @@ class AdhanBannerCard extends StatelessWidget {
                   IconButton(
                     tooltip: 'إغلاق وإيقاف الصوت',
                     onPressed: onDismissOnly,
-                    icon:
-                        Icon(Icons.close_rounded, color: palette.mutedTextColor),
+                    icon: Icon(Icons.close_rounded,
+                        color: onSurface.withOpacity(0.75)),
                   ),
                 ],
               ),
@@ -632,17 +543,15 @@ class AdhanBannerCard extends StatelessWidget {
                     Text(
                       'فضل الوقت: ${alert.rewardText}',
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontFamily: cfg.fontFamily,
                         fontWeight: FontWeight.w600,
-                        color: palette.textColor,
+                        color: onSurface,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       'ذكر ما بعد الصلاة: ${alert.sunnahDhikrText}',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: cfg.fontFamily,
-                        color: palette.mutedTextColor,
+                        color: onSurface.withOpacity(0.78),
                       ),
                     ),
                   ],
