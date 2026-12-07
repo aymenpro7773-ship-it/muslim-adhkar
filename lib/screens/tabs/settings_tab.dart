@@ -128,12 +128,12 @@ class _SettingsTabState extends State<SettingsTab> {
 
   Future<void> _syncToNotificationService(AppSettingsState st) async {
     try {
-      await NotificationService.hideBlackOverlayCompletely();
       final current = await NotificationService.getSettingsConfig();
       final updated = current.copyWith(
         fontFamily: st.fontFamily,
         appFontScale: st.appFontScale.clamp(0.85, 1.45),
-        cardScaleFactor: st.appFontScale.clamp(0.65, 1.5),
+        // حجم الإشعار مستقل ولا يتغير مع مؤشر حجم الخط
+        cardScaleFactor: current.cardScaleFactor.clamp(0.8, 1.25),
         showOrnaments: st.showOrnamentation,
         soundEnabled: st.notifSoundEnabled,
         vibrationEnabled: st.notifVibrationEnabled,
@@ -144,6 +144,7 @@ class _SettingsTabState extends State<SettingsTab> {
         wirdHour: st.wirdTime.hour,
         wirdMinute: st.wirdTime.minute,
         intervalMinutes: st.repeatIntervalMinutes.clamp(1, 240),
+        prayerTimesReminderEnabled: st.adhanNotificationEnabled,
       );
       await NotificationService.saveSettingsConfig(updated);
     } catch (_) {}
@@ -249,7 +250,6 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Future<void> _requestAccessPermission() async {
-    await NotificationService.hideBlackOverlayCompletely();
     try {
       await _platformChannel.invokeMethod('requestOverlayPermission');
     } catch (_) {
