@@ -527,16 +527,16 @@ class _AdhkarTabState extends State<AdhkarTab> {
       final overrideUrl =
           _customAudioUrlsByFileKey[spec.key];
 
-      await NotificationService.playAudioTrack(
-        title: spec.audioTitle!,
-        assetPath: (overrideUrl == null || overrideUrl.isEmpty)
-            overrideUrl ?? ''
+        await NotificationService.playAudioTrack(
+    title: spec.audioTitle!,
+    assetPath: (overrideUrl == null || overrideUrl.isEmpty)
+        ? (spec.localAudioAsset ?? '')
+        : '',
+    url: (overrideUrl != null && overrideUrl.isNotEmpty)
+        ? overrideUrl
+        : '',
+  );
 
-            : null,
-        url: (overrideUrl != null && overrideUrl.isNotEmpty)
-            ? overrideUrl
-            : null,
-      );
 
       if (!mounted) return;
 
