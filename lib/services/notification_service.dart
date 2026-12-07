@@ -508,26 +508,26 @@ class ActiveDhikrAlert {
   }
 }
 
-class AudioTrackSession {
+class ExternalAudioSession {
   final String id;
   final String title;
   final String assetOrUrl;
   final bool isPlaying;
 
-  const AudioTrackSession({
+  const ExternalAudioSession({
     required this.id,
     required this.title,
     required this.assetOrUrl,
     this.isPlaying = false,
   });
 
-  AudioTrackSession copyWith({
+  ExternalAudioSession copyWith({
     String? id,
     String? title,
     String? assetOrUrl,
     bool? isPlaying,
   }) {
-    return AudioTrackSession(
+    return ExternalAudioSession(
       id: id ?? this.id,
       title: title ?? this.title,
       assetOrUrl: assetOrUrl ?? this.assetOrUrl,
@@ -535,6 +535,8 @@ class AudioTrackSession {
     );
   }
 }
+
+typedef AudioTrackSession = ExternalAudioSession;
 
 class NotificationService {
   NotificationService._();
@@ -550,29 +552,38 @@ class NotificationService {
   static bool _initialized = false;
   static bool _isRescheduling = false;
 
-  static AudioTrackSession? _currentAudioSession;
-  static AudioTrackSession? get currentAudioSession => _currentAudioSession;
+  static ExternalAudioSession? _currentAudioSession;
+  static ExternalAudioSession? get currentAudioSession => _currentAudioSession;
 
-  static final StreamController<AudioTrackSession?> _audioSessionController =
-      StreamController<AudioTrackSession?>.broadcast();
-  static Stream<AudioTrackSession?> get audioSessionStream =>
+  static final StreamController<ExternalAudioSession?>
+      _audioSessionController =
+      StreamController<ExternalAudioSession?>.broadcast();
+  static Stream<ExternalAudioSession?> get audioSessionStream =>
       _audioSessionController.stream;
 
   static Future<void> playAudioTrack({
     String id = 'dhikr_audio',
     String title = 'تلاوة وذكر',
     String assetPath = '',
+    String url = '',
   }) async {
     try {
       await _audioPlayer.stop();
-      if (assetPath.trim().isNotEmpty) {
-        final cleanPath = assetPath.trim().replaceFirst(RegExp(r'^assets/'), '');
-        await _audioPlayer.play(AssetSource(cleanPath));
+      final String resolvedSource = url.trim().isNotEmpty ? url.trim() : assetPath.trim();
+      if (resolvedSource.isNotEmpty) {
+        if (resolvedSource.startsWith('http://') ||
+            resolvedSource.startsWith('https://')) {
+          await _audioPlayer.play(UrlSource(resolvedSource));
+        } else {
+          final cleanPath =
+              resolvedSource.replaceFirst(RegExp(r'^assets/'), '');
+          await _audioPlayer.play(AssetSource(cleanPath));
+        }
       }
-      _currentAudioSession = AudioTrackSession(
+      _currentAudioSession = ExternalAudioSession(
         id: id,
         title: title,
-        assetOrUrl: assetPath,
+        assetOrUrl: resolvedSource,
         isPlaying: true,
       );
       _audioSessionController.add(_currentAudioSession);
@@ -1678,7 +1689,7 @@ class NotificationService {
     }
 
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final List> nativePrayers = [];
+    final List> nativePrayers = >[];
 
     for (final entry in prayerTimes.entries) {
       nativePrayers.add({
