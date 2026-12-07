@@ -116,9 +116,12 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static const String _adhanDisabledPrayersKey =
       'azkari_adhan_disabled_prayers_v1';
   static const String _adhanAudioEnabledKey = 'azkari_adhan_audio_enabled_v1';
+  static const String _cachedPrayersKey = 'azkari_cached_prayer_slots_v1';
 
   static const MethodChannel _platformChannel =
       MethodChannel('muslim_adhkar/overlay_channel');
+  static const MethodChannel _adhanChannel =
+      MethodChannel('muslim_adhkar/adhan_channel');
 
   static final AudioPlayer _player = AudioPlayer();
   static final StreamController<AdhanAlertPayload?> _activeAlertController =
@@ -128,12 +131,90 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static String? _lastTriggeredSlotKey;
   static AdhanAlertPayload? _currentAlert;
   static PrayerTimesLoader? _loadPrayerTimesProvider;
+  static List<PrayerSlot> _latestSlots = const [];
   static bool _observerRegistered = false;
 
   static Stream<AdhanAlertPayload?> get activeAlertStream =>
       _activeAlertController.stream;
 
   static AdhanAlertPayload? get currentAlert => _currentAlert;
+
+  static String _format24(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  static Future<void> _cacheAndSyncPrayerSlots(List<PrayerSlot> slots) async {
+    if (slots.isEmpty) return;
+    _latestSlots = List<PrayerSlot>.from(slots);
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _cachedPrayersKey,
+      jsonEncode(
+        slots
+            .map(
+              (s) => {
+                'name': s.prayerName,
+                'hour': s.time.hour,
+                'minute': s.time.minute,
+              },
+            )
+            .toList(),
+      ),
+    );
+
+    final master = await isMasterEnabled();
+    final disabled = await getDisabledPrayers();
+    final Map<String, TimeOfDay> mapForService = {};
+    for (final s in slots) {
+      if (master && !disabled.contains(s.prayerName)) {
+        mapForService[s.prayerName] = s.time;
+      }
+    }
+    try {
+      await NotificationService.scheduleDailyPrayers(prayerTimes: mapForService);
+    } catch (_) {}
+  }
+
+  static Future<List<PrayerSlot>> _loadCachedOrDefaultSlots() async {
+    if (_latestSlots.isNotEmpty) return _latestSlots;
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_cachedPrayersKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List && decoded.isNotEmpty) {
+          final parsed = <PrayerSlot>[];
+          for (final item in decoded) {
+            if (item is Map) {
+              final name = (item['name'] ?? '').toString().trim();
+              final hour = int.tryParse((item['hour'] ?? '').toString());
+              final minute = int.tryParse((item['minute'] ?? '').toString());
+              if (name.isNotEmpty &&
+                  hour != null &&
+                  minute != null &&
+                  hour >= 0 &&
+                  hour < 24 &&
+                  minute >= 0 &&
+                  minute < 60) {
+                parsed.add(PrayerSlot(name, TimeOfDay(hour: hour, minute: minute)));
+              }
+            }
+          }
+          if (parsed.isNotEmpty) {
+            _latestSlots = parsed;
+            return parsed;
+          }
+        }
+      } catch (_) {}
+    }
+    return const [
+      PrayerSlot('الفجر', TimeOfDay(hour: 5, minute: 0)),
+      PrayerSlot('الظهر', TimeOfDay(hour: 12, minute: 0)),
+      PrayerSlot('العصر', TimeOfDay(hour: 15, minute: 30)),
+      PrayerSlot('المغرب', TimeOfDay(hour: 17, minute: 45)),
+      PrayerSlot('العشاء', TimeOfDay(hour: 19, minute: 0)),
+    ];
+  }
 
   static Future<bool> isMasterEnabled() async {
     final prefs = await SharedPreferences.getInstance();
@@ -143,11 +224,20 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static Future<void> setMasterEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_adhanMasterEnabledKey, enabled);
-    final provider = _loadPrayerTimesProvider;
     if (!enabled) {
       await dismissActiveAlert(stopAudio: true);
-    } else if (provider != null) {
-      await _checkAndTriggerDueAdhan(provider);
+      try {
+        await NotificationService.scheduleDailyPrayers(prayerTimes: const {});
+      } catch (_) {}
+      try {
+        await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
+      } catch (_) {}
+    } else {
+      final slots = _loadPrayerTimesProvider != null
+          ? await _loadPrayerTimesProvider!()
+          : await _loadCachedOrDefaultSlots();
+      await _cacheAndSyncPrayerSlots(slots);
+      await _checkAndTriggerDueAdhan(slots);
     }
   }
 
@@ -190,6 +280,8 @@ class AdhanNotificationController with WidgetsBindingObserver {
     }
     await prefs.setString(
         _adhanDisabledPrayersKey, jsonEncode(disabled.toList()));
+    final slots = await _loadCachedOrDefaultSlots();
+    await _cacheAndSyncPrayerSlots(slots);
   }
 
   static Future<bool> isPrayerEnabled(String prayerName) async {
@@ -202,16 +294,10 @@ class AdhanNotificationController with WidgetsBindingObserver {
   static void startBackgroundWatch({
     PrayerTimesLoader? loadPrayerTimesFn,
   }) {
-    final PrayerTimesLoader loader = loadPrayerTimesFn ??
-        () async => const [
-              PrayerSlot('الفجر', TimeOfDay(hour: 5, minute: 5)),
-              PrayerSlot('الظهر', TimeOfDay(hour: 12, minute: 2)),
-              PrayerSlot('العصر', TimeOfDay(hour: 15, minute: 15)),
-              PrayerSlot('المغرب', TimeOfDay(hour: 17, minute: 36)),
-              PrayerSlot('العشاء', TimeOfDay(hour: 18, minute: 55)),
-            ];
+    if (loadPrayerTimesFn != null) {
+      _loadPrayerTimesProvider = loadPrayerTimesFn;
+    }
 
-    _loadPrayerTimesProvider = loader;
     if (!_observerRegistered) {
       WidgetsBinding.instance.addObserver(instance);
       _observerRegistered = true;
@@ -219,19 +305,35 @@ class AdhanNotificationController with WidgetsBindingObserver {
 
     _backgroundWatchTimer?.cancel();
     _backgroundWatchTimer =
-        Timer.periodic(const Duration(seconds: 15), (_) async {
-      await _checkAndTriggerDueAdhan(loader);
+        Timer.periodic(const Duration(seconds: 10), (_) async {
+      final slots = _loadPrayerTimesProvider != null
+          ? await _loadPrayerTimesProvider!()
+          : await _loadCachedOrDefaultSlots();
+      await _checkAndTriggerDueAdhan(slots);
     });
-    _checkAndTriggerDueAdhan(loader);
+
+    Future<void>(() async {
+      final slots = _loadPrayerTimesProvider != null
+          ? await _loadPrayerTimesProvider!()
+          : await _loadCachedOrDefaultSlots();
+      await _cacheAndSyncPrayerSlots(slots);
+      await _checkAndTriggerDueAdhan(slots);
+    });
   }
 
   static Future<void> syncAndCheckPrayers({
     PrayerTimesLoader? loadPrayerTimesFn,
+    List<PrayerSlot>? slots,
   }) async {
-    final loader = loadPrayerTimesFn ?? _loadPrayerTimesProvider;
-    if (loader == null) return;
-    _loadPrayerTimesProvider = loader;
-    await _checkAndTriggerDueAdhan(loader);
+    if (loadPrayerTimesFn != null) {
+      _loadPrayerTimesProvider = loadPrayerTimesFn;
+    }
+    final resolvedSlots = slots ??
+        (_loadPrayerTimesProvider != null
+            ? await _loadPrayerTimesProvider!()
+            : await _loadCachedOrDefaultSlots());
+    await _cacheAndSyncPrayerSlots(resolvedSlots);
+    await _checkAndTriggerDueAdhan(resolvedSlots);
   }
 
   static void stopBackgroundWatch() {
@@ -245,20 +347,24 @@ class AdhanNotificationController with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final provider = _loadPrayerTimesProvider;
-    if (state == AppLifecycleState.resumed && provider != null) {
-      _checkAndTriggerDueAdhan(provider);
+    if (state == AppLifecycleState.resumed) {
+      Future<void>(() async {
+        final slots = _loadPrayerTimesProvider != null
+            ? await _loadPrayerTimesProvider!()
+            : await _loadCachedOrDefaultSlots();
+        await _cacheAndSyncPrayerSlots(slots);
+        await _checkAndTriggerDueAdhan(slots);
+      });
     }
   }
 
   static Future<void> _checkAndTriggerDueAdhan(
-    PrayerTimesLoader loadPrayerTimesFn,
+    List<PrayerSlot> prayerSlots,
   ) async {
     final masterEnabled = await isMasterEnabled();
     if (!masterEnabled) return;
 
     final now = DateTime.now();
-    final prayerSlots = await loadPrayerTimesFn();
 
     for (final slot in prayerSlots) {
       final prayerName = slot.prayerName;
@@ -272,15 +378,62 @@ class AdhanNotificationController with WidgetsBindingObserver {
         if (!enabledForPrayer) continue;
 
         _lastTriggeredSlotKey = slotKey;
-        final label =
-            '${tod.hour.toString().padLeft(2, '0')}:${tod.minute.toString().padLeft(2, '0')}';
         await triggerAdhanAlert(
           prayerName: prayerName,
-          scheduledTimeLabel: label,
+          scheduledTimeLabel: _format24(tod),
         );
         break;
       }
     }
+  }
+
+  static Future<void> _pushAdhanAboveApps(AdhanAlertPayload payload) async {
+    final cfg = await NotificationService.getSettingsConfig();
+    final args = <String, dynamic>{
+      'id': payload.id,
+      'prayerName': payload.prayerName,
+      'title': 'حان الآن موعد أذان ${payload.prayerName} (${payload.scheduledTimeLabel})',
+      'body': '${payload.rewardText}\n\n${payload.sunnahDhikrText}',
+      'scheduledTimeLabel': payload.scheduledTimeLabel,
+      'rewardText': payload.rewardText,
+      'sunnahDhikrText': payload.sunnahDhikrText,
+      'routeTarget': '/qibla',
+      'fontFamily': cfg.fontFamily,
+      'showOrnaments': cfg.showOrnaments,
+      'playAudio': payload.playAudio,
+    };
+
+    for (final method in const [
+      'showAdhanOverlay',
+      'showFloatingAdhan',
+      'showOverlayAlert',
+      'showFloatingDhikr',
+    ]) {
+      try {
+        await _platformChannel.invokeMethod<void>(method, args);
+        break;
+      } catch (_) {}
+    }
+
+    try {
+      await _adhanChannel.invokeMethod<void>('onAdhanTriggered', args);
+    } catch (_) {}
+  }
+
+  static Future<void> _hideAdhanAboveApps() async {
+    for (final method in const [
+      'hideAdhanOverlay',
+      'hideFloatingAdhan',
+      'hideFloatingDhikr',
+      'hideOverlay',
+    ]) {
+      try {
+        await _platformChannel.invokeMethod<void>(method);
+      } catch (_) {}
+    }
+    try {
+      await _adhanChannel.invokeMethod<void>('onAdhanDismissed');
+    } catch (_) {}
   }
 
   static Future<void> triggerAdhanAlert({
@@ -310,6 +463,8 @@ class AdhanNotificationController with WidgetsBindingObserver {
     if (!_activeAlertController.isClosed) {
       _activeAlertController.add(payload);
     }
+
+    await _pushAdhanAboveApps(payload);
 
     if (audioAllowed) {
       await playAdhanAudio(prayerName: prayerName);
@@ -360,12 +515,16 @@ class AdhanNotificationController with WidgetsBindingObserver {
     try {
       await _platformChannel.invokeMethod('stopAdhanAudio');
     } catch (_) {}
+    try {
+      await _adhanChannel.invokeMethod('stopAdhanAudio');
+    } catch (_) {}
   }
 
   static Future<void> dismissActiveAlert({bool stopAudio = true}) async {
     if (stopAudio) {
       await stopAdhanAudio();
     }
+    await _hideAdhanAboveApps();
     _currentAlert = null;
     if (!_activeAlertController.isClosed) {
       _activeAlertController.add(null);
