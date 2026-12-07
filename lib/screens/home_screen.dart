@@ -99,12 +99,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _suppressBlackBar() async {
-    try {
-      await _overlayChannel.invokeMethod('hideOverlay');
-    } catch (_) {}
-    try {
-      await _overlayChannel.invokeMethod('stopOverlayService');
-    } catch (_) {}
+    for (final method in const [
+      'hideFloatingDhikr',
+      'hideOverlay',
+      'stopOverlayService',
+    ]) {
+      try {
+        await _overlayChannel.invokeMethod(method);
+      } catch (_) {}
+    }
   }
 
   Future<List<PrayerSlot>> _loadPrayerSlots() async {
@@ -117,6 +120,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _refreshStats() async {
     final total = await AzkariHubService.getTotalStats();
     final tasbih = await AzkariHubService.getTasbihCount();
+    await AdhanNotificationController.syncAndCheckPrayers(
+      loadPrayerTimesFn: _loadPrayerSlots,
+    );
     if (!mounted) return;
     final fromHistory = total['tasbihCount'] ?? 0;
     setState(() {
@@ -281,22 +287,18 @@ class _HomeScreenState extends State<HomeScreen> {
     EdgeInsets pad;
     switch (idx) {
       case 0:
-        // الشكل 1: أبيض أسطواني بحواف نيون
         radius = BorderRadius.circular(36);
         pad = EdgeInsets.symmetric(horizontal: 18 * s, vertical: 14 * s);
         break;
       case 1:
-        // الشكل 2: بطاقة مزخرفة بإطار مزدوج
         radius = BorderRadius.circular(22);
         pad = EdgeInsets.all(16 * s);
         break;
       case 2:
-        // الشكل 3: شريط أنيق مدمج
         radius = BorderRadius.circular(14);
         pad = EdgeInsets.symmetric(horizontal: 14 * s, vertical: 11 * s);
         break;
       case 3:
-        // الشكل 4: نافذة جانبية مزخرفة
         radius = const BorderRadius.horizontal(
           right: Radius.circular(24),
           left: Radius.circular(10),
@@ -305,7 +307,6 @@ class _HomeScreenState extends State<HomeScreen> {
         break;
       case 4:
       default:
-        // الشكل 5: بطاقة ذكر موسّعة
         radius = BorderRadius.circular(26);
         pad = EdgeInsets.all(20 * s);
         break;
@@ -501,6 +502,9 @@ class _HomeScreenState extends State<HomeScreen> {
         onConfigChanged: (nextCfg) {
           setState(() => _notifConfig = nextCfg);
           _reschedulePeriodicAlert();
+          AdhanNotificationController.syncAndCheckPrayers(
+            loadPrayerTimesFn: _loadPrayerSlots,
+          );
         },
         onTriggerPrimarySimulation: ({
           required String title,
@@ -524,6 +528,10 @@ class _HomeScreenState extends State<HomeScreen> {
           setState(() => _appSettings = nextState);
           if (!nextState.adhanNotificationEnabled) {
             await AdhanNotificationController.dismissActiveAlert(stopAudio: true);
+          } else {
+            await AdhanNotificationController.syncAndCheckPrayers(
+              loadPrayerTimesFn: _loadPrayerSlots,
+            );
           }
         },
         onOpenDetailedSettings: () {
