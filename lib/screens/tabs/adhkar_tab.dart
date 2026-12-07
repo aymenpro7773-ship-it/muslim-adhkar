@@ -1,12 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../theme/app_theme.dart';
 import '../../data/adhkar/adhkar_bundle.dart';
+import '../../services/notification_service.dart';
+import '../../theme/app_theme.dart';
 
 class AdhkarTextFileSpec {
   final String key;
@@ -120,13 +121,14 @@ class _AdhkarTabState extends State<AdhkarTab> {
   static const String _replacedEntriesKey =
       'azkari_replaced_adhkar_entries_v1';
 
+  // كل قائمة مرتبطة بملفها الصوتي الخاص فقط (adhan_call.mp3 مستقل للأذان).
   static const List<AdhkarTextFileSpec> _adhkarFiles = [
     AdhkarTextFileSpec(
       key: 'morning',
       title: 'أذكار الصباح',
       category: 'أذكار الصباح',
       fileName: 'morning_adhkar.dart',
-      audioTitle: 'تشغيل صوت أذكار الصباح',
+      audioTitle: 'أذكار الصباح',
       reciterName: 'مشاري العفاسي',
       localAudioAsset: 'audio/morning_adhkar.mp3',
     ),
@@ -135,7 +137,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       title: 'أذكار المساء',
       category: 'أذكار المساء',
       fileName: 'evening_adhkar.dart',
-      audioTitle: 'تشغيل صوت أذكار المساء',
+      audioTitle: 'أذكار المساء',
       reciterName: 'مشاري العفاسي',
       localAudioAsset: 'audio/evening_adhkar.mp3',
     ),
@@ -150,7 +152,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       title: 'الرقية الشرعية',
       category: 'الرقية الشرعية',
       fileName: 'ruqyah_adhkar.dart',
-      audioTitle: 'تشغيل الرقية الشرعية',
+      audioTitle: 'الرقية الشرعية',
       reciterName: 'طارق محمد',
       localAudioAsset: 'audio/ruqyah.mp3',
     ),
@@ -159,7 +161,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
       title: 'الكهف والجمعة',
       category: 'الكهف والجمعة',
       fileName: 'kahf_friday_adhkar.dart',
-      audioTitle: 'تشغيل سورة الكهف',
+      audioTitle: 'سورة الكهف',
       reciterName: 'محمد ديبروف',
       localAudioAsset: 'audio/kahf_dibrov.mp3',
     ),
@@ -189,7 +191,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
     ),
   ];
 
-  final AudioPlayer _player = AudioPlayer();
+  StreamSubscription<ExternalAudioSession?>? _audioSessionSub;
 
   int _selectedIndex = 0;
 
@@ -209,6 +211,28 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   String? _playingKey;
 
+  void _syncFromExternalSession(ExternalAudioSession? session) {
+    if (!mounted) return;
+    if (session == null) {
+      setState(() {
+        _playingKey = null;
+        _isPaused = false;
+      });
+      return;
+    }
+
+    final matchingSpec = _adhkarFiles.where(
+      (s) => s.hasDedicatedTopAudio && s.audioTitle == session.title,
+    );
+
+    if (matchingSpec.isNotEmpty) {
+      setState(() {
+        _playingKey = 'top_${matchingSpec.first.key}';
+        _isPaused = !session.isPlaying;
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -218,15 +242,11 @@ class _AdhkarTabState extends State<AdhkarTab> {
         .toInt();
 
     _loadAllAdhkar();
+    _syncFromExternalSession(NotificationService.currentAudioSession);
 
-    _player.onPlayerComplete.listen((_) {
-      if (mounted) {
-        setState(() {
-          _playingKey = null;
-          _isPaused = false;
-        });
-      }
-    });
+    _audioSessionSub = NotificationService.audioSessionStream.listen(
+      _syncFromExternalSession,
+    );
   }
 
   @override
@@ -245,7 +265,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
   @override
   void dispose() {
-    _player.dispose();
+    _audioSessionSub?.cancel();
     super.dispose();
   }
 
@@ -267,7 +287,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // تحميل البيانات الأصلية من ملفات Dart.
       final defaultBundle =
           AdhkarBundleRepository.buildDefaultBundle();
 
@@ -293,7 +312,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         );
       }
 
-      // تحميل الأذكار المخصصة القديمة.
       final customEntriesByKey =
           <String, List<AdhkarEntryRecord>>{};
 
@@ -328,7 +346,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         } catch (_) {}
       }
 
-      // الاحتفاظ بالبيانات القديمة للأقسام التي لم تعد ضمن الصفحة.
       final unmapped = <String, List<AdhkarEntryRecord>>{};
 
       for (final entry in customEntriesByKey.entries) {
@@ -341,7 +358,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         }
       }
 
-      // تحميل الأذكار المخصصة لكل قسم.
       for (final spec in _adhkarFiles) {
         final customItems =
             customEntriesByKey[spec.key] ?? [];
@@ -349,7 +365,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         entriesMap[spec.key]!.addAll(customItems);
       }
 
-      // تحميل معرفات الأذكار التي تم تعديلها سابقاً.
       final replaced = <String, List<String>>{};
 
       final replacedRaw = prefs.getString(_replacedEntriesKey);
@@ -369,7 +384,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         } catch (_) {}
       }
 
-      // إزالة النسخ الأصلية التي استبدلها المستخدم بنسخ معدلة.
       for (final spec in _adhkarFiles) {
         final hiddenIds = replaced[spec.key] ?? [];
 
@@ -380,7 +394,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
         );
       }
 
-      // تحميل روابط الصوت المخصصة.
       final customAudios = <String, String>{};
 
       final customAudiosRaw = prefs.getString(_customAudiosKey);
@@ -443,14 +456,13 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
     final savedMap = <String, dynamic>{};
 
-    // الاحتفاظ بالأقسام القديمة التي لم تعد معروضة.
     for (final entry in _unmappedLegacyEntries.entries) {
       savedMap[entry.key] =
           entry.value.map((e) => e.toJson()).toList();
     }
 
     _entriesByFileKey.forEach((key, list) {
-      final serializedItems = <Map<String, dynamic>>[];
+      final serializedItems = >[];
 
       for (final entry in list) {
         if (entry.id.startsWith('custom_')) {
@@ -484,7 +496,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
   }
 
   Future<void> _stopAudio() async {
-    await _player.stop();
+    await NotificationService.stopAudioTrack();
 
     if (!mounted) return;
 
@@ -501,43 +513,29 @@ class _AdhkarTabState extends State<AdhkarTab> {
 
     final key = 'top_${spec.key}';
 
-    // إذا كان الصوت نفسه يعمل، نوقفه مؤقتاً.
     if (_playingKey == key && !_isPaused) {
-      await _player.pause();
-
-      if (mounted) {
-        setState(() => _isPaused = true);
-      }
-
+      await NotificationService.pauseOrResumeAudioTrack();
       return;
     }
 
-    // إذا كان الصوت متوقفاً مؤقتاً، نستأنفه.
     if (_playingKey == key && _isPaused) {
-      await _player.resume();
-
-      if (mounted) {
-        setState(() => _isPaused = false);
-      }
-
+      await NotificationService.pauseOrResumeAudioTrack();
       return;
     }
 
     try {
-      await _player.stop();
-
       final overrideUrl =
           _customAudioUrlsByFileKey[spec.key];
 
-      if (overrideUrl != null && overrideUrl.isNotEmpty) {
-        await _player.play(
-          UrlSource(overrideUrl),
-        );
-      } else {
-        await _player.play(
-          AssetSource(spec.localAudioAsset!),
-        );
-      }
+      await NotificationService.playAudioTrack(
+        title: spec.audioTitle!,
+        assetPath: (overrideUrl == null || overrideUrl.isEmpty)
+            ? spec.localAudioAsset
+            : null,
+        url: (overrideUrl != null && overrideUrl.isNotEmpty)
+            ? overrideUrl
+            : null,
+      );
 
       if (!mounted) return;
 
@@ -681,7 +679,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
             ? target.id
             : 'custom_${target.id}_${DateTime.now().microsecondsSinceEpoch}';
 
-        // إخفاء الذكر الأصلي عند استبداله بنسخة معدلة.
         if (!target.id.startsWith('custom_')) {
           final hidden = List<String>.from(
             _replacedBaseIds[spec.key] ?? [],
@@ -934,11 +931,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                   ),
                 ),
                 selected: i == safeIdx,
-                onSelected: (_) async {
-                  if (_playingKey != null) {
-                    await _stopAudio();
-                  }
-
+                onSelected: (_) {
                   setState(() => _selectedIndex = i);
                 },
               );
@@ -1022,7 +1015,7 @@ class _AdhkarTabState extends State<AdhkarTab> {
                             CrossAxisAlignment.start,
                         children: [
                           Text(
-                            activeSpec.audioTitle!,
+                            'تشغيل صوت ${activeSpec.audioTitle!}',
                             style: TextStyle(
                               fontFamily: widget.fontFamily,
                               fontWeight: FontWeight.bold,
