@@ -33,7 +33,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
-                "showFloatingDhikr" -> {
+                "showFloatingDhikr", "showAdhanOverlay", "showFloatingAdhan", "showOverlayAlert" -> {
                     val args = call.arguments as? Map<*, *>
                     if (args == null) {
                         result.error(
@@ -54,7 +54,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
-                "hideFloatingDhikr", "hideOverlay", "stopOverlayService" -> {
+                "hideFloatingDhikr", "hideOverlay", "stopOverlayService", "hideAdhanOverlay", "hideFloatingAdhan" -> {
                     hideFloatingService()
                     pendingOverlay = null
                     result.success(true)
@@ -92,7 +92,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
-                "stopAdhan", "stopAdhanAudio" -> {
+                "stopAdhan", "stopAdhanAudio", "onAdhanDismissed" -> {
                     val intent = Intent(
                         this,
                         AdhanPlaybackService::class.java
@@ -100,6 +100,10 @@ class MainActivity : FlutterActivity() {
                         action = AdhanPlaybackService.ACTION_STOP
                     }
                     startService(intent)
+                    result.success(true)
+                }
+
+                "onAdhanTriggered" -> {
                     result.success(true)
                 }
 
