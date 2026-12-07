@@ -19,12 +19,17 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        // =========================================
+        // Floating Dhikr Channel
+        // =========================================
+
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             overlayChannel
         ).setMethodCallHandler { call, result ->
 
             when (call.method) {
+
                 "requestOverlayPermission" -> {
                     if (hasOverlayPermission()) {
                         result.success(true)
@@ -66,6 +71,10 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        // =========================================
+        // Adhan Channel
+        // =========================================
+
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             adhanChannel
@@ -73,7 +82,9 @@ class MainActivity : FlutterActivity() {
 
             when (call.method) {
 
+                // تشغيل الأذان يدوياً
                 "playAdhan" -> {
+
                     val prayerName =
                         call.argument<String>("prayerName") ?: "الصلاة"
 
@@ -84,6 +95,7 @@ class MainActivity : FlutterActivity() {
                         this,
                         AdhanPlaybackService::class.java
                     ).apply {
+
                         action = AdhanPlaybackService.ACTION_PLAY
 
                         putExtra(
@@ -102,7 +114,9 @@ class MainActivity : FlutterActivity() {
                             this,
                             intent
                         )
+
                         result.success(true)
+
                     } catch (e: Exception) {
                         result.error(
                             "ADHAN_START_ERROR",
@@ -112,7 +126,9 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                // إيقاف الأذان
                 "stopAdhan" -> {
+
                     val intent = Intent(
                         this,
                         AdhanPlaybackService::class.java
@@ -121,6 +137,77 @@ class MainActivity : FlutterActivity() {
                     }
 
                     startService(intent)
+
+                    result.success(true)
+                }
+
+                // جدولة الصلوات الخمس
+                "schedulePrayerTimes" -> {
+
+                    val prayersData =
+                        call.argument<List<Map<String, Any>>>("prayers")
+
+                    if (prayersData == null || prayersData.size != 5) {
+                        result.error(
+                            "INVALID_PRAYERS",
+                            "يجب إرسال مواقيت الصلوات الخمس",
+                            null
+                        )
+                        return@setMethodCallHandler
+                    }
+
+                    try {
+
+                        val prayers = prayersData.map { item ->
+
+                            val name = item["name"] as? String
+                                ?: throw IllegalArgumentException(
+                                    "اسم الصلاة غير موجود"
+                                )
+
+                            val hour = (item["hour"] as? Number)?.toInt()
+                                ?: throw IllegalArgumentException(
+                                    "ساعة الصلاة غير صحيحة"
+                                )
+
+                            val minute = (item["minute"] as? Number)?.toInt()
+                                ?: throw IllegalArgumentException(
+                                    "دقيقة الصلاة غير صحيحة"
+                                )
+
+                            require(hour in 0..23 && minute in 0..59)
+
+                            AdhanScheduler.Prayer(
+                                name = name,
+                                hour = hour,
+                                minute = minute
+                            )
+                        }
+
+                        AdhanScheduler.cancelAll(this)
+
+                        AdhanScheduler.scheduleAll(
+                            this,
+                            prayers
+                        )
+
+                        result.success(true)
+
+                    } catch (e: Exception) {
+
+                        result.error(
+                            "SCHEDULE_ERROR",
+                            e.message,
+                            null
+                        )
+                    }
+                }
+
+                // إلغاء جميع مواعيد الأذان
+                "cancelPrayerTimes" -> {
+
+                    AdhanScheduler.cancelAll(this)
+
                     result.success(true)
                 }
 
@@ -129,19 +216,27 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // =========================================
+    // Overlay Functions
+    // =========================================
+
     private fun hasOverlayPermission(): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
             Settings.canDrawOverlays(this)
     }
 
     private fun requestDrawOverlayPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             !Settings.canDrawOverlays(this)
         ) {
+
             val intent = Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:$packageName")
             )
+
             startActivity(intent)
         }
     }
@@ -152,10 +247,18 @@ class MainActivity : FlutterActivity() {
             this,
             DhikrOverlayService::class.java
         ).apply {
+
             action = DhikrOverlayService.ACTION_SHOW
 
-            putExtra("title", args["title"]?.toString() ?: "ذكر الله")
-            putExtra("body", args["body"]?.toString() ?: "")
+            putExtra(
+                "title",
+                args["title"]?.toString() ?: "ذكر الله"
+            )
+
+            putExtra(
+                "body",
+                args["body"]?.toString() ?: ""
+            )
 
             putExtra(
                 "primaryColor",
@@ -190,10 +293,12 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun hideFloatingService() {
+
         val intent = Intent(
             this,
             DhikrOverlayService::class.java
         ).apply {
+
             action = DhikrOverlayService.ACTION_HIDE
         }
 
@@ -204,8 +309,11 @@ class MainActivity : FlutterActivity() {
         super.onResume()
 
         if (hasOverlayPermission()) {
+
             pendingOverlay?.let {
+
                 showFloatingService(it)
+
                 pendingOverlay = null
             }
         }
