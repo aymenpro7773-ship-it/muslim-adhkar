@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/adhan_service.dart';
+import '../../services/notification_service.dart';
 import '../../theme/app_theme.dart';
 
 class AppSettingsState {
@@ -125,6 +126,29 @@ class _SettingsTabState extends State<SettingsTab> {
     _loadPersisted();
   }
 
+  Future<void> _syncToNotificationService(AppSettingsState st) async {
+    try {
+      await NotificationService.hideBlackOverlayCompletely();
+      final current = await NotificationService.getSettingsConfig();
+      final updated = current.copyWith(
+        fontFamily: st.fontFamily,
+        appFontScale: st.appFontScale.clamp(0.85, 1.45),
+        cardScaleFactor: st.appFontScale.clamp(0.65, 1.5),
+        showOrnaments: st.showOrnamentation,
+        soundEnabled: st.notifSoundEnabled,
+        vibrationEnabled: st.notifVibrationEnabled,
+        morningHour: st.morningAdhkarTime.hour,
+        morningMinute: st.morningAdhkarTime.minute,
+        eveningHour: st.eveningAdhkarTime.hour,
+        eveningMinute: st.eveningAdhkarTime.minute,
+        wirdHour: st.wirdTime.hour,
+        wirdMinute: st.wirdTime.minute,
+        intervalMinutes: st.repeatIntervalMinutes.clamp(1, 240),
+      );
+      await NotificationService.saveSettingsConfig(updated);
+    } catch (_) {}
+  }
+
   Future<void> _loadPersisted() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_prefsKey);
@@ -173,6 +197,7 @@ class _SettingsTabState extends State<SettingsTab> {
             widget.state.adhanNotificationEnabled,
       );
       if (mounted) widget.onStateChanged(loaded);
+      await _syncToNotificationService(loaded);
     } catch (_) {}
   }
 
@@ -200,6 +225,7 @@ class _SettingsTabState extends State<SettingsTab> {
         'adhanNotificationEnabled': next.adhanNotificationEnabled,
       }),
     );
+    await _syncToNotificationService(next);
   }
 
   Future<void> _pickClock({
@@ -223,6 +249,7 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Future<void> _requestAccessPermission() async {
+    await NotificationService.hideBlackOverlayCompletely();
     try {
       await _platformChannel.invokeMethod('requestOverlayPermission');
     } catch (_) {
@@ -258,7 +285,6 @@ class _SettingsTabState extends State<SettingsTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
       children: [
-        // 1. الثيم والخطوط والأحجام والزخارف لكل التطبيق
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -282,25 +308,26 @@ class _SettingsTabState extends State<SettingsTab> {
                   ),
                 ),
                 const SizedBox(height: 10),
-
-                // الثيم أبيض وداكن لكل التطبيق
                 Wrap(
                   spacing: 8,
                   children: [
                     ChoiceChip(
-                      label: Text('أبيض', style: TextStyle(fontFamily: st.fontFamily)),
+                      label: Text('أبيض',
+                          style: TextStyle(fontFamily: st.fontFamily)),
                       selected: st.themeMode == 'light',
                       onSelected: (_) =>
                           _saveState(st.copyWith(themeMode: 'light')),
                     ),
                     ChoiceChip(
-                      label: Text('داكن', style: TextStyle(fontFamily: st.fontFamily)),
+                      label: Text('داكن',
+                          style: TextStyle(fontFamily: st.fontFamily)),
                       selected: st.themeMode == 'dark',
                       onSelected: (_) =>
                           _saveState(st.copyWith(themeMode: 'dark')),
                     ),
                     ChoiceChip(
-                      label: Text('تلقائي', style: TextStyle(fontFamily: st.fontFamily)),
+                      label: Text('تلقائي',
+                          style: TextStyle(fontFamily: st.fontFamily)),
                       selected: st.themeMode == 'system',
                       onSelected: (_) =>
                           _saveState(st.copyWith(themeMode: 'system')),
@@ -308,10 +335,9 @@ class _SettingsTabState extends State<SettingsTab> {
                   ],
                 ),
                 const SizedBox(height: 12),
-
-                // نوع الخط لكل التطبيق
                 DropdownButtonFormField<String>(
-                  value: _fonts.contains(st.fontFamily) ? st.fontFamily : 'Amiri',
+                  value:
+                      _fonts.contains(st.fontFamily) ? st.fontFamily : 'Amiri',
                   decoration: InputDecoration(
                     labelText: 'خط التطبيق بالكامل',
                     border: OutlineInputBorder(
@@ -334,8 +360,6 @@ class _SettingsTabState extends State<SettingsTab> {
                   },
                 ),
                 const SizedBox(height: 12),
-
-                // الحجم الكلي للتطبيق
                 Text(
                   'حجم التطبيق العام: ${(st.appFontScale * 100).round()}%',
                   style: TextStyle(
@@ -352,8 +376,6 @@ class _SettingsTabState extends State<SettingsTab> {
                   max: 1.45,
                   onChanged: (v) => _saveState(st.copyWith(appFontScale: v)),
                 ),
-
-                // حجم الخط الكبير
                 Text(
                   'حجم الخط الكبير: ${(st.largeTextScale * 100).round()}%',
                   style: TextStyle(
@@ -370,8 +392,6 @@ class _SettingsTabState extends State<SettingsTab> {
                   max: 1.5,
                   onChanged: (v) => _saveState(st.copyWith(largeTextScale: v)),
                 ),
-
-                // حجم الخط الصغير
                 Text(
                   'حجم الخط الصغير: ${(st.smallTextScale * 100).round()}%',
                   style: TextStyle(
@@ -387,8 +407,6 @@ class _SettingsTabState extends State<SettingsTab> {
                   max: 1.25,
                   onChanged: (v) => _saveState(st.copyWith(smallTextScale: v)),
                 ),
-
-                // إظهار الزخارف أو بدونها
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   activeColor: gold,
@@ -412,8 +430,6 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 12),
-
-        // 2. أزمنة الأذكار والورد والتكرار والصوت والاهتزاز والأذان (خارج وداخل التطبيق)
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -437,13 +453,13 @@ class _SettingsTabState extends State<SettingsTab> {
                   ),
                 ),
                 const SizedBox(height: 10),
-
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.wb_sunny_rounded, color: gold),
                   title: Text(
                     'زمن ظهور أذكار الصباح',
-                    style: TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
+                    style:
+                        TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
                   ),
                   trailing: TextButton(
                     onPressed: () => _pickClock(
@@ -461,13 +477,13 @@ class _SettingsTabState extends State<SettingsTab> {
                     ),
                   ),
                 ),
-
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.nights_stay_rounded, color: primary),
                   title: Text(
                     'زمن ظهور أذكار المساء',
-                    style: TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
+                    style:
+                        TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
                   ),
                   trailing: TextButton(
                     onPressed: () => _pickClock(
@@ -485,13 +501,13 @@ class _SettingsTabState extends State<SettingsTab> {
                     ),
                   ),
                 ),
-
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.auto_awesome_rounded, color: gold),
                   title: Text(
                     'وقت الورد',
-                    style: TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
+                    style:
+                        TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
                   ),
                   trailing: TextButton(
                     onPressed: () => _pickClock(
@@ -509,8 +525,6 @@ class _SettingsTabState extends State<SettingsTab> {
                   ),
                 ),
                 const SizedBox(height: 6),
-
-                // زمن التكرار (من 5 د ومضاعفاتها)
                 DropdownButtonFormField<int>(
                   value: safeRepeat,
                   decoration: InputDecoration(
@@ -534,31 +548,30 @@ class _SettingsTabState extends State<SettingsTab> {
                   },
                 ),
                 const SizedBox(height: 8),
-
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   activeColor: primary,
                   title: Text(
                     'تفعيل الصوت للإشعار',
-                    style: TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
+                    style:
+                        TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
                   ),
                   value: st.notifSoundEnabled,
                   onChanged: (v) =>
                       _saveState(st.copyWith(notifSoundEnabled: v)),
                 ),
-
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   activeColor: primary,
                   title: Text(
                     'تفعيل الاهتزاز للإشعار',
-                    style: TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
+                    style:
+                        TextStyle(fontFamily: st.fontFamily, fontSize: bodySize),
                   ),
                   value: st.notifVibrationEnabled,
                   onChanged: (v) =>
                       _saveState(st.copyWith(notifVibrationEnabled: v)),
                 ),
-
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   activeColor: gold,
@@ -572,7 +585,7 @@ class _SettingsTabState extends State<SettingsTab> {
                   ),
                   value: st.adhanNotificationEnabled,
                   onChanged: (v) async {
-                    _saveState(st.copyWith(adhanNotificationEnabled: v));
+                    await _saveState(st.copyWith(adhanNotificationEnabled: v));
                     await AdhanNotificationController.setMasterEnabled(v);
                     await AdhanNotificationController.setAdhanAudioEnabled(v);
                   },
@@ -582,15 +595,14 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 12),
-
-        // 3. صلاحية الوصول + مشاركة التطبيق
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
           child: Column(
             children: [
               ListTile(
-                leading: Icon(Icons.admin_panel_settings_rounded, color: primary),
+                leading:
+                    Icon(Icons.admin_panel_settings_rounded, color: primary),
                 title: Text(
                   'صلاحية الوصول',
                   style: TextStyle(
