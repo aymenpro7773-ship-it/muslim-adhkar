@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../data/adhkar/adhkar_bundle.dart';
+import '../data/adhkar/adhkar_my_notifications.dart';
 import '../services/adhan_service.dart';
 import '../services/azkari_hub_service.dart';
 import '../services/notification_service.dart';
@@ -76,6 +79,8 @@ class _HomeScreenState extends State<HomeScreen> {
   _PrimaryAlertBannerData? _primaryAlert;
   Timer? _alertAutoHideTimer;
   Timer? _periodicReminderTimer;
+  Timer? _morningEveningTimer;
+  String? _lastMorningEveningKey;
 
   StreamSubscription<AdhanAlertPayload?>? _adhanSub;
   StreamSubscription<List<DailyActivityRecord>>? _historySub;
@@ -88,6 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _suppressBlackBar();
     _refreshStats();
     _reschedulePeriodicAlert();
+    _startMorningEveningWatch();
 
     _activeAdhanPayload = AdhanNotificationController.currentAlert;
     _adhanSub =
@@ -127,6 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _alertAutoHideTimer?.cancel();
     _periodicReminderTimer?.cancel();
+    _morningEveningTimer?.cancel();
     _adhanSub?.cancel();
     _historySub?.cancel();
     _wirdSub?.cancel();
@@ -168,6 +175,65 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  Future<String> _pickMainDhikrFromData() async {
+    try {
+      final records = await AdhkarBundleRepository.loadAll();
+      final texts = records
+          .map((e) => e.text.trim())
+          .where((t) => t.isNotEmpty)
+          .toList();
+      if (texts.isNotEmpty) {
+        return texts[Random().nextInt(texts.length)];
+      }
+    } catch (_) {}
+
+    if (myNotificationAdhkarList.isNotEmpty) {
+      return myNotificationAdhkarList[
+              Random().nextInt(myNotificationAdhkarList.length)]
+          .text;
+    }
+    return _notifConfig.selectedWirdText;
+  }
+
+  void _startMorningEveningWatch() {
+    _morningEveningTimer?.cancel();
+    _morningEveningTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (!mounted || !_notifConfig.notifEnabled) return;
+      final now = DateTime.now();
+
+      final mTime = _appSettings.morningAdhkarTime;
+      if (now.hour == mTime.hour && now.minute == mTime.minute) {
+        final key = 'm_${now.year}_${now.month}_${now.day}';
+        if (_lastMorningEveningKey != key) {
+          _lastMorningEveningKey = key;
+          _showPrimaryAlert(
+            title: 'أذكار الصباح',
+            body:
+                'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.',
+            isWird: false,
+            durationSeconds: _notifConfig.wirdDisplaySeconds,
+          );
+        }
+        return;
+      }
+
+      final eTime = _appSettings.eveningAdhkarTime;
+      if (now.hour == eTime.hour && now.minute == eTime.minute) {
+        final key = 'e_${now.year}_${now.month}_${now.day}';
+        if (_lastMorningEveningKey != key) {
+          _lastMorningEveningKey = key;
+          _showPrimaryAlert(
+            title: 'أذكار المساء',
+            body:
+                'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.',
+            isWird: false,
+            durationSeconds: _notifConfig.wirdDisplaySeconds,
+          );
+        }
+      }
+    });
+  }
+
   void _reschedulePeriodicAlert() {
     _periodicReminderTimer?.cancel();
     final active = _notifConfig.notifEnabled || _notifConfig.wirdAlertEnabled;
@@ -176,14 +242,25 @@ class _HomeScreenState extends State<HomeScreen> {
     final intervalMins = _notifConfig.intervalMinutes.clamp(5, 180);
     _periodicReminderTimer = Timer.periodic(
       Duration(minutes: intervalMins),
-      (_) {
+      (_) async {
         if (!mounted) return;
-        _showPrimaryAlert(
-          title: 'تذكير الورد • كل $intervalMins دقيقة',
-          body: _notifConfig.selectedWirdText,
-          isWird: _notifConfig.wirdAlertEnabled,
-          durationSeconds: _notifConfig.wirdDisplaySeconds,
-        );
+        if (_notifConfig.notifEnabled) {
+          final dhikrText = await _pickMainDhikrFromData();
+          if (!mounted) return;
+          await _showPrimaryAlert(
+            title: 'ذكر من أذكاري • كل $intervalMins دقيقة',
+            body: dhikrText,
+            isWird: false,
+            durationSeconds: _notifConfig.wirdDisplaySeconds,
+          );
+        } else if (_notifConfig.wirdAlertEnabled) {
+          await _showPrimaryAlert(
+            title: 'تذكير الورد',
+            body: _notifConfig.selectedWirdText,
+            isWird: true,
+            durationSeconds: _notifConfig.wirdDisplaySeconds,
+          );
+        }
       },
     );
   }
@@ -213,6 +290,8 @@ class _HomeScreenState extends State<HomeScreen> {
       remainingWird = wirdState.remainingCount;
       resolvedTitle = '${wirdState.title} • المتبقي $remainingWird';
       resolvedBody = wirdState.text;
+    } else if (body.trim().isEmpty) {
+      resolvedBody = await _pickMainDhikrFromData();
     }
 
     try {
@@ -388,6 +467,7 @@ class _HomeScreenState extends State<HomeScreen> {
             : () async {
                 _alertAutoHideTimer?.cancel();
                 setState(() => _primaryAlert = null);
+                await _suppressBlackBar();
                 await AzkariHubService.recordDailyActivity(adhkarDelta: 1);
                 await _refreshStats();
               },
@@ -452,6 +532,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onPressed: () {
                       _alertAutoHideTimer?.cancel();
                       setState(() => _primaryAlert = null);
+                      _suppressBlackBar();
                     },
                   ),
                 ],
@@ -474,6 +555,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       onPressed: () async {
                         _alertAutoHideTimer?.cancel();
                         setState(() => _primaryAlert = null);
+                        await _suppressBlackBar();
                         await NotificationService.snoozeWirdReminder(
                           minutes: 60,
                         );
@@ -513,6 +595,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       } else {
                         _alertAutoHideTimer?.cancel();
                         setState(() => _primaryAlert = null);
+                        await _suppressBlackBar();
                         await AzkariHubService.recordDailyActivity(
                             adhkarDelta: 1);
                         await _refreshStats();
