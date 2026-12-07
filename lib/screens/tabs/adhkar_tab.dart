@@ -464,6 +464,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
     _entriesByFileKey.forEach((key, list) {
       final List> nativePrayers = [];
 
+    _entriesByFileKey.forEach((key, list) {
+      final serializedItems = <dynamic>[];
 
       for (final entry in list) {
         if (entry.id.startsWith('custom_')) {
@@ -475,6 +477,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
         savedMap[key] = serializedItems;
       }
     });
+
+      
 
     await prefs.setString(
       _customEntriesKey,
