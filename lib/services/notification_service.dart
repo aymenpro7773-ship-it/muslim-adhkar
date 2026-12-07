@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/adhkar/adhkar_bundle.dart';
 
 class NotificationSettingsConfig {
   final String fontFamily;
@@ -39,7 +42,7 @@ class NotificationSettingsConfig {
   const NotificationSettingsConfig({
     this.fontFamily = 'Amiri',
     this.appFontScale = 1.0,
-    this.cardScaleFactor = 1.0,
+    this.cardScaleFactor = 0.85,
     this.showOrnaments = true,
     this.soundEnabled = true,
     this.vibrationEnabled = true,
@@ -99,7 +102,8 @@ class NotificationSettingsConfig {
     return NotificationSettingsConfig(
       fontFamily: fontFamily ?? this.fontFamily,
       appFontScale: appFontScale ?? this.appFontScale,
-      cardScaleFactor: cardScaleFactor ?? this.cardScaleFactor,
+      cardScaleFactor:
+          (cardScaleFactor ?? this.cardScaleFactor).clamp(0.55, 1.0),
       showOrnaments: showOrnaments ?? this.showOrnaments,
       soundEnabled: soundEnabled ?? this.soundEnabled,
       vibrationEnabled: vibrationEnabled ?? this.vibrationEnabled,
@@ -113,7 +117,7 @@ class NotificationSettingsConfig {
       prayerTimesReminderEnabled:
           prayerTimesReminderEnabled ?? this.prayerTimesReminderEnabled,
       notifEnabled: notifEnabled ?? this.notifEnabled,
-      shapeIndex: shapeIndex ?? this.shapeIndex,
+      shapeIndex: ((shapeIndex ?? this.shapeIndex)).clamp(0, 4),
       placement: placement ?? this.placement,
       colorName: colorName ?? this.colorName,
       iconShapeName: iconShapeName ?? this.iconShapeName,
@@ -131,7 +135,7 @@ class NotificationSettingsConfig {
   Map<String, dynamic> toJson() => {
         'fontFamily': fontFamily,
         'appFontScale': appFontScale,
-        'cardScaleFactor': cardScaleFactor,
+        'cardScaleFactor': cardScaleFactor.clamp(0.55, 1.0),
         'showOrnaments': showOrnaments,
         'soundEnabled': soundEnabled,
         'vibrationEnabled': vibrationEnabled,
@@ -144,7 +148,7 @@ class NotificationSettingsConfig {
         'intervalMinutes': intervalMinutes,
         'prayerTimesReminderEnabled': prayerTimesReminderEnabled,
         'notifEnabled': notifEnabled,
-        'shapeIndex': shapeIndex,
+        'shapeIndex': shapeIndex.clamp(0, 4),
         'placement': placement,
         'colorName': colorName,
         'iconShapeName': iconShapeName,
@@ -162,7 +166,9 @@ class NotificationSettingsConfig {
     return NotificationSettingsConfig(
       fontFamily: (map['fontFamily'] as String?) ?? 'Amiri',
       appFontScale: ((map['appFontScale'] as num?) ?? 1.0).toDouble(),
-      cardScaleFactor: ((map['cardScaleFactor'] as num?) ?? 1.0).toDouble(),
+      cardScaleFactor:
+          (((map['cardScaleFactor'] as num?) ?? 0.85).toDouble())
+              .clamp(0.55, 1.0),
       showOrnaments: (map['showOrnaments'] as bool?) ?? true,
       soundEnabled: (map['soundEnabled'] as bool?) ?? true,
       vibrationEnabled: (map['vibrationEnabled'] as bool?) ?? true,
@@ -209,6 +215,20 @@ class NotificationService {
 
   static NotificationSettingsConfig _cachedConfig =
       const NotificationSettingsConfig();
+
+  static Future<String> _pickDhikrFromBundle(String fallback) async {
+    try {
+      final records = await AdhkarBundleRepository.loadAll();
+      final texts = records
+          .map((e) => e.text.trim())
+          .where((t) => t.isNotEmpty)
+          .toList();
+      if (texts.isNotEmpty) {
+        return texts[Random().nextInt(texts.length)];
+      }
+    } catch (_) {}
+    return fallback;
+  }
 
   static Future<NotificationSettingsConfig> getSettingsConfig() async {
     final prefs = await SharedPreferences.getInstance();
@@ -275,8 +295,9 @@ class NotificationService {
             alertFontFamily:
                 (nMap['alertFontFamily'] as String?) ?? cfg.alertFontFamily,
             cardScaleFactor:
-                ((nMap['notifSizeScale'] as num?) ?? cfg.cardScaleFactor)
-                    .toDouble(),
+                (((nMap['notifSizeScale'] as num?) ?? cfg.cardScaleFactor)
+                        .toDouble())
+                    .clamp(0.55, 1.0),
             showOrnaments:
                 (nMap['notifDecoration'] as bool?) ?? cfg.showOrnaments,
             wirdAlertEnabled:
@@ -302,9 +323,13 @@ class NotificationService {
 
   static Future<void> saveSettingsConfig(
       NotificationSettingsConfig config) async {
-    _cachedConfig = config;
+    final normalized = config.copyWith(
+      cardScaleFactor: config.cardScaleFactor.clamp(0.55, 1.0),
+      shapeIndex: config.shapeIndex.clamp(0, 4),
+    );
+    _cachedConfig = normalized;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_configStorageKey, jsonEncode(config.toJson()));
+    await prefs.setString(_configStorageKey, jsonEncode(normalized.toJson()));
   }
 
   static Future<void> scheduleDailyPrayers({
@@ -333,23 +358,29 @@ class NotificationService {
 
   static Future<void> showOverlayNotification({
     required String title,
-    required String body,
+    String body = '',
     bool isWird = false,
   }) async {
     final cfg = await getSettingsConfig();
     if (!cfg.notifEnabled && !isWird) return;
     if (isWird && !cfg.wirdAlertEnabled) return;
 
+    final resolvedBody = body.trim().isNotEmpty
+        ? body.trim()
+        : (isWird
+            ? cfg.selectedWirdText
+            : await _pickDhikrFromBundle(cfg.selectedWirdText));
+
     try {
       await _overlayChannel.invokeMethod('showPrimaryNotification', {
         'title': title,
-        'body': body,
-        'shapeIndex': cfg.shapeIndex,
+        'body': resolvedBody,
+        'shapeIndex': cfg.shapeIndex.clamp(0, 4),
         'placement': cfg.placement,
         'colorName': cfg.colorName,
         'iconShapeName': cfg.iconShapeName,
         'fontFamily': cfg.alertFontFamily,
-        'sizeScale': cfg.cardScaleFactor,
+        'sizeScale': cfg.cardScaleFactor.clamp(0.55, 1.0),
         'decoration': cfg.showOrnaments,
         'isWird': isWird,
         'durationSeconds': cfg.wirdDisplaySeconds,
