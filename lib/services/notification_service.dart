@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
+
 import '../data/adhkar/adhkar_my_notifications.dart';
 import '../data/adhkar/wird_items.dart';
 
@@ -41,8 +43,11 @@ class AzkariSettingsConfig {
   final OverlaySideAlignment sideAlignment;
   final OverlayCardSize cardSize;
   final double cardScaleFactor;
+  final String iconShapeName;
   final bool showOrnaments;
   final bool showAboveApps;
+  final bool soundEnabled;
+  final bool vibrationEnabled;
 
   final int customPrimaryColor;
   final int customSecondaryColor;
@@ -84,8 +89,11 @@ class AzkariSettingsConfig {
     this.sideAlignment = OverlaySideAlignment.center,
     this.cardSize = OverlayCardSize.standard,
     this.cardScaleFactor = 1.0,
+    this.iconShapeName = 'هلال',
     this.showOrnaments = true,
-    this.showAboveApps = true,
+    this.showAboveApps = false,
+    this.soundEnabled = true,
+    this.vibrationEnabled = true,
     this.customPrimaryColor = 0xFF0F766E,
     this.customSecondaryColor = 0xFFD97706,
     this.customSurfaceStartColor = 0xFFFFFFFF,
@@ -117,14 +125,23 @@ class AzkariSettingsConfig {
     this.intervalMinutes = 10,
   });
 
+  double get effectiveScale {
+    final normalized =
+        cardScaleFactor > 2.0 ? cardScaleFactor / 100.0 : cardScaleFactor;
+    return normalized.clamp(0.65, 1.5);
+  }
+
   AzkariSettingsConfig copyWith({
     NotificationStylePreset? stylePreset,
     OverlayAnchorPosition? anchorPosition,
     OverlaySideAlignment? sideAlignment,
     OverlayCardSize? cardSize,
     double? cardScaleFactor,
+    String? iconShapeName,
     bool? showOrnaments,
     bool? showAboveApps,
+    bool? soundEnabled,
+    bool? vibrationEnabled,
     int? customPrimaryColor,
     int? customSecondaryColor,
     int? customSurfaceStartColor,
@@ -161,8 +178,11 @@ class AzkariSettingsConfig {
       sideAlignment: sideAlignment ?? this.sideAlignment,
       cardSize: cardSize ?? this.cardSize,
       cardScaleFactor: cardScaleFactor ?? this.cardScaleFactor,
+      iconShapeName: iconShapeName ?? this.iconShapeName,
       showOrnaments: showOrnaments ?? this.showOrnaments,
       showAboveApps: showAboveApps ?? this.showAboveApps,
+      soundEnabled: soundEnabled ?? this.soundEnabled,
+      vibrationEnabled: vibrationEnabled ?? this.vibrationEnabled,
       customPrimaryColor: customPrimaryColor ?? this.customPrimaryColor,
       customSecondaryColor: customSecondaryColor ?? this.customSecondaryColor,
       customSurfaceStartColor:
@@ -460,8 +480,11 @@ class NotificationService {
   static const String _sideAlignKey = 'overlaySideAlignment';
   static const String _cardSizeKey = 'overlayCardSize';
   static const String _cardScaleKey = 'overlayCardScaleFactor';
+  static const String _iconShapeKey = 'overlayIconShapeName';
   static const String _showOrnamentsKey = 'overlayShowOrnaments';
   static const String _showAboveAppsKey = 'overlayShowAboveApps';
+  static const String _soundEnabledKey = 'notifSoundEnabled';
+  static const String _vibrationEnabledKey = 'notifVibrationEnabled';
   static const String _customPrimaryKey = 'overlayCustomPrimary';
   static const String _customSecondaryKey = 'overlayCustomSecondary';
   static const String _customSurfStartKey = 'overlayCustomSurfStart';
@@ -557,16 +580,25 @@ class NotificationService {
     removeSettingsListener(listener);
   }
 
-  // طلب صلاحية الظهور فوق التطبيقات مع إظهار أي خطأ بدلاً من تجاهله بصمت.
+  // إخفاء أي شريط أو نافذة سوداء خارجية نهائياً
+  static Future<void> hideBlackOverlayCompletely() async {
+    for (final method in const [
+      'hideFloatingDhikr',
+      'hideOverlay',
+      'stopOverlayService',
+    ]) {
+      try {
+        await _overlayChannel.invokeMethod<void>(method);
+      } catch (_) {}
+    }
+  }
+
   static Future<void> requestOverlayPermission() async {
+    await hideBlackOverlayCompletely();
     try {
-      await _overlayChannel.invokeMethod<void>(
-        'requestOverlayPermission',
-      );
+      await _overlayChannel.invokeMethod<void>('requestOverlayPermission');
     } on PlatformException catch (e) {
-      debugPrint(
-        'Overlay permission error: ${e.code} - ${e.message}',
-      );
+      debugPrint('Overlay permission error: ${e.code} - ${e.message}');
     } on MissingPluginException catch (e) {
       debugPrint('Overlay channel is not implemented: $e');
     } catch (e) {
@@ -574,90 +606,12 @@ class NotificationService {
     }
   }
 
-  // إرسال جميع إعدادات البطاقة إلى Android Native Overlay.
+  // لا يتم عرض الشريط الأسود؛ يظهر الإشعار المختار لوناً وشكلاً ومكاناً وحجماً
   static Future<void> pushNativeFloatingOverlay(
     ActiveDhikrAlert alert,
     AzkariSettingsConfig config,
   ) async {
-    if (!config.showAboveApps) return;
-
-    final NotificationPalette palette =
-        NotificationPalette.fromConfig(config);
-
-    try {
-      final Map<String, dynamic> overlayData = {
-        // محتوى البطاقة
-        'id': alert.id,
-        'title': alert.title,
-        'body': alert.body,
-        'categoryTitle': alert.categoryTitle,
-        'routeTarget': alert.routeTarget,
-
-        // بيانات الورد
-        'remainingCount': alert.remainingWird ?? 0,
-        'targetCount': alert.targetWird ?? 0,
-        'allowLater': alert.allowLater,
-        'dismissOnTap': alert.dismissOnTap,
-
-        // الألوان
-        'primaryColor': palette.primaryColor.value,
-        'secondaryColor': palette.secondaryColor.value,
-        'surfaceColor': palette.surfaceStart.value,
-        'surfaceStartColor': palette.surfaceStart.value,
-        'surfaceEndColor': palette.surfaceEnd.value,
-        'borderColor': palette.borderColor.value,
-        'textColor': palette.textColor.value,
-        'mutedTextColor': palette.mutedTextColor.value,
-        'badgeBgColor': palette.badgeBg.value,
-        'badgeTextColor': palette.badgeText.value,
-
-        // معلومات التصميم
-        'stylePreset': config.stylePreset.name,
-        'styleLabel': palette.styleLabel,
-        'ornamentGlyph': palette.ornamentGlyph,
-        'showOrnaments': config.showOrnaments,
-
-        // حجم البطاقة
-        'cardSize': config.cardSize.name,
-        'cardScaleFactor': config.cardScaleFactor,
-        'appFontScale': config.appFontScale,
-        'scaleFactor': config.cardScaleFactor * config.appFontScale,
-
-        // الخط
-        'fontFamily': config.fontFamily,
-
-        // موضع البطاقة
-        'anchor': config.anchorPosition.name,
-        'side': config.sideAlignment.name,
-        'useCustomAlignment': config.useCustomAlignment,
-        'customAlignmentX': config.customAlignmentX,
-        'customAlignmentY': config.customAlignmentY,
-
-        // خيارات العرض
-        'showAboveApps': config.showAboveApps,
-      };
-
-      await _overlayChannel.invokeMethod<void>(
-        'showFloatingDhikr',
-        overlayData,
-      );
-
-      debugPrint(
-        'Floating Dhikr overlay request sent: ${alert.id}',
-      );
-    } on PlatformException catch (e) {
-      debugPrint(
-        'Floating overlay platform error: ${e.code} - ${e.message}',
-      );
-    } on MissingPluginException catch (e) {
-      debugPrint(
-        'Floating overlay method not implemented: $e',
-      );
-    } catch (e) {
-      debugPrint(
-        'Unexpected floating overlay error: $e',
-      );
-    }
+    await hideBlackOverlayCompletely();
   }
 
   static Future<void> init({
@@ -666,6 +620,8 @@ class NotificationService {
     if (onNavigate != null) {
       onNavigateToRoute = onNavigate;
     }
+
+    await hideBlackOverlayCompletely();
 
     if (!_initialized) {
       tz.initializeTimeZones();
@@ -803,13 +759,19 @@ class NotificationService {
   }
 
   static Future<void> triggerStyledAlert(ActiveDhikrAlert alert) async {
+    await hideBlackOverlayCompletely();
+    final cfg = await getSettingsConfig();
+    if (cfg.vibrationEnabled) {
+      HapticFeedback.mediumImpact();
+    }
+    if (cfg.soundEnabled) {
+      SystemSound.play(SystemSoundType.click);
+    }
     _currentAlert = alert;
     _alertStreamController.add(alert);
     for (final listener in List.of(_alertListeners)) {
       listener(alert);
     }
-    final cfg = await getSettingsConfig();
-    await pushNativeFloatingOverlay(alert, cfg);
   }
 
   static Future<AzkariSettingsConfig> getSettingsConfig() async {
@@ -841,9 +803,12 @@ class NotificationService {
         orElse: () => OverlayCardSize.standard,
       ),
       cardScaleFactor:
-          (prefs.getDouble(_cardScaleKey) ?? 1.0).clamp(0.75, 1.5),
+          (prefs.getDouble(_cardScaleKey) ?? 1.0).clamp(0.5, 100.0),
+      iconShapeName: prefs.getString(_iconShapeKey) ?? 'هلال',
       showOrnaments: prefs.getBool(_showOrnamentsKey) ?? true,
-      showAboveApps: prefs.getBool(_showAboveAppsKey) ?? true,
+      showAboveApps: prefs.getBool(_showAboveAppsKey) ?? false,
+      soundEnabled: prefs.getBool(_soundEnabledKey) ?? true,
+      vibrationEnabled: prefs.getBool(_vibrationEnabledKey) ?? true,
       customPrimaryColor: prefs.getInt(_customPrimaryKey) ?? 0xFF0F766E,
       customSecondaryColor: prefs.getInt(_customSecondaryKey) ?? 0xFFD97706,
       customSurfaceStartColor:
@@ -891,8 +856,11 @@ class NotificationService {
     await prefs.setString(_sideAlignKey, config.sideAlignment.name);
     await prefs.setString(_cardSizeKey, config.cardSize.name);
     await prefs.setDouble(_cardScaleKey, config.cardScaleFactor);
+    await prefs.setString(_iconShapeKey, config.iconShapeName);
     await prefs.setBool(_showOrnamentsKey, config.showOrnaments);
     await prefs.setBool(_showAboveAppsKey, config.showAboveApps);
+    await prefs.setBool(_soundEnabledKey, config.soundEnabled);
+    await prefs.setBool(_vibrationEnabledKey, config.vibrationEnabled);
     await prefs.setInt(_customPrimaryKey, config.customPrimaryColor);
     await prefs.setInt(_customSecondaryKey, config.customSecondaryColor);
     await prefs.setInt(_customSurfStartKey, config.customSurfaceStartColor);
@@ -925,6 +893,7 @@ class NotificationService {
     await prefs.setInt(_wirdMinuteKey, config.wirdMinute);
     await prefs.setInt('intervalMinutes', config.intervalMinutes);
 
+    await hideBlackOverlayCompletely();
     _settingsStreamController.add(config);
     for (final listener in List.of(_settingsListeners)) {
       listener(config);
@@ -1060,7 +1029,7 @@ class NotificationService {
           id: 'wird_tap_${DateTime.now().millisecondsSinceEpoch}',
           routeTarget: '/wird',
           categoryTitle: 'وِرْدِي الْيَوْمِي',
-          title: updated.title,
+          title: '${updated.title} • متبقي ${updated.remainingCount}',
           body: updated.text,
           remainingWird: updated.remainingCount,
           targetWird: updated.targetCount,
@@ -1070,6 +1039,7 @@ class NotificationService {
       );
     } else if (updateActiveAlert && _currentAlert != null) {
       final refreshed = _currentAlert!.copyWith(
+        title: '${updated.title} • متبقي ${updated.remainingCount}',
         remainingWird: updated.remainingCount,
         targetWird: updated.targetCount,
       );
@@ -1426,480 +1396,4 @@ class NotificationService {
           const NotificationDetails(android: details),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
-          matchDateTimeComponents: DateTimeComponents.time,
-          payload: 'dismiss_route:/compass',
-        );
-      } catch (_) {}
-
-      if (minutesBefore > 0) {
-        final tz.TZDateTime beforeTime =
-            atTime.subtract(Duration(minutes: minutesBefore));
-        try {
-          await _plugin.zonedSchedule(
-            _prayerBaseId + (idx++),
-            'يقترب وقت صلاة $prayerName',
-            'متبقي $minutesBefore دقائق على صلاة $prayerName',
-            beforeTime,
-            const NotificationDetails(android: details),
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            matchDateTimeComponents: DateTimeComponents.time,
-            payload: 'dismiss_route:/prayer_times',
-          );
-        } catch (_) {}
-      }
-    }
-  }
-
-  static Future<void> rescheduleAll() async {
-    if (!_initialized) {
-      await init();
-      return;
-    }
-    if (_isRescheduling) return;
-    _isRescheduling = true;
-
-    try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final bool generalEnabled = prefs.getBool('generalNotifications') ?? true;
-      final bool morningEnabled = prefs.getBool('morningNotifications') ?? true;
-      final bool eveningEnabled = prefs.getBool('eveningNotifications') ?? true;
-      final bool wirdEnabled = prefs.getBool(_wirdEnabledKey) ?? true;
-      final bool periodicEnabled = prefs.getBool('periodicNotifications') ?? true;
-      final bool backgroundEnabled =
-          prefs.getBool('backgroundWorkEnabled') ?? true;
-
-      final int morningHour = prefs.getInt('morningHour') ?? 8;
-      final int morningMinute = prefs.getInt('morningMinute') ?? 0;
-      final int eveningHour = prefs.getInt('eveningHour') ?? 17;
-      final int eveningMinute = prefs.getInt('eveningMinute') ?? 0;
-      final int wirdHour = prefs.getInt(_wirdHourKey) ?? 20;
-      final int wirdMinute = prefs.getInt(_wirdMinuteKey) ?? 0;
-      final int intervalMinutes =
-          (prefs.getInt('intervalMinutes') ?? 10).clamp(1, 240);
-
-      await _plugin.cancel(_morningId);
-      await _plugin.cancel(_eveningId);
-      await _plugin.cancel(_wirdScheduledId);
-      for (int i = 0; i < 12; i++) {
-        await _plugin.cancel(_periodicBaseId + i);
-      }
-
-      if (!generalEnabled) {
-        await _plugin.cancel(_persistentLauncherId);
-        return;
-      }
-
-      await _syncPersistentLauncherNotification(
-        generalEnabled: generalEnabled,
-        backgroundEnabled: backgroundEnabled,
-      );
-
-      if (morningEnabled) {
-        final tz.TZDateTime morningDate =
-            _nextInstanceOfTime(morningHour, morningMinute);
-        const String morningBody =
-            'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.';
-        const AndroidNotificationDetails morningDetails =
-            AndroidNotificationDetails(
-          _periodChannelId,
-          'أذكار الصباح والمساء',
-          channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
-          importance: Importance.max,
-          priority: Priority.max,
-          fullScreenIntent: true,
-          category: AndroidNotificationCategory.reminder,
-          styleInformation: BigTextStyleInformation(morningBody),
-        );
-        try {
-          await _plugin.zonedSchedule(
-            _morningId,
-            'أذكار الصباح',
-            '$morningBody — حان وقت أذكار الصباح',
-            morningDate,
-            const NotificationDetails(android: morningDetails),
-            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            matchDateTimeComponents: DateTimeComponents.time,
-            payload: 'route:/morning',
-          );
-        } catch (_) {}
-      }
-
-      if (eveningEnabled) {
-        final tz.TZDateTime eveningDate =
-            _nextInstanceOfTime(eveningHour, eveningMinute);
-        const String eveningBody =
-            'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.';
-        const AndroidNotificationDetails eveningDetails =
-            AndroidNotificationDetails(
-          _periodChannelId,
-          'أذكار الصباح والمساء',
-          channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
-          importance: Importance.max,
-          priority: Priority.max,
-          fullScreenIntent: true,
-          category: AndroidNotificationCategory.reminder,
-          styleInformation: BigTextStyleInformation(eveningBody),
-        );
-        try {
-          await _plugin.zonedSchedule(
-            _eveningId,
-            'أذكار المساء',
-            '$eveningBody — حان وقت أذكار المساء',
-            eveningDate,
-            const NotificationDetails(android: eveningDetails),
-            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            matchDateTimeComponents: DateTimeComponents.time,
-            payload: 'route:/evening',
-          );
-        } catch (_) {}
-      }
-
-      if (wirdEnabled) {
-        final WirdCountdownState wirdState =
-            await ensureWirdCountdownInitialized();
-        final tz.TZDateTime wirdDate =
-            _nextInstanceOfTime(wirdHour, wirdMinute);
-        const AndroidNotificationDetails wirdDetails =
-            AndroidNotificationDetails(
-          _wirdChannelId,
-          'الورد اليومي والعد التنازلي',
-          channelDescription: 'إشعارات الورد اليومي والعد التنازلي مع خيار لاحقاً',
-          importance: Importance.high,
-          priority: Priority.high,
-          actions: <AndroidNotificationAction>[
-            AndroidNotificationAction('open_wird', 'فتح الورد'),
-            AndroidNotificationAction('later_wird', 'لاحقاً'),
-          ],
-        );
-        try {
-          await _plugin.zonedSchedule(
-            _wirdScheduledId,
-            '${wirdState.title} • متبقي ${wirdState.remainingCount}',
-            wirdState.text,
-            wirdDate,
-            const NotificationDetails(android: wirdDetails),
-            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            matchDateTimeComponents: DateTimeComponents.time,
-            payload: 'route:/wird',
-          );
-        } catch (_) {}
-      }
-
-      if (periodicEnabled) {
-        final List<String> pool = await _loadMyAdhkarPool();
-        final tz.TZDateTime now = tz.TZDateTime.now(tz.local);
-        const AndroidNotificationDetails periodicDetails =
-            AndroidNotificationDetails(
-          _periodicChannelId,
-          'الإشعارات العادية والدورية',
-          channelDescription: 'إشعارات تختفي عند النقر وتذكير دوري من أذكاري',
-          importance: Importance.high,
-          priority: Priority.high,
-          autoCancel: true,
-        );
-        for (int i = 1; i <= 12; i++) {
-          final tz.TZDateTime triggerTime =
-              now.add(Duration(minutes: intervalMinutes * i));
-          final String dhikrText = pool[(i - 1) % pool.length];
-          try {
-            await _plugin.zonedSchedule(
-              _periodicBaseId + i,
-              'أذكاري • كل $intervalMinutes دقائق',
-              dhikrText,
-              triggerTime,
-              const NotificationDetails(android: periodicDetails),
-              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-              uiLocalNotificationDateInterpretation:
-                  UILocalNotificationDateInterpretation.absoluteTime,
-              payload: 'dismiss_route:/my_adhkar',
-            );
-          } catch (_) {}
-        }
-      }
-    } finally {
-      _isRescheduling = false;
-    }
-  }
-}
-
-class StyledDhikrOverlayBanner extends StatelessWidget {
-  final ActiveDhikrAlert alert;
-  final AzkariSettingsConfig config;
-  final VoidCallback onOpenTarget;
-  final VoidCallback? onLater;
-  final VoidCallback? onTapDecrementWird;
-  final VoidCallback onDismiss;
-
-  const StyledDhikrOverlayBanner({
-    super.key,
-    required this.alert,
-    required this.config,
-    required this.onOpenTarget,
-    this.onLater,
-    this.onTapDecrementWird,
-    required this.onDismiss,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = NotificationPalette.fromConfig(config);
-    final double scale = config.appFontScale;
-    final double cardScale = config.cardScaleFactor;
-
-    final AlignmentGeometry alignment = config.useCustomAlignment
-        ? Alignment(config.customAlignmentX, config.customAlignmentY)
-        : switch ((config.anchorPosition, config.sideAlignment)) {
-            (OverlayAnchorPosition.top, OverlaySideAlignment.right) =>
-              Alignment.topRight,
-            (OverlayAnchorPosition.top, OverlaySideAlignment.left) =>
-              Alignment.topLeft,
-            (OverlayAnchorPosition.top, OverlaySideAlignment.center) =>
-              Alignment.topCenter,
-            (OverlayAnchorPosition.center, OverlaySideAlignment.right) =>
-              Alignment.centerRight,
-            (OverlayAnchorPosition.center, OverlaySideAlignment.left) =>
-              Alignment.centerLeft,
-            (OverlayAnchorPosition.center, OverlaySideAlignment.center) =>
-              Alignment.center,
-            (OverlayAnchorPosition.bottom, OverlaySideAlignment.right) =>
-              Alignment.bottomRight,
-            (OverlayAnchorPosition.bottom, OverlaySideAlignment.left) =>
-              Alignment.bottomLeft,
-            (OverlayAnchorPosition.bottom, OverlaySideAlignment.center) =>
-              Alignment.bottomCenter,
-          };
-
-    final double baseWidth = switch (config.cardSize) {
-      OverlayCardSize.compact => 310,
-      OverlayCardSize.standard => 370,
-      OverlayCardSize.large => 430,
-    };
-    final double maxWidth = baseWidth * cardScale;
-
-    final double basePadding = switch (config.cardSize) {
-      OverlayCardSize.compact => 12,
-      OverlayCardSize.standard => 16,
-      OverlayCardSize.large => 20,
-    };
-    final double paddingVal = basePadding * cardScale;
-
-    void handleMainTap() {
-      if (alert.dismissOnTap) {
-        onDismiss();
-      }
-      onOpenTarget();
-    }
-
-    return SafeArea(
-      child: Align(
-        alignment: alignment,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth),
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              padding: EdgeInsets.all(paddingVal),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [palette.surfaceStart, palette.surfaceEnd],
-                  begin: Alignment.topRight,
-                  end: Alignment.bottomLeft,
-                ),
-                borderRadius: BorderRadius.circular(22 * cardScale),
-                border: Border.all(color: palette.borderColor, width: 1.8),
-                boxShadow: [
-                  BoxShadow(
-                    color: palette.primaryColor.withOpacity(0.18),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Directionality(
-                textDirection: TextDirection.rtl,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (config.showOrnaments)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            palette.ornamentGlyph,
-                            style: TextStyle(
-                              fontFamily: config.fontFamily,
-                              color: palette.secondaryColor,
-                              fontSize: 13 * scale,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: palette.badgeBg,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              alert.categoryTitle,
-                              style: TextStyle(
-                                fontFamily: config.fontFamily,
-                                color: palette.badgeText,
-                                fontSize: 11.5 * scale,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          InkWell(
-                            onTap: onDismiss,
-                            child: Icon(
-                              Icons.close_rounded,
-                              size: 18,
-                              color: palette.mutedTextColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    const SizedBox(height: 8),
-                    InkWell(
-                      onTap: handleMainTap,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            alert.title,
-                            style: TextStyle(
-                              fontFamily: config.fontFamily,
-                              color: palette.primaryColor,
-                              fontSize: (config.cardSize == OverlayCardSize.large
-                                      ? 17
-                                      : 15) *
-                                  scale,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            alert.body,
-                            maxLines: config.cardSize == OverlayCardSize.compact
-                                ? 2
-                                : 4,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: config.fontFamily,
-                              color: palette.textColor,
-                              fontSize: (config.cardSize == OverlayCardSize.large
-                                      ? 15
-                                      : 13.5) *
-                                  scale,
-                              height: 1.55,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (alert.remainingWird != null) ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'العد التنازلي المتبقي: ${alert.remainingWird} / ${alert.targetWird ?? alert.remainingWird}',
-                              style: TextStyle(
-                                fontFamily: config.fontFamily,
-                                color: palette.primaryColor,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13 * scale,
-                              ),
-                            ),
-                          ),
-                          if (onTapDecrementWird != null)
-                            ElevatedButton.icon(
-                              onPressed: onTapDecrementWird,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: palette.primaryColor,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              icon: const Icon(Icons.touch_app_rounded, size: 16),
-                              label: Text(
-                                'تسبيحة (-1)',
-                                style: TextStyle(
-                                  fontFamily: config.fontFamily,
-                                  fontSize: 12 * scale,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        if (alert.allowLater && onLater != null)
-                          TextButton(
-                            onPressed: onLater,
-                            child: Text(
-                              'لاحقاً',
-                              style: TextStyle(
-                                fontFamily: config.fontFamily,
-                                color: palette.secondaryColor,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13 * scale,
-                              ),
-                            ),
-                          ),
-                        const SizedBox(width: 6),
-                        FilledButton(
-                          onPressed: handleMainTap,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: palette.secondaryColor,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: Text(
-                            'فتح الصفحة',
-                            style: TextStyle(
-                              fontFamily: config.fontFamily,
-                              fontSize: 12.5 * scale,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+              UILoca
