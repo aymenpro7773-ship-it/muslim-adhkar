@@ -464,7 +464,7 @@ class WirdCountdownState {
     final int rem = _safeInt(json['remainingCount'], target, 0, target);
     return WirdCountdownState(
       itemId: (json['itemId'] ?? 'w_default').toString(),
-      title: (json['title'] ?? 'وِرْدِي الْيَوْمِي').toString(),
+      title: (json['title'] ?? 'ورد اليوم').toString(),
       text: (json['text'] ?? 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ').toString(),
       remainingCount: rem,
       targetCount: target,
@@ -485,6 +485,9 @@ class ActiveDhikrAlert {
   final int? targetWird;
   final bool allowLater;
   final bool dismissOnTap;
+  final bool isMorningEveningCircle;
+  final bool isEvening;
+  final String circleLabel;
 
   const ActiveDhikrAlert({
     required this.id,
@@ -496,6 +499,9 @@ class ActiveDhikrAlert {
     this.targetWird,
     this.allowLater = false,
     this.dismissOnTap = false,
+    this.isMorningEveningCircle = false,
+    this.isEvening = false,
+    this.circleLabel = '',
   });
 
   ActiveDhikrAlert copyWith({
@@ -508,6 +514,9 @@ class ActiveDhikrAlert {
     int? targetWird,
     bool? allowLater,
     bool? dismissOnTap,
+    bool? isMorningEveningCircle,
+    bool? isEvening,
+    String? circleLabel,
   }) {
     return ActiveDhikrAlert(
       id: id ?? this.id,
@@ -519,6 +528,162 @@ class ActiveDhikrAlert {
       targetWird: targetWird ?? this.targetWird,
       allowLater: allowLater ?? this.allowLater,
       dismissOnTap: dismissOnTap ?? this.dismissOnTap,
+      isMorningEveningCircle:
+          isMorningEveningCircle ?? this.isMorningEveningCircle,
+      isEvening: isEvening ?? this.isEvening,
+      circleLabel: circleLabel ?? this.circleLabel,
+    );
+  }
+}
+
+/// ويدجت إشعار الورد المخصص: يعرض "ورد اليوم" + نص الورد + العدد المتبقي مع آلية تناقص أنيقة
+class WirdAlertCardWidget extends StatelessWidget {
+  final String wirdText;
+  final int remainingCount;
+  final int targetCount;
+  final String fontFamily;
+  final double fontScale;
+  final Color accentColor;
+  final VoidCallback onDecrement;
+  final VoidCallback? onClose;
+
+  const WirdAlertCardWidget({
+    super.key,
+    required this.wirdText,
+    required this.remainingCount,
+    required this.targetCount,
+    required this.fontFamily,
+    required this.fontScale,
+    required this.accentColor,
+    required this.onDecrement,
+    this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final safeScale = _safeDouble(fontScale, 1.0, 0.8, 1.5);
+    final safeTarget = targetCount > 0 ? targetCount : 1;
+    final progress = (1.0 - (remainingCount / safeTarget)).clamp(0.0, 1.0);
+
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 420),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFDFEFE),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: accentColor.withOpacity(0.75), width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: accentColor.withOpacity(0.25),
+            blurRadius: 18,
+            spreadRadius: 1,
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: accentColor.withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  'ورد اليوم',
+                  style: TextStyle(
+                    fontFamily: fontFamily,
+                    fontWeight: FontWeight.bold,
+                    fontSize: (13 * safeScale).clamp(11.0, 22.0),
+                    color: accentColor,
+                  ),
+                ),
+              ),
+              if (onClose != null)
+                InkWell(
+                  onTap: onClose,
+                  borderRadius: BorderRadius.circular(16),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(Icons.close_rounded,
+                        size: 18, color: Colors.black54),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            wirdText,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: fontFamily,
+              fontWeight: FontWeight.w600,
+              fontSize: (19 * safeScale).clamp(14.0, 34.0),
+              height: 1.6,
+              color: const Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              backgroundColor: accentColor.withOpacity(0.14),
+              valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: remainingCount > 0 ? onDecrement : null,
+              borderRadius: BorderRadius.circular(22),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      accentColor,
+                      accentColor.withOpacity(0.82),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: [
+                    BoxShadow(
+                      color: accentColor.withOpacity(0.32),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.remove_circle_outline_rounded,
+                        color: Colors.white, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      remainingCount > 0 ? '$remainingCount' : 'تم',
+                      style: TextStyle(
+                        fontFamily: fontFamily,
+                        fontWeight: FontWeight.bold,
+                        fontSize: (18 * safeScale).clamp(14.0, 30.0),
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1109,7 +1274,7 @@ class NotificationService {
               list.add(
                 WirdItem(
                   id: (item['id'] ?? 'w_custom_${list.length}').toString(),
-                  title: (item['title'] ?? 'وِرْدِي الْيَوْمِي').toString(),
+                  title: (item['title'] ?? 'ورد اليوم').toString(),
                   text: (item['text'] ?? '').toString(),
                   targetCount: _safeInt(item['targetCount'], 33, 1, 10000),
                   isCustom: true,
@@ -1150,7 +1315,7 @@ class NotificationService {
 
     final initialState = WirdCountdownState(
       itemId: selected.id,
-      title: selected.title,
+      title: 'ورد اليوم',
       text: selected.text,
       remainingCount: selected.targetCount,
       targetCount: selected.targetCount,
@@ -1164,7 +1329,7 @@ class NotificationService {
     WirdCountdownState state, {
     bool showCountdownNotif = true,
   }) async {
-    final safeState = state.copyWith();
+    final safeState = state.copyWith(title: 'ورد اليوم');
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_wirdStateKey, json.encode(safeState.toJson()));
     _wirdStreamController.add(safeState);
@@ -1173,10 +1338,6 @@ class NotificationService {
     }
 
     if (showCountdownNotif && _initialized) {
-      final String statusLine = safeState.isCompleted
-          ? 'تم إتمام الورد بحمد الله (${safeState.targetCount}/${safeState.targetCount})'
-          : 'المتبقي تنازلياً: ${safeState.remainingCount} من ${safeState.targetCount}';
-
       const AndroidNotificationDetails details = AndroidNotificationDetails(
         _wirdChannelId,
         'الورد اليومي والعد التنازلي',
@@ -1189,8 +1350,8 @@ class NotificationService {
       try {
         await _plugin.show(
           _wirdCountdownNotifId,
-          '${safeState.title} • متبقي ${safeState.remainingCount}',
-          '${safeState.text}\n$statusLine',
+          'ورد اليوم • ${safeState.remainingCount}',
+          safeState.text,
           const NotificationDetails(android: details),
           payload: 'route:/wird',
         );
@@ -1207,6 +1368,7 @@ class NotificationService {
         current.remainingCount > 0 ? current.remainingCount - 1 : 0;
 
     final WirdCountdownState updated = current.copyWith(
+      title: 'ورد اليوم',
       remainingCount: nextRemaining,
       updatedAt: DateTime.now(),
     );
@@ -1218,8 +1380,8 @@ class NotificationService {
         ActiveDhikrAlert(
           id: 'wird_tap_${DateTime.now().millisecondsSinceEpoch}',
           routeTarget: '/wird',
-          categoryTitle: 'وِرْدِي الْيَوْمِي',
-          title: '${updated.title} • متبقي ${updated.remainingCount}',
+          categoryTitle: 'ورد اليوم',
+          title: 'ورد اليوم • ${updated.remainingCount}',
           body: updated.text,
           remainingWird: updated.remainingCount,
           targetWird: updated.targetCount,
@@ -1229,7 +1391,7 @@ class NotificationService {
       );
     } else if (updateActiveAlert && _currentAlert != null) {
       final refreshed = _currentAlert!.copyWith(
-        title: '${updated.title} • متبقي ${updated.remainingCount}',
+        title: 'ورد اليوم • ${updated.remainingCount}',
         remainingWird: updated.remainingCount,
         targetWird: updated.targetCount,
       );
@@ -1246,6 +1408,7 @@ class NotificationService {
   static Future<WirdCountdownState> resetWirdCountdown() async {
     final WirdCountdownState current = await ensureWirdCountdownInitialized();
     final WirdCountdownState resetState = current.copyWith(
+      title: 'ورد اليوم',
       remainingCount: current.targetCount,
       updatedAt: DateTime.now(),
     );
@@ -1256,7 +1419,7 @@ class NotificationService {
   static Future<WirdCountdownState> selectWirdItem(WirdItem item) async {
     final WirdCountdownState state = WirdCountdownState(
       itemId: item.id,
-      title: item.title,
+      title: 'ورد اليوم',
       text: item.text,
       remainingCount: item.targetCount,
       targetCount: item.targetCount,
@@ -1286,7 +1449,7 @@ class NotificationService {
     try {
       await _plugin.zonedSchedule(
         _wirdScheduledId,
-        'تذكير الورد • متبقي ${state.remainingCount}',
+        'ورد اليوم • ${state.remainingCount}',
         state.text,
         snoozeTime,
         const NotificationDetails(android: details),
@@ -1306,8 +1469,8 @@ class NotificationService {
       ActiveDhikrAlert(
         id: 'wird_alert_${DateTime.now().millisecondsSinceEpoch}',
         routeTarget: '/wird',
-        categoryTitle: 'وِرْدِي الْيَوْمِي',
-        title: '${state.title} • متبقي ${state.remainingCount}',
+        categoryTitle: 'ورد اليوم',
+        title: 'ورد اليوم • ${state.remainingCount}',
         body: state.text,
         remainingWird: state.remainingCount,
         targetWird: state.targetCount,
@@ -1326,10 +1489,90 @@ class NotificationService {
       );
       await _plugin.show(
         _wirdCountdownNotifId,
-        '${state.title} • متبقي ${state.remainingCount}',
-        '${state.text}\n(المتبقي: ${state.remainingCount})',
+        'ورد اليوم • ${state.remainingCount}',
+        state.text,
         const NotificationDetails(android: details),
         payload: 'route:/wird',
+      );
+    }
+  }
+
+  static Future<void> showMorningAdhkarCircleAlertNow({
+    bool showSystemNotif = true,
+  }) async {
+    if (!_initialized) await init();
+    const String label = 'أذكار الصباح';
+    await triggerStyledAlert(
+      const ActiveDhikrAlert(
+        id: 'morning_circle_alert',
+        routeTarget: '/morning',
+        categoryTitle: label,
+        title: label,
+        body: '',
+        allowLater: false,
+        dismissOnTap: true,
+        isMorningEveningCircle: true,
+        isEvening: false,
+        circleLabel: label,
+      ),
+    );
+
+    if (showSystemNotif) {
+      const AndroidNotificationDetails details = AndroidNotificationDetails(
+        _periodChannelId,
+        'أذكار الصباح والمساء',
+        channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
+        importance: Importance.max,
+        priority: Priority.max,
+        autoCancel: true,
+        category: AndroidNotificationCategory.reminder,
+      );
+      await _plugin.show(
+        _morningId,
+        label,
+        label,
+        const NotificationDetails(android: details),
+        payload: 'dismiss_route:/morning',
+      );
+    }
+  }
+
+  static Future<void> showEveningAdhkarCircleAlertNow({
+    bool showSystemNotif = true,
+  }) async {
+    if (!_initialized) await init();
+    const String label = 'أذكار المساء';
+    await triggerStyledAlert(
+      const ActiveDhikrAlert(
+        id: 'evening_circle_alert',
+        routeTarget: '/evening',
+        categoryTitle: label,
+        title: label,
+        body: '',
+        allowLater: false,
+        dismissOnTap: true,
+        isMorningEveningCircle: true,
+        isEvening: true,
+        circleLabel: label,
+      ),
+    );
+
+    if (showSystemNotif) {
+      const AndroidNotificationDetails details = AndroidNotificationDetails(
+        _periodChannelId,
+        'أذكار الصباح والمساء',
+        channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
+        importance: Importance.max,
+        priority: Priority.max,
+        autoCancel: true,
+        category: AndroidNotificationCategory.reminder,
+      );
+      await _plugin.show(
+        _eveningId,
+        label,
+        label,
+        const NotificationDetails(android: details),
+        payload: 'dismiss_route:/evening',
       );
     }
   }
@@ -1337,83 +1580,13 @@ class NotificationService {
   static Future<void> showMorningAdhkarAlertNow({
     bool showSystemNotif = true,
   }) async {
-    if (!_initialized) await init();
-    const String title = 'أذكار الصباح';
-    const String body =
-        'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.';
-
-    await triggerStyledAlert(
-      const ActiveDhikrAlert(
-        id: 'morning_alert',
-        routeTarget: '/morning',
-        categoryTitle: 'أذكار الصباح',
-        title: title,
-        body: body,
-        allowLater: false,
-        dismissOnTap: true,
-      ),
-    );
-
-    if (showSystemNotif) {
-      const AndroidNotificationDetails details = AndroidNotificationDetails(
-        _periodChannelId,
-        'أذكار الصباح والمساء',
-        channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
-        importance: Importance.max,
-        priority: Priority.max,
-        autoCancel: true,
-        category: AndroidNotificationCategory.reminder,
-        styleInformation: BigTextStyleInformation(body),
-      );
-      await _plugin.show(
-        _morningId,
-        title,
-        body,
-        const NotificationDetails(android: details),
-        payload: 'dismiss_route:/morning',
-      );
-    }
+    await showMorningAdhkarCircleAlertNow(showSystemNotif: showSystemNotif);
   }
 
   static Future<void> showEveningAdhkarAlertNow({
     bool showSystemNotif = true,
   }) async {
-    if (!_initialized) await init();
-    const String title = 'أذكار المساء';
-    const String body =
-        'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.';
-
-    await triggerStyledAlert(
-      const ActiveDhikrAlert(
-        id: 'evening_alert',
-        routeTarget: '/evening',
-        categoryTitle: 'أذكار المساء',
-        title: title,
-        body: body,
-        allowLater: false,
-        dismissOnTap: true,
-      ),
-    );
-
-    if (showSystemNotif) {
-      const AndroidNotificationDetails details = AndroidNotificationDetails(
-        _periodChannelId,
-        'أذكار الصباح والمساء',
-        channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
-        importance: Importance.max,
-        priority: Priority.max,
-        autoCancel: true,
-        category: AndroidNotificationCategory.reminder,
-        styleInformation: BigTextStyleInformation(body),
-      );
-      await _plugin.show(
-        _eveningId,
-        title,
-        body,
-        const NotificationDetails(android: details),
-        payload: 'dismiss_route:/evening',
-      );
-    }
+    await showEveningAdhkarCircleAlertNow(showSystemNotif: showSystemNotif);
   }
 
   static Future<void> showDismissibleRegularNotification({
@@ -1644,7 +1817,7 @@ class NotificationService {
           await _plugin.zonedSchedule(
             _morningId,
             'أذكار الصباح',
-            'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ',
+            'أذكار الصباح',
             morningTime,
             const NotificationDetails(android: morningDetails),
             androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -1672,7 +1845,7 @@ class NotificationService {
           await _plugin.zonedSchedule(
             _eveningId,
             'أذكار المساء',
-            'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ',
+            'أذكار المساء',
             eveningTime,
             const NotificationDetails(android: eveningDetails),
             androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -1699,7 +1872,7 @@ class NotificationService {
         try {
           await _plugin.zonedSchedule(
             _wirdScheduledId,
-            '${wird.title} • متبقي ${wird.remainingCount}',
+            'ورد اليوم • ${wird.remainingCount}',
             wird.text,
             wirdTime,
             const NotificationDetails(android: wirdDetails),
