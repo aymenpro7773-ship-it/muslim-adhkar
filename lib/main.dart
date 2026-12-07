@@ -10,140 +10,112 @@ import 'theme/app_theme.dart';
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await NotificationService.init(
-    onNavigate: (routeName) {
-      final nav = appNavigatorKey.currentState;
-      if (nav == null) return;
-      if (routeName == '/settings') {
-        nav.pushNamed('/settings');
-      } else {
-        nav.pushNamedAndRemoveUntil('/', (route) => false);
-      }
-    },
-  );
-  runApp(const MuslimAdhkarApp());
+WidgetsFlutterBinding.ensureInitialized();
+
+await NotificationService.init(
+onNavigate: (routeName) {
+final nav = appNavigatorKey.currentState;
+if (nav == null) return;
+
+  if (routeName == '/settings') {
+    nav.pushNamed('/settings');
+  } else {
+    nav.pushNamedAndRemoveUntil('/', (route) => false);
+  }
+},
+
+);
+
+runApp(const MuslimAdhkarApp());
 }
 
 class MuslimAdhkarApp extends StatefulWidget {
-  const MuslimAdhkarApp({super.key});
+const MuslimAdhkarApp({super.key});
 
-  @override
-  State<MuslimAdhkarApp> createState() => _MuslimAdhkarAppState();
+@override
+State<MuslimAdhkarApp> createState() => _MuslimAdhkarAppState();
 }
 
 class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
-  AzkariSettingsConfig _config = const AzkariSettingsConfig();
-  ActiveDhikrAlert? _activeAlert;
-  StreamSubscription<AzkariSettingsConfig>? _settingsSub;
-  StreamSubscription<ActiveDhikrAlert?>? _alertSub;
+AzkariSettingsConfig _config = const AzkariSettingsConfig();
 
-  @override
-  void initState() {
-    super.initState();
-    _loadInitialConfig();
-    _settingsSub = NotificationService.settingsStream.listen((cfg) {
-      if (!mounted) return;
-      setState(() => _config = cfg);
-    });
-    _alertSub = NotificationService.activeAlertStream.listen((alert) {
-      if (!mounted) return;
-      setState(() => _activeAlert = alert);
-    });
+StreamSubscription<AzkariSettingsConfig>? _settingsSub;
+
+@override
+void initState() {
+super.initState();
+
+_loadInitialConfig();
+
+_settingsSub = NotificationService.settingsStream.listen((cfg) {
+  if (!mounted) return;
+  setState(() => _config = cfg);
+});
+
+}
+
+Future<void> _loadInitialConfig() async {
+final cfg = await NotificationService.getSettingsConfig();
+
+if (!mounted) return;
+
+setState(() => _config = cfg);
+
+}
+
+ThemeMode _resolveThemeMode(AzkariSettingsConfig cfg) {
+try {
+final dynamic dynCfg = cfg;
+final dynamic modeVal = dynCfg.themeMode ?? dynCfg.isDarkMode;
+
+  if (modeVal is ThemeMode) return modeVal;
+
+  if (modeVal is bool) {
+    return modeVal ? ThemeMode.dark : ThemeMode.light;
   }
 
-  Future<void> _loadInitialConfig() async {
-    final cfg = await NotificationService.getSettingsConfig();
-    if (!mounted) return;
-    setState(() => _config = cfg);
-  }
+  if (modeVal is String) {
+    final lower = modeVal.toLowerCase();
 
-  ThemeMode _resolveThemeMode(AzkariSettingsConfig cfg) {
-    try {
-      final dynamic dynCfg = cfg;
-      final dynamic modeVal = dynCfg.themeMode ?? dynCfg.isDarkMode;
-      if (modeVal is ThemeMode) return modeVal;
-      if (modeVal is bool) {
-        return modeVal ? ThemeMode.dark : ThemeMode.light;
-      }
-      if (modeVal is String) {
-        final lower = modeVal.toLowerCase();
-        if (lower.contains('dark') ||
-            lower.contains('داكن') ||
-            lower.contains('ليل')) {
-          return ThemeMode.dark;
-        }
-        if (lower.contains('light') ||
-            lower.contains('نهار') ||
-            lower.contains('أبيض')) {
-          return ThemeMode.light;
-        }
-      }
-    } catch (_) {}
-    return ThemeMode.system;
-  }
+    if (lower.contains('dark') ||
+        lower.contains('داكن') ||
+        lower.contains('ليل')) {
+      return ThemeMode.dark;
+    }
 
-  @override
-  void dispose() {
-    _settingsSub?.cancel();
-    _alertSub?.cancel();
-    super.dispose();
+    if (lower.contains('light') ||
+        lower.contains('نهار') ||
+        lower.contains('أبيض')) {
+      return ThemeMode.light;
+    }
   }
+} catch (_) {}
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: appNavigatorKey,
-      debugShowCheckedModeBanner: false,
-      title: 'أذكاري',
-      theme: AppTheme.lightTheme(_config.appFontScale),
-      darkTheme: AppTheme.darkTheme(_config.appFontScale),
-      themeMode: _resolveThemeMode(_config),
-      routes: {
-        '/': (_) => const HomeScreen(),
-        '/home': (_) => const HomeScreen(),
-        '/settings': (_) => const SettingsScreen(),
-      },
-      initialRoute: '/',
-      builder: (context, child) {
-        final alert = _activeAlert;
-        return Stack(
-          children: [
-            if (child != null) child,
-            if (alert != null)
-              StyledDhikrOverlayBanner(
-                alert: alert,
-                config: _config,
-                onDismiss: NotificationService.dismissCurrentAlert,
-                onLater: alert.allowLater
-                    ? () async {
-                        await NotificationService.snoozeWirdReminder(
-                          minutes: 15,
-                        );
-                      }
-                    : null,
-                onTapDecrementWird: alert.remainingWird != null
-                    ? () async {
-                        await NotificationService.decrementWirdOnTap(
-                          openAlertCard: false,
-                          updateActiveAlert: true,
-                        );
-                      }
-                    : null,
-                onOpenTarget: () {
-                  final target = alert.routeTarget;
-                  NotificationService.dismissCurrentAlert();
-                  if (target == '/settings') {
-                    appNavigatorKey.currentState?.pushNamed('/settings');
-                  } else {
-                    appNavigatorKey.currentState
-                        ?.pushNamedAndRemoveUntil('/', (route) => false);
-                  }
-                },
-              ),
-          ],
-        );
-      },
-    );
-  }
+return ThemeMode.system;
+
+}
+
+@override
+void dispose() {
+_settingsSub?.cancel();
+super.dispose();
+}
+
+@override
+Widget build(BuildContext context) {
+return MaterialApp(
+navigatorKey: appNavigatorKey,
+debugShowCheckedModeBanner: false,
+title: 'أذكاري',
+theme: AppTheme.lightTheme(_config.appFontScale),
+darkTheme: AppTheme.darkTheme(config.appFontScale),
+themeMode: resolveThemeMode(config),
+routes: {
+'/': () => const HomeScreen(),
+'/home': () => const HomeScreen(),
+'/settings': () => const SettingsScreen(),
+},
+initialRoute: '/',
+);
+}
 }
