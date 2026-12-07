@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../services/adhan_service.dart';
 import '../../services/azkari_hub_service.dart';
 import '../../theme/app_theme.dart';
 
@@ -182,12 +183,20 @@ class _TodayTabState extends State<TodayTab> {
     _loadPrayersAndLocation();
   }
 
+  Future<void> _syncAdhanWithMap(Map<String, TimeOfDay> times) async {
+    final slots = times.entries
+        .map((e) => PrayerSlot(e.key, e.value))
+        .toList(growable: false);
+    await AdhanNotificationController.syncAndCheckPrayers(slots: slots);
+  }
+
   Future<void> _loadPrayersAndLocation() async {
     final saved = await AzkariHubService.loadPrayerTimes();
 
     if (mounted) {
       setState(() => _prayerTimes = saved);
     }
+    await _syncAdhanWithMap(saved);
 
     try {
       final serviceEnabled =
@@ -207,7 +216,7 @@ class _TodayTabState extends State<TodayTab> {
       }
 
       final pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.low,
+        desiredAccuracy: LocationAccuracy.high,
       );
 
       AzkariHubService.setUserLocation(
@@ -223,6 +232,7 @@ class _TodayTabState extends State<TodayTab> {
       await AzkariHubService.syncPrayerReminders(
         customTimes: computed,
       );
+      await _syncAdhanWithMap(computed);
 
       if (!mounted) return;
 
@@ -252,7 +262,19 @@ class _TodayTabState extends State<TodayTab> {
     return TimeOfDay(hour: h, minute: m);
   }
 
-  // حساب مواقيت الصلاة لأي تاريخ، وليس اليوم الحالي فقط.
+  double _hourAngleForAltitude(
+    double latRad,
+    double declRad,
+    double altitudeDeg,
+  ) {
+    final altRad = altitudeDeg * math.pi / 180.0;
+    final cosHa = ((math.sin(altRad) - math.sin(latRad) * math.sin(declRad)) /
+            (math.cos(latRad) * math.cos(declRad)))
+        .clamp(-1.0, 1.0);
+    return (math.acos(cosHa) * 180.0 / math.pi) / 15.0;
+  }
+
+  // حساب مواقيت الصلاة مع معادلة الزمن (Equation of Time) والموقع الفعلي.
   Map<String, TimeOfDay> _computePrayers(
     double lat,
     double lng, {
@@ -261,46 +283,64 @@ class _TodayTabState extends State<TodayTab> {
     final targetDate = date ?? DateTime.now();
 
     final doy =
-        targetDate
-            .difference(DateTime(targetDate.year, 1, 1))
-            .inDays +
-        1;
+        targetDate.difference(DateTime(targetDate.year, 1, 1)).inDays + 1;
 
-    final daysInYear =
-        DateTime(targetDate.year + 1, 1, 1)
-            .difference(DateTime(targetDate.year, 1, 1))
-            .inDays;
+    final gamma = (2.0 * math.pi / 365.0) * (doy - 1);
 
-    final decl = 23.44 *
-        math.sin(
-          (2 * math.pi / daysInYear) * (doy - 81),
-        );
+    // معادلة الزمن بالدقائق ثم تحويلها إلى ساعات
+    final eqTimeMinutes = 229.18 *
+        (0.000075 +
+            0.001868 * math.cos(gamma) -
+            0.032077 * math.sin(gamma) -
+            0.014615 * math.cos(2 * gamma) -
+            0.040849 * math.sin(2 * gamma));
 
-    final latR = lat * math.pi / 180.0;
-    final declR = decl * math.pi / 180.0;
+    // الميل الشمسي بالراديان
+    final declRad = 0.006918 -
+        0.399912 * math.cos(gamma) +
+        0.070257 * math.sin(gamma) -
+        0.006758 * math.cos(2 * gamma) +
+        0.000907 * math.sin(2 * gamma) -
+        0.002697 * math.cos(3 * gamma) +
+        0.00148 * math.sin(3 * gamma);
 
-    final cosHa = (
-      (math.cos(90.833 * math.pi / 180.0) -
-          math.sin(latR) * math.sin(declR)) /
-      (math.cos(latR) * math.cos(declR))
-    ).clamp(-1.0, 1.0);
+    final latRad = lat * math.pi / 180.0;
+    final tzHours = targetDate.timeZoneOffset.inMinutes / 60.0;
 
-    final halfDay =
-        (math.acos(cosHa) * 180.0 / math.pi) / 15.0;
+    // الزوال الحقيقي (الظهر) بالساعات المحلية
+    final dhuhr = 12.0 + tzHours - (lng / 15.0) - (eqTimeMinutes / 60.0);
 
-    final tz = targetDate.timeZoneOffset.inMinutes / 60.0;
+    // الشروق والغروب عند ارتفاع -0.833 درجة
+    final haSunrise = _hourAngleForAltitude(latRad, declRad, -0.833);
+    final sunrise = dhuhr - haSunrise;
+    final sunset = dhuhr + haSunrise;
 
-    final noon = 12.0 + tz - (lng / 15.0);
+    // الفجر عند زاوية -18 درجة
+    final haFajr = _hourAngleForAltitude(latRad, declRad, -18.0);
+    final fajr = dhuhr - haFajr;
 
-    final sunrise = noon - halfDay;
-    final sunset = noon + halfDay;
+    // العصر (مذهب الجمهور: ظل الشيء = مثله + ظل الزوال)
+    final shadowFactor = 1.0 +
+        (math.tan((latRad - declRad).abs())).clamp(0.0, 10.0);
+    final asrAltitudeRad = math.atan(1.0 / shadowFactor);
+    final cosAsr =
+        ((math.sin(asrAltitudeRad) - math.sin(latRad) * math.sin(declRad)) /
+                (math.cos(latRad) * math.cos(declRad)))
+            .clamp(-1.0, 1.0);
+    final haAsr = (math.acos(cosAsr) * 180.0 / math.pi) / 15.0;
+    final asr = dhuhr + haAsr;
+
+    // المغرب بعد الغروب بـ 2 دقيقة احتياطاً، والعشاء عند زاوية -17 درجة
+    final maghrib = sunset + (2.0 / 60.0);
+    final haIsha = _hourAngleForAltitude(latRad, declRad, -17.0);
+    final isha = dhuhr + haIsha;
 
     return {
-      'الفجر': _hoursToTimeOfDay(sunrise - 1.35),
-      'الظهر': _hoursToTimeOfDay(noon),
-      'العصر': _hoursToTimeOfDay(noon + (halfDay * 0.58)),
-      'المغرب': _hoursToTimeOfDay(sunset),
-      'العشاء': _hoursToTimeOfDay(sunset + 1.35),
+      'الفجر': _hoursToTimeOfDay(fajr),
+      'الظهر': _hoursToTimeOfDay(dhuhr),
+      'العصر': _hoursToTimeOfDay(asr),
+      'المغرب': _hoursToTimeOfDay(maghrib),
+      'العشاء': _hoursToTimeOfDay(isha),
     };
   }
 
