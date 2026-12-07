@@ -182,7 +182,6 @@ class _TodayTabState extends State<TodayTab> {
     _loadPrayersAndLocation();
   }
 
-  // تحميل المواقيت وحسابها وحفظها
   Future<void> _loadPrayersAndLocation() async {
     final saved = await AzkariHubService.loadPrayerTimes();
 
@@ -221,7 +220,6 @@ class _TodayTabState extends State<TodayTab> {
         pos.longitude,
       );
 
-      // حفظ المواقيت الفعلية لتكون متاحة لنظام الأذان
       await AzkariHubService.syncPrayerReminders(
         customTimes: computed,
       );
@@ -254,30 +252,43 @@ class _TodayTabState extends State<TodayTab> {
     return TimeOfDay(hour: h, minute: m);
   }
 
+  // حساب مواقيت الصلاة لأي تاريخ، وليس اليوم الحالي فقط.
   Map<String, TimeOfDay> _computePrayers(
     double lat,
-    double lng,
-  ) {
-    final now = DateTime.now();
+    double lng, {
+    DateTime? date,
+  }) {
+    final targetDate = date ?? DateTime.now();
 
     final doy =
-        now.difference(DateTime(now.year, 1, 1)).inDays + 1;
+        targetDate
+            .difference(DateTime(targetDate.year, 1, 1))
+            .inDays +
+        1;
 
-    final decl =
-        23.44 * math.sin((2 * math.pi / 365.0) * (doy - 81));
+    final daysInYear =
+        DateTime(targetDate.year + 1, 1, 1)
+            .difference(DateTime(targetDate.year, 1, 1))
+            .inDays;
+
+    final decl = 23.44 *
+        math.sin(
+          (2 * math.pi / daysInYear) * (doy - 81),
+        );
 
     final latR = lat * math.pi / 180.0;
     final declR = decl * math.pi / 180.0;
 
-    final cosHa = ((math.cos(90.833 * math.pi / 180.0) -
-                math.sin(latR) * math.sin(declR)) /
-            (math.cos(latR) * math.cos(declR)))
-        .clamp(-1.0, 1.0);
+    final cosHa = (
+      (math.cos(90.833 * math.pi / 180.0) -
+          math.sin(latR) * math.sin(declR)) /
+      (math.cos(latR) * math.cos(declR))
+    ).clamp(-1.0, 1.0);
 
     final halfDay =
         (math.acos(cosHa) * 180.0 / math.pi) / 15.0;
 
-    final tz = now.timeZoneOffset.inMinutes / 60.0;
+    final tz = targetDate.timeZoneOffset.inMinutes / 60.0;
 
     final noon = 12.0 + tz - (lng / 15.0);
 
@@ -291,6 +302,22 @@ class _TodayTabState extends State<TodayTab> {
       'المغرب': _hoursToTimeOfDay(sunset),
       'العشاء': _hoursToTimeOfDay(sunset + 1.35),
     };
+  }
+
+  // مثال لحساب مواقيت الغد من نفس الموقع.
+  Map<String, TimeOfDay> _computeTomorrowPrayers(
+    double lat,
+    double lng,
+  ) {
+    final tomorrow = DateTime.now().add(
+      const Duration(days: 1),
+    );
+
+    return _computePrayers(
+      lat,
+      lng,
+      date: tomorrow,
+    );
   }
 
   (int year, int month, int day, String monthName) _toHijri(
@@ -514,7 +541,6 @@ class _TodayTabState extends State<TodayTab> {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        // 1. الشعار والتحية
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -591,7 +617,6 @@ class _TodayTabState extends State<TodayTab> {
 
         const SizedBox(height: 12),
 
-        // 2. تاريخ اليوم الهجري
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -662,7 +687,6 @@ class _TodayTabState extends State<TodayTab> {
 
         const SizedBox(height: 12),
 
-        // 3. أوقات الصلوات
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -755,7 +779,6 @@ class _TodayTabState extends State<TodayTab> {
 
         const SizedBox(height: 12),
 
-        // 4. أقسام الأذكار
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -816,7 +839,6 @@ class _TodayTabState extends State<TodayTab> {
 
         const SizedBox(height: 12),
 
-        // 5. قصة اليوم
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
