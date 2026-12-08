@@ -1739,7 +1739,7 @@ class NotificationService {
         'اذكار الصباح والمساء',
         channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها وفتحها مباشرة',
         importance: Importance.max,
-        priority: Priority.max,
+        priority: Importance.max,
         autoCancel: true,
         category: AndroidNotificationCategory.reminder,
       );
@@ -1779,7 +1779,7 @@ class NotificationService {
         'اذكار الصباح والمساء',
         channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها وفتحها مباشرة',
         importance: Importance.max,
-        priority: Priority.max,
+        priority: Importance.max,
         autoCancel: true,
         category: AndroidNotificationCategory.reminder,
       );
