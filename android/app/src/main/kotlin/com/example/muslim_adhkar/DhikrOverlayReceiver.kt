@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -12,7 +11,6 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -35,54 +33,43 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             !Settings.canDrawOverlays(context)
         ) return
 
-        val title = intent.getStringExtra("title") ?: "ذكر الله"
-        val body = intent.getStringExtra("body") ?: ""
+        val body = (intent.getStringExtra("body") ?: "").trim()
+        if (body.isEmpty()) return
 
-        val primary = intent.getIntExtra(
-            "primaryColor", 0xFF0F766E.toInt()
-        )
-        val surface = intent.getIntExtra(
-            "surfaceColor", Color.WHITE
-        )
-        val border = intent.getIntExtra(
-            "borderColor", 0xFF2DD4BF.toInt()
-        )
-        val text = intent.getIntExtra(
-            "textColor", 0xFF102A27.toInt()
-        )
+        val sizeScale = intent.getFloatExtra("sizeScale", 1.0f).coerceIn(0.65f, 1.5f)
+        val neonCyan = 0xFF00F5D4.toInt()
+        val pureWhite = Color.WHITE
+        val darkText = 0xFF0A192F.toInt()
 
         showOverlay(
-            context,
-            title,
-            body,
-            primary,
-            surface,
-            border,
-            text
+            context = context,
+            body = body,
+            sizeScale = sizeScale,
+            surface = pureWhite,
+            border = neonCyan,
+            text = darkText
         )
     }
 
     private fun showOverlay(
         context: Context,
-        title: String,
         body: String,
-        primary: Int,
+        sizeScale: Float,
         surface: Int,
         border: Int,
         text: Int
     ) {
         hideOverlay()
 
-        val wm = context.getSystemService(
-            Context.WINDOW_SERVICE
-        ) as WindowManager
-
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         windowManager = wm
+
+        val density = context.resources.displayMetrics.density
+        val screenWidthPx = context.resources.displayMetrics.widthPixels
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -92,7 +79,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         }
 
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -100,68 +87,56 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = (45 * context.resources.displayMetrics.density).toInt()
+            y = (40 * density).toInt()
         }
+
+        val lengthFactor = when {
+            body.length <= 25 -> 1.15f
+            body.length <= 70 -> 1.0f
+            body.length <= 140 -> 0.88f
+            else -> 0.78f
+        }
+        val dynamicTextSize = (15.5f * sizeScale * lengthFactor).coerceIn(12.5f, 24f)
+
+        val padH = ((18f + (body.length.coerceAtMost(120) / 120f) * 10f) * sizeScale * density).toInt()
+        val padV = ((10f + (body.length.coerceAtMost(120) / 120f) * 6f) * sizeScale * density).toInt()
+        val maxCardWidth = (screenWidthPx * 0.88f).toInt()
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(36, 28, 36, 20)
+            setPadding(padH, padV, padH, padV)
             background = GradientDrawable().apply {
                 setColor(surface)
-                cornerRadius = 32f
-                setStroke(3, border)
+                cornerRadius = 999f * density
+                setStroke((2.5f * density).toInt().coerceAtLeast(2), border)
             }
-        }
-
-        val titleView = TextView(context).apply {
-            this.text = title
-            textSize = 17f
-            setTextColor(primary)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 16)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                outlineSpotShadowColor = 0x8800F5D4.toInt()
+                outlineAmbientShadowColor = 0x6600F5D4.toInt()
+            }
+            elevation = 10f * density
+            setOnClickListener {
+                hideOverlay()
+            }
         }
 
         val bodyView = TextView(context).apply {
             this.text = body
-            textSize = 15f
+            textSize = dynamicTextSize
             setTextColor(text)
             gravity = Gravity.CENTER
-            setPadding(4, 8, 4, 20)
+            maxWidth = maxCardWidth
+            setLineSpacing(4f * density, 1.15f)
         }
 
-        val buttons = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-
-        val close = Button(context).apply {
-            this.text = "إغلاق"
-            setOnClickListener {
-                hideOverlay()
-            }
-        }
-
-        val open = Button(context).apply {
-            this.text = "فتح التطبيق"
-            setOnClickListener {
-                hideOverlay()
-
-                val launch = context.packageManager
-                    .getLaunchIntentForPackage(context.packageName)
-
-                launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (launch != null) context.startActivity(launch)
-            }
-        }
-
-        buttons.addView(close, LinearLayout.LayoutParams(0, 120, 1f))
-        buttons.addView(open, LinearLayout.LayoutParams(0, 120, 1f))
-
-        card.addView(titleView)
-        card.addView(bodyView)
-        card.addView(buttons)
+        card.addView(
+            bodyView,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
 
         try {
             overlayView = card
