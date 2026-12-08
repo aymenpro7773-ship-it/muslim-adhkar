@@ -63,6 +63,28 @@ int _safeInt(dynamic value, int fallback, int min, int max) {
   return fallback.clamp(min, max);
 }
 
+/// يحسب مقياساً متوازناً يبدأ صغيراً ومناسباً عند أدنى خيار (55%)
+/// ويتدرج بسلاسة للتكبير لكبار السن (حتى 100%) مع الحفاظ على تناسق الشكل والخط.
+double computeBalancedAlertScale(double rawScale) {
+  final double safeRaw = _safeDouble(rawScale, 0.55, 0.1, 100.0);
+  // تحويل القيمة إلى نسبة مئوية بين 55 و 100
+  final double percent = safeRaw > 2.0 ? safeRaw : safeRaw * 100.0;
+  final double clampedPercent = percent.clamp(55.0, 100.0);
+  // 55% -> ~0.46 (صغير ومضغوط لا يحجب الشاشة)، 100% -> ~1.05 (مكبر واضح لكبار السن)
+  final double ratio = (clampedPercent - 55.0) / (100.0 - 55.0);
+  return (0.46 + ratio * (1.05 - 0.46)).clamp(0.45, 1.15);
+}
+
+double computeBalancedAlertFontSize({
+  required double baseSize,
+  required double alertScale,
+  double appFontScale = 1.0,
+}) {
+  final double scale = computeBalancedAlertScale(alertScale);
+  final double safeAppScale = _safeDouble(appFontScale, 1.0, 0.8, 1.35);
+  return (baseSize * scale * safeAppScale).clamp(9.5, 24.0);
+}
+
 class AzkariSettingsConfig {
   final NotificationStylePreset stylePreset;
   final OverlayAnchorPosition anchorPosition;
@@ -117,7 +139,7 @@ class AzkariSettingsConfig {
     this.anchorPosition = OverlayAnchorPosition.top,
     this.sideAlignment = OverlaySideAlignment.center,
     this.cardSize = OverlayCardSize.compact,
-    this.cardScaleFactor = 0.75,
+    this.cardScaleFactor = 0.55,
     this.colorName = 'ذهبي',
     this.iconShapeName = 'هلال',
     this.showOrnaments = false,
@@ -157,32 +179,30 @@ class AzkariSettingsConfig {
     this.intervalMinutes = 5,
   });
 
-  double get effectiveScale {
-    final safeRaw = _safeDouble(cardScaleFactor, 0.75, 0.1, 100.0);
-    final normalized = safeRaw > 2.0 ? safeRaw / 100.0 : safeRaw;
-    return normalized.clamp(0.55, 1.35);
-  }
+  double get effectiveScale => computeBalancedAlertScale(cardScaleFactor);
 
   double get safeFontScale {
-    return _safeDouble(appFontScale, 1.0, 0.8, 1.4);
+    return _safeDouble(appFontScale, 1.0, 0.8, 1.35);
   }
 
   TextStyle buildTextStyle({
-    double baseFontSize = 13.5,
+    double baseFontSize = 11.5,
     double extraScale = 1.0,
     FontWeight? fontWeight,
     Color? color,
     double? height,
   }) {
-    final resolvedSize =
-        (baseFontSize * safeFontScale * _safeDouble(extraScale, 1.0, 0.5, 2.0))
-            .clamp(10.0, 36.0);
+    final resolvedSize = computeBalancedAlertFontSize(
+      baseSize: baseFontSize,
+      alertScale: cardScaleFactor * _safeDouble(extraScale, 1.0, 0.5, 2.0),
+      appFontScale: safeFontScale,
+    );
     return TextStyle(
       fontFamily: 'Arial',
       fontSize: resolvedSize,
       fontWeight: fontWeight,
       color: color,
-      height: height,
+      height: height ?? 1.25,
     );
   }
 
@@ -230,13 +250,13 @@ class AzkariSettingsConfig {
     int? wirdTargetCount,
     int? intervalMinutes,
   }) {
+    final nextScale = _safeDouble(cardScaleFactor ?? this.cardScaleFactor, 0.55, 0.1, 100.0);
     return AzkariSettingsConfig(
       stylePreset: stylePreset ?? this.stylePreset,
       anchorPosition: anchorPosition ?? this.anchorPosition,
       sideAlignment: sideAlignment ?? this.sideAlignment,
       cardSize: cardSize ?? this.cardSize,
-      cardScaleFactor:
-          _safeDouble(cardScaleFactor ?? this.cardScaleFactor, 0.75, 0.1, 100.0),
+      cardScaleFactor: computeBalancedAlertScale(nextScale),
       colorName: (colorName ?? this.colorName).isNotEmpty
           ? (colorName ?? this.colorName)
           : 'ذهبي',
@@ -262,7 +282,7 @@ class AzkariSettingsConfig {
       fontFamily: 'Arial',
       alertFontFamily: 'Arial',
       appFontScale:
-          _safeDouble(appFontScale ?? this.appFontScale, 1.0, 0.8, 1.4),
+          _safeDouble(appFontScale ?? this.appFontScale, 1.0, 0.8, 1.35),
       compassAutoCalibrate: compassAutoCalibrate ?? this.compassAutoCalibrate,
       prayerTimesReminderEnabled:
           prayerTimesReminderEnabled ?? this.prayerTimesReminderEnabled,
@@ -564,16 +584,19 @@ class WirdAlertCardWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final cfg = config ?? const AzkariSettingsConfig();
     final palette = NotificationPalette.fromConfig(cfg);
-    final safeScale = _safeDouble(fontScale, 1.0, 0.8, 1.4);
+    final double scale = cfg.effectiveScale;
 
-    final double sizeMult = cfg.cardSize == OverlayCardSize.compact
-        ? 0.86
-        : (cfg.cardSize == OverlayCardSize.large ? 1.05 : 0.94);
-    final double resolvedFontSize =
-        (13.5 * safeScale * sizeMult).clamp(11.0, 22.0);
+    final double resolvedFontSize = computeBalancedAlertFontSize(
+      baseSize: 11.5,
+      alertScale: cfg.cardScaleFactor,
+      appFontScale: fontScale,
+    );
+    final double hPad = (10.0 * scale).clamp(7.0, 16.0);
+    final double vPad = (5.5 * scale).clamp(4.0, 10.0);
+    final double maxCardWidth = (250.0 * scale).clamp(165.0, 340.0);
     final double borderRadiusVal = cfg.iconShapeName == 'مربع'
-        ? 10.0
-        : (cfg.iconShapeName == 'هلال' ? 20.0 : 999.0);
+        ? 8.0
+        : (cfg.iconShapeName == 'هلال' ? 14.0 : 999.0);
 
     return GestureDetector(
       onTap: () {
@@ -581,11 +604,11 @@ class WirdAlertCardWidget extends StatelessWidget {
         onClose?.call();
       },
       child: Container(
-        constraints: const BoxConstraints(
-          minWidth: 90,
-          maxWidth: 320,
+        constraints: BoxConstraints(
+          minWidth: 70,
+          maxWidth: maxCardWidth,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
@@ -593,25 +616,25 @@ class WirdAlertCardWidget extends StatelessWidget {
             colors: [palette.surfaceStart, palette.surfaceEnd],
           ),
           borderRadius: BorderRadius.circular(borderRadiusVal),
-          border: Border.all(color: palette.borderColor, width: 1.5),
+          border: Border.all(color: palette.borderColor, width: 1.2),
           boxShadow: [
             BoxShadow(
-              color: palette.primaryColor.withOpacity(0.18),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
+              color: palette.primaryColor.withOpacity(0.14),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
             ),
           ],
         ),
         child: Text(
           wirdText.trim(),
           textAlign: TextAlign.center,
-          maxLines: 3,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontFamily: 'Arial',
             fontWeight: FontWeight.w600,
             fontSize: resolvedFontSize,
-            height: 1.35,
+            height: 1.22,
             color: palette.textColor,
           ),
         ),
@@ -1296,7 +1319,6 @@ class NotificationService {
     }
   }
 
-  /// يعرض إشعار الأذكار الدوري: يأخذ من ملف الداتا بالتناوب بدون شرح أو أزرار إضافية.
   static Future<void> triggerPeriodicDhikrAlert() async {
     _reappearTimer?.cancel();
     _reappearTimer = null;
@@ -1331,7 +1353,6 @@ class NotificationService {
     _scheduleAutoDismissAfterConfiguredDuration();
   }
 
-  /// يعرض إشعار الورد اليومي المختار بالعدد المتبقي مع إمكانية إنقاص العداد بالنقر وزر "لاحقاً".
   static Future<void> triggerWirdReminderAlert({
     String? customWirdText,
     int? customTargetCount,
@@ -1358,7 +1379,8 @@ class NotificationService {
       state = state.copyWith(
         text: customWirdText.trim(),
         targetCount: target,
-        remainingCount: state.remainingCount > target ? target : state.remainingCount,
+        remainingCount:
+            state.remainingCount > target ? target : state.remainingCount,
         updatedAt: DateTime.now(),
       );
       await _persistAndPublishWirdState(state, showCountdownNotif: false);
@@ -1409,8 +1431,8 @@ class NotificationService {
     final String sizeStr =
         prefs.getString(_cardSizeKey) ?? OverlayCardSize.compact.name;
 
-    final rawScale = _safeDouble(prefs.get(_cardScaleKey), 0.75, 0.1, 100.0);
-    final normalizedScale = rawScale > 2.0 ? rawScale / 100.0 : rawScale;
+    final rawScale = _safeDouble(prefs.get(_cardScaleKey), 0.55, 0.1, 100.0);
+    final balancedScale = computeBalancedAlertScale(rawScale);
 
     return AzkariSettingsConfig(
       stylePreset: NotificationStylePreset.values.firstWhere(
@@ -1429,7 +1451,7 @@ class NotificationService {
         (e) => e.name == sizeStr,
         orElse: () => OverlayCardSize.compact,
       ),
-      cardScaleFactor: normalizedScale.clamp(0.55, 1.35),
+      cardScaleFactor: balancedScale,
       colorName: (prefs.getString(_colorNameKey) ?? 'ذهبي').isNotEmpty
           ? (prefs.getString(_colorNameKey) ?? 'ذهبي')
           : 'ذهبي',
@@ -1454,7 +1476,7 @@ class NotificationService {
       useCustomAlignment: prefs.getBool(_useCustomAlignKey) ?? false,
       fontFamily: 'Arial',
       alertFontFamily: 'Arial',
-      appFontScale: _safeDouble(prefs.get(_appFontScaleKey), 1.0, 0.8, 1.4),
+      appFontScale: _safeDouble(prefs.get(_appFontScaleKey), 1.0, 0.8, 1.35),
       compassAutoCalibrate: prefs.getBool(_compassCalibrateKey) ?? true,
       prayerTimesReminderEnabled: prefs.getBool(_prayerReminderKey) ?? true,
       prayerReminderMinutesBefore:
@@ -1482,7 +1504,9 @@ class NotificationService {
       getSettingsConfig();
 
   static Future<void> saveSettingsConfig(AzkariSettingsConfig config) async {
-    final safeConfig = config;
+    final safeConfig = config.copyWith(
+      cardScaleFactor: computeBalancedAlertScale(config.cardScaleFactor),
+    );
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_stylePresetKey, safeConfig.stylePreset.name);
     await prefs.setString(_anchorPosKey, safeConfig.anchorPosition.name);
@@ -1706,7 +1730,6 @@ class NotificationService {
     return state;
   }
 
-  /// يؤجل إشعار الورد اليومي لمدة ساعة افتراضياً (أو المدة المحددة) عند النقر على "لاحقاً".
   static Future<void> snoozeWirdReminder({int minutes = 60}) async {
     if (!_initialized) await init();
     dismissCurrentAlert();
