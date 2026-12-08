@@ -532,7 +532,6 @@ class ActiveDhikrAlert {
   }
 }
 
-/// بطاقة الذكر فقط: بدون كلمات فوقها ولا خيارات تحتها
 class WirdAlertCardWidget extends StatelessWidget {
   final String wirdText;
   final int remainingCount;
@@ -555,36 +554,62 @@ class WirdAlertCardWidget extends StatelessWidget {
     this.onClose,
   });
 
+  static const Color _neonCyan = Color(0xFF00F5D4);
+
   @override
   Widget build(BuildContext context) {
     final safeScale = _safeDouble(fontScale, 1.0, 0.8, 1.5);
+    final len = wirdText.trim().length;
+    final double resolvedFontSize = (len <= 25
+            ? 20.0
+            : len <= 70
+                ? 17.5
+                : 15.5) *
+        safeScale;
+    final double hPad = len <= 25 ? 24.0 : (len <= 70 ? 22.0 : 20.0);
+    final double vPad = len <= 25 ? 12.0 : (len <= 70 ? 14.0 : 16.0);
 
     return GestureDetector(
-      onTap: remainingCount > 0 ? onDecrement : onClose,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 420),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFDFEFE),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: accentColor.withOpacity(0.75), width: 2),
-          boxShadow: [
-            BoxShadow(
-              color: accentColor.withOpacity(0.25),
-              blurRadius: 18,
-              spreadRadius: 1,
+      onTap: () {
+        NotificationService.dismissAlertOnTapAndReschedule();
+        onClose?.call();
+      },
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        child: Container(
+          constraints: const BoxConstraints(
+            minWidth: 110,
+            maxWidth: 420,
+          ),
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFFFFF),
+            borderRadius: BorderRadius.circular(100),
+            border: Border.all(color: _neonCyan, width: 2.2),
+            boxShadow: [
+              BoxShadow(
+                color: _neonCyan.withOpacity(0.45),
+                blurRadius: 14,
+                spreadRadius: 1,
+              ),
+              BoxShadow(
+                color: Colors.black.withOpacity(0.08),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Text(
+            wirdText.trim(),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Arial',
+              fontWeight: FontWeight.w600,
+              fontSize: resolvedFontSize.clamp(13.0, 32.0),
+              height: 1.45,
+              color: const Color(0xFF0F172A),
             ),
-          ],
-        ),
-        child: Text(
-          wirdText,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: 'Arial',
-            fontWeight: FontWeight.w600,
-            fontSize: (19 * safeScale).clamp(14.0, 34.0),
-            height: 1.6,
-            color: const Color(0xFF0F172A),
           ),
         ),
       ),
@@ -635,11 +660,177 @@ class NotificationService {
 
   static bool _initialized = false;
   static bool _isRescheduling = false;
+  static bool _isSchedulingPrayers = false;
 
   static const String _audioChannelId = 'azkari_audio_player_channel_v1';
   static const int _audioPlayerNotifId = 777;
   static const String _actionToggleAudio = 'audio_toggle_pause_resume';
   static const String _actionStopAudio = 'audio_stop_dismiss';
+
+  static const String _myNotificationsCursorKey =
+      'azkari_my_notifications_cycle_cursor_v1';
+  static const String _tabCustomEntriesKey = 'azkari_custom_adhkar_entries_v1';
+  static const String _tabReplacedEntriesKey =
+      'azkari_replaced_adhkar_entries_v1';
+  static int _myNotificationsCursor = 0;
+  static Timer? _autoHideAlertTimer;
+  static Timer? _reappearTimer;
+
+  static const String _notifTabStateKey = 'azkari_notif_tab_state_v1';
+  static const List<String> _displayDurationSecondsKeys = [
+    'wirdDisplaySeconds',
+    'overlayDisplaySeconds',
+    'alertDisplaySeconds',
+    'notificationDisplaySeconds',
+    'displayDurationSeconds',
+    'alertDurationSeconds',
+    'notificationDurationSeconds',
+  ];
+
+  static Future<int> getNotificationDisplayDurationSeconds({
+    int fallbackSeconds = 12,
+  }) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+
+    final String? tabRaw = prefs.getString(_notifTabStateKey);
+    if (tabRaw != null && tabRaw.isNotEmpty) {
+      try {
+        final decoded = json.decode(tabRaw);
+        if (decoded is Map<String, dynamic>) {
+          final dynamic rawSec = decoded['wirdDisplaySeconds'];
+          if (rawSec is int && rawSec > 0) {
+            return rawSec.clamp(5, 60);
+          }
+          if (rawSec is num && rawSec.isFinite && rawSec > 0) {
+            return rawSec.round().clamp(5, 60);
+          }
+        }
+      } catch (_) {}
+    }
+
+    for (final key in _displayDurationSecondsKeys) {
+      if (!prefs.containsKey(key)) continue;
+      final dynamic raw = prefs.get(key);
+      if (raw is int && raw > 0) {
+        return raw.clamp(5, 60);
+      }
+      if (raw is double && raw.isFinite && raw > 0) {
+        return raw.round().clamp(5, 60);
+      }
+      if (raw is String) {
+        final parsed = int.tryParse(raw.trim()) ??
+            double.tryParse(raw.trim())?.round();
+        if (parsed != null && parsed > 0) {
+          return parsed.clamp(5, 60);
+        }
+      }
+    }
+
+    return fallbackSeconds.clamp(5, 60);
+  }
+
+  static Future<Duration> getReappearDelayDuration() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? tabRaw = prefs.getString(_notifTabStateKey);
+    if (tabRaw != null && tabRaw.isNotEmpty) {
+      try {
+        final decoded = json.decode(tabRaw);
+        if (decoded is Map<String, dynamic>) {
+          final int mins = _safeInt(decoded['intervalMinutes'], 15, 1, 240);
+          return Duration(minutes: mins);
+        }
+      } catch (_) {}
+    }
+
+    final int cfgMins = _safeInt(prefs.get('intervalMinutes'), 15, 1, 240);
+    return Duration(minutes: cfgMins);
+  }
+
+  static void dismissAlertOnTapAndReschedule({Duration? customDelay}) {
+    dismissCurrentAlert();
+    _reappearTimer?.cancel();
+
+    unawaited(() async {
+      final Duration delay = customDelay ?? await getReappearDelayDuration();
+      _reappearTimer?.cancel();
+      _reappearTimer = Timer(delay, () {
+        unawaited(showWirdAlertNow(showSystemNotif: false));
+      });
+    }());
+  }
+
+  static Future<String> getNextMyNotificationDhikr() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final List<String> pool = [];
+    final Set<String> seen = {};
+
+    void addText(String raw) {
+      final String cleaned = raw.trim();
+      if (cleaned.isEmpty) return;
+      if (seen.add(cleaned)) {
+        pool.add(cleaned);
+      }
+    }
+
+    final Set<String> hiddenIds = <String>{};
+    final String? replacedRaw = prefs.getString(_tabReplacedEntriesKey);
+    if (replacedRaw != null && replacedRaw.isNotEmpty) {
+      try {
+        final decoded = json.decode(replacedRaw);
+        if (decoded is Map && decoded['my_notifications'] is List) {
+          for (final id in decoded['my_notifications'] as List) {
+            hiddenIds.add(id.toString());
+          }
+        }
+      } catch (_) {}
+    }
+
+    for (final item in myNotificationAdhkarList) {
+      if (hiddenIds.contains(item.id) && !item.id.startsWith('custom_')) {
+        continue;
+      }
+      addText(item.text);
+    }
+
+    final String? customRaw = prefs.getString(_tabCustomEntriesKey);
+    if (customRaw != null && customRaw.isNotEmpty) {
+      try {
+        final decoded = json.decode(customRaw);
+        if (decoded is Map && decoded['my_notifications'] is List) {
+          for (final entry in decoded['my_notifications'] as List) {
+            if (entry is Map) {
+              addText((entry['text'] ?? '').toString());
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (pool.isEmpty) {
+      return 'سبحان الله وبحمده، سبحان الله العظيم';
+    }
+
+    final int savedCursor =
+        prefs.getInt(_myNotificationsCursorKey) ?? _myNotificationsCursor;
+    final int currentIdx =
+        ((savedCursor % pool.length) + pool.length) % pool.length;
+    final String chosen = pool[currentIdx];
+    final int nextIdx = (currentIdx + 1) % pool.length;
+    _myNotificationsCursor = nextIdx;
+    await prefs.setInt(_myNotificationsCursorKey, nextIdx);
+    return chosen;
+  }
+
+  static void _scheduleAutoDismissAfterConfiguredDuration() {
+    _autoHideAlertTimer?.cancel();
+    unawaited(() async {
+      final seconds = await getNotificationDisplayDurationSeconds();
+      _autoHideAlertTimer?.cancel();
+      _autoHideAlertTimer = Timer(Duration(seconds: seconds), () {
+        dismissCurrentAlert();
+      });
+    }());
+  }
 
   static ExternalAudioSession? _currentAudioSession;
   static ExternalAudioSession? get currentAudioSession => _currentAudioSession;
@@ -661,7 +852,7 @@ class NotificationService {
       final AndroidNotificationDetails details = AndroidNotificationDetails(
         _audioChannelId,
         'مشغل الصوت الخارجي',
-        channelDescription: 'التحكم بتشغيل وإيقاف صوت الأذكار من شريط الإشعارات',
+        channelDescription: 'التحكم بتشغيل وايقاف صوت الاذكار من شريط الاشعارات',
         importance: Importance.low,
         priority: Priority.low,
         ongoing: true,
@@ -811,7 +1002,6 @@ class NotificationService {
   static const String _prayerBeforeMinKey = 'prayerReminderMinutesBefore';
   static const String _tasbihHapticKey = 'tasbihHapticEnabled';
   static const String _tasbihTargetKey = 'tasbihDefaultTarget';
-  static const String _customAdhkarKey = 'modular_custom_adhkar_v2';
   static const String _customWirdKey = 'modular_custom_wird_v2';
 
   static final StreamController<ActiveDhikrAlert?> _alertStreamController =
@@ -895,14 +1085,30 @@ class NotificationService {
       'hideFloatingDhikr',
       'hideOverlay',
       'stopOverlayService',
+      'stopAdhanAudio',
+      'dismissAllAdhan',
     ]) {
       try {
         await _overlayChannel.invokeMethod<void>(method);
       } catch (_) {}
     }
+    try {
+      await _adhanChannel.invokeMethod<void>('stopAdhanAudio');
+    } catch (_) {}
   }
 
-  static Future<void> hideOverlayCard() => hideBlackOverlayCompletely();
+  static Future<void> hideOverlayCard() => dismissAllAlertsAndAudioNow();
+
+  static Future<void> dismissAllAlertsAndAudioNow() async {
+    _reappearTimer?.cancel();
+    _reappearTimer = null;
+    dismissCurrentAlert();
+    await stopAudioTrack();
+    await hideBlackOverlayCompletely();
+    try {
+      await _plugin.cancelAll();
+    } catch (_) {}
+  }
 
   static Future<void> requestOverlayPermission() async {
     await hideBlackOverlayCompletely();
@@ -1010,7 +1216,8 @@ class NotificationService {
             'تذكير اوقات الصلوات',
             description: 'تنبيهات اوقات الصلوات الخمس والبوصلة',
             importance: Importance.high,
-            playSound: true,
+            playSound: false,
+            enableVibration: true,
           ),
         );
         await androidPlugin.createNotificationChannel(
@@ -1037,7 +1244,7 @@ class NotificationService {
     if (response.actionId == _actionToggleAudio) {
       unawaited(pauseOrResumeAudioTrack());
     } else if (response.actionId == _actionStopAudio) {
-      unawaited(stopAudioTrack());
+      unawaited(dismissAllAlertsAndAudioNow());
     }
   }
 
@@ -1047,7 +1254,7 @@ class NotificationService {
       return;
     }
     if (response.actionId == _actionStopAudio) {
-      unawaited(stopAudioTrack());
+      unawaited(dismissAllAlertsAndAudioNow());
       return;
     }
 
@@ -1058,12 +1265,8 @@ class NotificationService {
     }
 
     if (payload.startsWith('dismiss_route:')) {
-      final int? notifId = int.tryParse(response.id.toString());
-      if (notifId != null) {
-        _plugin.cancel(notifId);
-      }
       final String targetRoute = payload.replaceFirst('dismiss_route:', '');
-      dismissCurrentAlert();
+      unawaited(dismissAllAlertsAndAudioNow());
       navigateTo(targetRoute);
       return;
     }
@@ -1086,6 +1289,8 @@ class NotificationService {
   }
 
   static void dismissCurrentAlert() {
+    _autoHideAlertTimer?.cancel();
+    _autoHideAlertTimer = null;
     _currentAlert = null;
     _alertStreamController.add(null);
     for (final listener in List.of(_alertListeners)) {
@@ -1094,6 +1299,8 @@ class NotificationService {
   }
 
   static Future<void> triggerStyledAlert(ActiveDhikrAlert alert) async {
+    _reappearTimer?.cancel();
+    _reappearTimer = null;
     await hideBlackOverlayCompletely();
     final cfg = await getSettingsConfig();
     if (cfg.vibrationEnabled) {
@@ -1102,8 +1309,14 @@ class NotificationService {
     if (cfg.soundEnabled) {
       SystemSound.play(SystemSoundType.click);
     }
+
+    final String nextDhikr = alert.body.trim().isNotEmpty
+        ? alert.body.trim()
+        : await getNextMyNotificationDhikr();
+
     final cleanAlert = alert.copyWith(
       title: '',
+      body: nextDhikr,
       allowLater: false,
       isMorningEveningCircle: false,
     );
@@ -1112,6 +1325,7 @@ class NotificationService {
     for (final listener in List.of(_alertListeners)) {
       listener(cleanAlert);
     }
+    _scheduleAutoDismissAfterConfiguredDuration();
   }
 
   static Future<AzkariSettingsConfig> getSettingsConfig() async {
@@ -1334,6 +1548,7 @@ class NotificationService {
     }
 
     if (showCountdownNotif && _initialized) {
+      final String rotatedDhikr = await getNextMyNotificationDhikr();
       const AndroidNotificationDetails details = AndroidNotificationDetails(
         _wirdChannelId,
         'الورد اليومي والعد التنازلي',
@@ -1346,7 +1561,7 @@ class NotificationService {
       try {
         await _plugin.show(
           _wirdCountdownNotifId,
-          safeState.text,
+          rotatedDhikr,
           '',
           const NotificationDetails(android: details),
           payload: 'route:/wird',
@@ -1372,13 +1587,14 @@ class NotificationService {
     await _persistAndPublishWirdState(updated, showCountdownNotif: true);
 
     if (openAlertCard) {
+      final String rotatedDhikr = await getNextMyNotificationDhikr();
       await triggerStyledAlert(
         ActiveDhikrAlert(
           id: 'wird_tap_${DateTime.now().millisecondsSinceEpoch}',
           routeTarget: '/wird',
           categoryTitle: 'ورد اليوم',
           title: '',
-          body: updated.text,
+          body: rotatedDhikr,
           remainingWird: updated.remainingCount,
           targetWird: updated.targetCount,
           allowLater: false,
@@ -1386,8 +1602,10 @@ class NotificationService {
         ),
       );
     } else if (updateActiveAlert && _currentAlert != null) {
+      final String rotatedDhikr = await getNextMyNotificationDhikr();
       final refreshed = _currentAlert!.copyWith(
         title: '',
+        body: rotatedDhikr,
         remainingWird: updated.remainingCount,
         targetWird: updated.targetCount,
       );
@@ -1396,6 +1614,7 @@ class NotificationService {
       for (final listener in List.of(_alertListeners)) {
         listener(refreshed);
       }
+      _scheduleAutoDismissAfterConfiguredDuration();
     }
 
     return updated;
@@ -1430,7 +1649,7 @@ class NotificationService {
     dismissCurrentAlert();
     await _plugin.cancel(_wirdCountdownNotifId);
 
-    final WirdCountdownState state = await ensureWirdCountdownInitialized();
+    final String rotatedDhikr = await getNextMyNotificationDhikr();
     final tz.TZDateTime snoozeTime =
         tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes));
 
@@ -1445,7 +1664,7 @@ class NotificationService {
     try {
       await _plugin.zonedSchedule(
         _wirdScheduledId,
-        state.text,
+        rotatedDhikr,
         '',
         snoozeTime,
         const NotificationDetails(android: details),
@@ -1460,6 +1679,7 @@ class NotificationService {
   static Future<void> showWirdAlertNow({bool showSystemNotif = true}) async {
     if (!_initialized) await init();
     final WirdCountdownState state = await ensureWirdCountdownInitialized();
+    final String rotatedDhikr = await getNextMyNotificationDhikr();
 
     await triggerStyledAlert(
       ActiveDhikrAlert(
@@ -1467,7 +1687,7 @@ class NotificationService {
         routeTarget: '/wird',
         categoryTitle: 'ورد اليوم',
         title: '',
-        body: state.text,
+        body: rotatedDhikr,
         remainingWird: state.remainingCount,
         targetWird: state.targetCount,
         allowLater: false,
@@ -1485,7 +1705,7 @@ class NotificationService {
       );
       await _plugin.show(
         _wirdCountdownNotifId,
-        state.text,
+        rotatedDhikr,
         '',
         const NotificationDetails(android: details),
         payload: 'route:/wird',
@@ -1497,19 +1717,19 @@ class NotificationService {
     bool showSystemNotif = true,
   }) async {
     if (!_initialized) await init();
-    const String label = 'اذكار الصباح';
+    final String rotatedDhikr = await getNextMyNotificationDhikr();
     await triggerStyledAlert(
-      const ActiveDhikrAlert(
+      ActiveDhikrAlert(
         id: 'morning_circle_alert',
         routeTarget: '/morning',
-        categoryTitle: label,
+        categoryTitle: 'اذكار الصباح',
         title: '',
-        body: label,
+        body: rotatedDhikr,
         allowLater: false,
         dismissOnTap: true,
         isMorningEveningCircle: false,
         isEvening: false,
-        circleLabel: label,
+        circleLabel: '',
       ),
     );
 
@@ -1525,7 +1745,7 @@ class NotificationService {
       );
       await _plugin.show(
         _morningId,
-        label,
+        rotatedDhikr,
         '',
         const NotificationDetails(android: details),
         payload: 'dismiss_route:/morning',
@@ -1537,19 +1757,19 @@ class NotificationService {
     bool showSystemNotif = true,
   }) async {
     if (!_initialized) await init();
-    const String label = 'اذكار المساء';
+    final String rotatedDhikr = await getNextMyNotificationDhikr();
     await triggerStyledAlert(
-      const ActiveDhikrAlert(
+      ActiveDhikrAlert(
         id: 'evening_circle_alert',
         routeTarget: '/evening',
-        categoryTitle: label,
+        categoryTitle: 'اذكار المساء',
         title: '',
-        body: label,
+        body: rotatedDhikr,
         allowLater: false,
         dismissOnTap: true,
         isMorningEveningCircle: false,
         isEvening: true,
-        circleLabel: label,
+        circleLabel: '',
       ),
     );
 
@@ -1565,7 +1785,7 @@ class NotificationService {
       );
       await _plugin.show(
         _eveningId,
-        label,
+        rotatedDhikr,
         '',
         const NotificationDetails(android: details),
         payload: 'dismiss_route:/evening',
@@ -1592,6 +1812,7 @@ class NotificationService {
     String routeTarget = '/my_adhkar',
   }) async {
     if (!_initialized) await init();
+    final String rotatedDhikr = await getNextMyNotificationDhikr();
 
     await triggerStyledAlert(
       ActiveDhikrAlert(
@@ -1599,13 +1820,13 @@ class NotificationService {
         routeTarget: routeTarget,
         categoryTitle: title,
         title: '',
-        body: body,
+        body: rotatedDhikr,
         allowLater: false,
         dismissOnTap: true,
       ),
     );
 
-    final AndroidNotificationDetails details = AndroidNotificationDetails(
+    const AndroidNotificationDetails details = AndroidNotificationDetails(
       _periodicChannelId,
       'الاشعارات العادية',
       channelDescription: 'اشعارات تختفي عند النقر',
@@ -1616,40 +1837,11 @@ class NotificationService {
 
     await _plugin.show(
       id,
-      body,
+      rotatedDhikr,
       '',
-      NotificationDetails(android: details),
+      const NotificationDetails(android: details),
       payload: 'dismiss_route:$routeTarget',
     );
-  }
-
-  static Future<List<String>> _loadMyAdhkarPool() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final List<String> pool =
-        myNotificationAdhkarList.map((e) => e.text).toList();
-
-    final String? rawCustom = prefs.getString(_customAdhkarKey);
-    if (rawCustom != null && rawCustom.isNotEmpty) {
-      try {
-        final decoded = json.decode(rawCustom);
-        if (decoded is List) {
-          for (final item in decoded) {
-            if (item is Map) {
-              final String cat = (item['category'] ?? 'اذكارى').toString();
-              final String txt = (item['text'] ?? '').toString().trim();
-              if (txt.isNotEmpty &&
-                  (cat == 'اذكارى' || cat == 'أذكاري' || cat.contains('اشعار'))) {
-                pool.insert(0, txt);
-              }
-            }
-          }
-        }
-      } catch (_) {}
-    }
-
-    return pool.isNotEmpty
-        ? pool
-        : ['سبحان الله وبحمده، سبحان الله العظيم.'];
   }
 
   static Future<void> showImmediateTestNotification({
@@ -1716,64 +1908,74 @@ class NotificationService {
     required Map<String, TimeOfDay> prayerTimes,
     int minutesBefore = 10,
   }) async {
-    if (!_initialized) await init();
-    for (int i = 0; i < 12; i++) {
-      await _plugin.cancel(_prayerBaseId + i);
-    }
+    if (_isSchedulingPrayers) return;
+    _isSchedulingPrayers = true;
+    try {
+      if (!_initialized) await init();
+      for (int i = 0; i < 12; i++) {
+        await _plugin.cancel(_prayerBaseId + i);
+      }
 
-    final AzkariSettingsConfig cfg = await getSettingsConfig();
-    if (!cfg.generalNotifications || !cfg.prayerTimesReminderEnabled) {
-      try {
-        await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
-      } catch (_) {}
-      return;
-    }
+      final AzkariSettingsConfig cfg = await getSettingsConfig();
+      if (!cfg.generalNotifications || !cfg.prayerTimesReminderEnabled) {
+        try {
+          await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
+        } catch (_) {}
+        return;
+      }
 
-    int idx = 0;
-    final List nativePrayers = [];
+      int idx = 0;
+      final List> nativePrayers = [];
+      final Set<String> seenPrayers = {};
 
-    for (final entry in prayerTimes.entries) {
-      final String prayerName = entry.key;
-      final TimeOfDay tod = entry.value;
-      final tz.TZDateTime atTime = _nextInstanceOfTime(tod.hour, tod.minute);
+      for (final entry in prayerTimes.entries) {
+        final String prayerName = entry.key.trim();
+        if (prayerName.isEmpty || !seenPrayers.add(prayerName)) continue;
+        final TimeOfDay tod = entry.value;
+        final tz.TZDateTime atTime = _nextInstanceOfTime(tod.hour, tod.minute);
 
-      nativePrayers.add({
-        'name': prayerName,
-        'hour': tod.hour,
-        'minute': tod.minute,
-      });
-
-      const AndroidNotificationDetails details = AndroidNotificationDetails(
-        _prayerChannelId,
-        'تذكير اوقات الصلوات',
-        channelDescription: 'تنبيهات اوقات الصلوات الخمس والبوصلة',
-        importance: Importance.high,
-        priority: Priority.high,
-        autoCancel: true,
-      );
-
-      try {
-        await _plugin.zonedSchedule(
-          _prayerBaseId + (idx++),
-          'حان الان وقت صلاة $prayerName',
-          '',
-          atTime,
-          const NotificationDetails(android: details),
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
-          matchDateTimeComponents: DateTimeComponents.time,
-          payload: 'dismiss_route:/qibla',
-        );
-      } catch (_) {}
-    }
-
-    if (nativePrayers.length == 5) {
-      try {
-        await _adhanChannel.invokeMethod<void>('schedulePrayerTimes', {
-          'prayers': nativePrayers,
+        nativePrayers.add({
+          'name': prayerName,
+          'hour': tod.hour,
+          'minute': tod.minute,
         });
-      } catch (_) {}
+
+        const AndroidNotificationDetails details = AndroidNotificationDetails(
+          _prayerChannelId,
+          'تذكير اوقات الصلوات',
+          channelDescription: 'تنبيهات اوقات الصلوات الخمس والبوصلة',
+          importance: Importance.high,
+          priority: Priority.high,
+          playSound: false,
+          autoCancel: true,
+        );
+
+        try {
+          await _plugin.zonedSchedule(
+            _prayerBaseId + (idx++),
+            'حان الان وقت صلاة $prayerName',
+            '',
+            atTime,
+            const NotificationDetails(android: details),
+            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            matchDateTimeComponents: DateTimeComponents.time,
+            payload: 'dismiss_route:/qibla',
+          );
+        } catch (_) {}
+      }
+
+      if (nativePrayers.isNotEmpty) {
+        try {
+          await _adhanChannel.invokeMethod<void>('cancelPrayerTimes');
+          await _adhanChannel.invokeMethod<void>('schedulePrayerTimes', {
+            'prayers': nativePrayers,
+          });
+        } catch (_) {}
+      }
+    } finally {
+      _isSchedulingPrayers = false;
     }
   }
 
@@ -1797,6 +1999,7 @@ class NotificationService {
       if (!cfg.generalNotifications) return;
 
       if (cfg.morningNotifications) {
+        final String morningText = await getNextMyNotificationDhikr();
         final tz.TZDateTime morningTime =
             _nextInstanceOfTime(cfg.morningHour, cfg.morningMinute);
         const AndroidNotificationDetails morningDetails =
@@ -1811,7 +2014,7 @@ class NotificationService {
         try {
           await _plugin.zonedSchedule(
             _morningId,
-            'اذكار الصباح',
+            morningText,
             '',
             morningTime,
             const NotificationDetails(android: morningDetails),
@@ -1825,6 +2028,7 @@ class NotificationService {
       }
 
       if (cfg.eveningNotifications) {
+        final String eveningText = await getNextMyNotificationDhikr();
         final tz.TZDateTime eveningTime =
             _nextInstanceOfTime(cfg.eveningHour, cfg.eveningMinute);
         const AndroidNotificationDetails eveningDetails =
@@ -1839,7 +2043,7 @@ class NotificationService {
         try {
           await _plugin.zonedSchedule(
             _eveningId,
-            'اذكار المساء',
+            eveningText,
             '',
             eveningTime,
             const NotificationDetails(android: eveningDetails),
@@ -1853,7 +2057,7 @@ class NotificationService {
       }
 
       if (cfg.wirdNotifications) {
-        final WirdCountdownState wird = await ensureWirdCountdownInitialized();
+        final String wirdText = await getNextMyNotificationDhikr();
         final tz.TZDateTime wirdTime =
             _nextInstanceOfTime(cfg.wirdHour, cfg.wirdMinute);
         const AndroidNotificationDetails wirdDetails =
@@ -1867,7 +2071,7 @@ class NotificationService {
         try {
           await _plugin.zonedSchedule(
             _wirdScheduledId,
-            wird.text,
+            wirdText,
             '',
             wirdTime,
             const NotificationDetails(android: wirdDetails),
