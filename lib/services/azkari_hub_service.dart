@@ -100,8 +100,9 @@ class AzkariHubService {
   static const double _kaabaLat = 21.422487;
   static const double _kaabaLng = 39.826206;
 
-  static double _userLat = 13.9667;
-  static double _userLng = 44.1833;
+  static double _userLat = 21.4225;
+  static double _userLng = 39.8262;
+  static double? _customTimeZoneOffsetHours;
   static bool _hasRealLocation = false;
 
   static double _lastAccelX = 0.0;
@@ -134,6 +135,8 @@ class AzkariHubService {
 
   static double get userLongitude => _userLng;
 
+  static double? get customTimeZoneOffsetHours => _customTimeZoneOffsetHours;
+
   static String _todayKey() {
     final DateTime now = DateTime.now();
     final String y = now.year.toString().padLeft(4, '0');
@@ -145,21 +148,37 @@ class AzkariHubService {
   static Future<void> setUserLocation({
     required double latitude,
     required double longitude,
+    double? timeZoneOffsetHours,
+    bool rescheduleAdhan = false,
   }) async {
-    _userLat = latitude;
-    _userLng = longitude;
+    _userLat = latitude.clamp(-90.0, 90.0);
+    _userLng = ((longitude + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
+    _customTimeZoneOffsetHours = timeZoneOffsetHours;
     _hasRealLocation = true;
 
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _locationKey,
-        jsonEncode(<String, double>{
-          'lat': latitude,
-          'lng': longitude,
-        }),
-      );
+      final Map<String, dynamic> payload = <String, dynamic>{
+        'lat': _userLat,
+        'lng': _userLng,
+      };
+      if (timeZoneOffsetHours != null) {
+        payload['tz'] = timeZoneOffsetHours;
+      }
+      await prefs.setString(_locationKey, jsonEncode(payload));
     } catch (_) {}
+
+    final Map<String, TimeOfDay> updatedPrayers = calculatePrayerTimesForDate(
+      latitude: _userLat,
+      longitude: _userLng,
+      date: DateTime.now(),
+      timeZoneOffsetHours: _customTimeZoneOffsetHours,
+    );
+    await savePrayerTimes(updatedPrayers);
+
+    if (rescheduleAdhan) {
+      await scheduleNativeAdhan(updatedPrayers);
+    }
 
     updateCompassWithPhoneMotion(
       headingDegrees: _latestCompassState.rawHeadingDeg,
@@ -180,9 +199,11 @@ class AzkariHubService {
       if (decoded is Map) {
         final dynamic lat = decoded['lat'];
         final dynamic lng = decoded['lng'];
+        final dynamic tz = decoded['tz'];
         if (lat is num && lng is num) {
           _userLat = lat.toDouble();
           _userLng = lng.toDouble();
+          _customTimeZoneOffsetHours = tz is num ? tz.toDouble() : null;
           _hasRealLocation = true;
         }
       }
@@ -439,6 +460,7 @@ class AzkariHubService {
   }) {
     final DateTime targetDate = date ?? DateTime.now();
     final double tzHours = timeZoneOffsetHours ??
+        _customTimeZoneOffsetHours ??
         (targetDate.timeZoneOffset.inMinutes / 60.0);
 
     final DateTime startOfYear = DateTime(targetDate.year, 1, 1);
@@ -510,6 +532,7 @@ class AzkariHubService {
       latitude: _userLat,
       longitude: _userLng,
       date: DateTime.now(),
+      timeZoneOffsetHours: _customTimeZoneOffsetHours,
     );
   }
 
@@ -578,6 +601,9 @@ class AzkariHubService {
       });
     }
 
+    final double tzHours = _customTimeZoneOffsetHours ??
+        (DateTime.now().timeZoneOffset.inMinutes / 60.0);
+
     try {
       final bool? result = await _adhanChannel.invokeMethod<bool>(
         'schedulePrayerTimes',
@@ -585,6 +611,7 @@ class AzkariHubService {
           'prayers': prayers,
           'latitude': _userLat,
           'longitude': _userLng,
+          'timezoneOffsetHours': tzHours,
         },
       );
 
