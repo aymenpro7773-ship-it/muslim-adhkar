@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import io.flutter.FlutterInjector
@@ -29,10 +30,13 @@ class AdhanPlaybackService : Service() {
 
         private const val CHANNEL_ID = "adhan_playback_channel"
         private const val NOTIFICATION_ID = 7301
+        private const val DUPLICATE_GUARD_MS = 3000L
     }
 
     private var mediaPlayer: MediaPlayer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastStartElapsedMs: Long = -10_000L
+    private var lastStartedPrayer: String = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -78,6 +82,17 @@ class AdhanPlaybackService : Service() {
         prayerName: String,
         prayerTime: String
     ) {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (
+            mediaPlayer?.isPlaying == true &&
+            prayerName == lastStartedPrayer &&
+            (nowElapsed - lastStartElapsedMs) < DUPLICATE_GUARD_MS
+        ) {
+            return
+        }
+        lastStartElapsedMs = nowElapsed
+        lastStartedPrayer = prayerName
+
         createNotificationChannel()
 
         val notification = createNotification(prayerName, prayerTime)
@@ -223,6 +238,7 @@ class AdhanPlaybackService : Service() {
     }
 
     private fun stopAdhan() {
+        lastStartedPrayer = ""
         stopPlayer()
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         manager.cancel(NOTIFICATION_ID)
