@@ -276,23 +276,6 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
 
     _alertAutoHideTimer?.cancel();
-    if (!mounted) return;
-
-    setState(() {
-      _primaryAlert = _PrimaryAlertBannerData(
-        title: title,
-        body: body,
-        isWird: isWird,
-        durationSeconds: durationSeconds,
-      );
-    });
-
-    final safeSec = durationSeconds.clamp(4, 90);
-    _alertAutoHideTimer = Timer(Duration(seconds: safeSec), () {
-      if (mounted) {
-        setState(() => _primaryAlert = null);
-      }
-    });
   }
 
   Future<void> _requestOverlayAccess() async {
@@ -392,7 +375,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 colors: [primaryCircleColor, secondaryCircleColor],
               ),
               border: _appSettings.showOrnamentation
-
                   ? Border.all(color: const Color(0xFFFDE68A), width: 3)
                   : Border.all(color: Colors.white70, width: 1.5),
               boxShadow: [
