@@ -2028,7 +2028,7 @@ class NotificationService {
       }
 
       int idx = 0;
-      final List> nativePrayers = [];
+      final List nativePrayers = [];
       final Set<String> seenPrayers = {};
 
       for (final entry in prayerTimes.entries) {
