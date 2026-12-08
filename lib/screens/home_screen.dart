@@ -20,6 +20,8 @@ class _PrimaryAlertBannerData {
   final String title;
   final String body;
   final bool isWird;
+  final int remainingWird;
+  final int targetWird;
   final int durationSeconds;
   final bool isMorningEveningCircle;
   final bool isEvening;
@@ -30,6 +32,8 @@ class _PrimaryAlertBannerData {
     required this.body,
     required this.isWird,
     required this.durationSeconds,
+    this.remainingWird = 0,
+    this.targetWird = 100,
     this.isMorningEveningCircle = false,
     this.isEvening = false,
     this.circleLabel = '',
@@ -47,8 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static const MethodChannel _overlayChannel =
       MethodChannel('muslim_adhkar/overlay_channel');
 
-  int _tabIndex =
-      0; // 0: اليوم, 1: الأذكار, 2: المسبحة, 3: القبلة, 4: الإشعار, 5: الإعدادات
+  int _tabIndex = 0;
   int _adhkarSectionIndex = 0;
 
   AppSettingsState _appSettings = const AppSettingsState();
@@ -68,19 +71,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Timer? _periodWatchTimer;
   String? _lastTriggeredMorningDayKey;
   String? _lastTriggeredEveningDayKey;
-  int _rotatingDhikrIndex = 0;
-
-  static const List<String> _rotatingAdhkarPool = [
-    'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
-    'سُبْحَانَ اللَّهِ الْعَظِيمِ',
-    'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ',
-    'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
-    'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
-    'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ',
-  ];
 
   StreamSubscription<AdhanAlertPayload?>? _adhanSub;
-  StreamSubscription<List<DailyActivityRecord>>? _historySub;
+  StreamSubscription? _historySub;
   AdhanAlertPayload? _activeAdhanPayload;
 
   @override
@@ -121,12 +114,8 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  String _nextRotatingDhikr() {
-    final item =
-        _rotatingAdhkarPool[_rotatingDhikrIndex % _rotatingAdhkarPool.length];
-    _rotatingDhikrIndex =
-        (_rotatingDhikrIndex + 1) % _rotatingAdhkarPool.length;
-    return item;
+  Future<String> _nextRotatingDhikr() async {
+    return NotificationService.getNextMyNotificationDhikr();
   }
 
   void _startMorningEveningWatch() {
@@ -154,8 +143,17 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void showMorningAdhkarCircleAlert({int durationSeconds = 45}) {
+  void _armAlertAutoHide(int durationSeconds) {
     _alertAutoHideTimer?.cancel();
+    final safeSeconds = durationSeconds.clamp(4, 180);
+    _alertAutoHideTimer = Timer(Duration(seconds: safeSeconds), () {
+      if (mounted) {
+        setState(() => _primaryAlert = null);
+      }
+    });
+  }
+
+  void showMorningAdhkarCircleAlert({int durationSeconds = 45}) {
     if (!mounted) return;
     if (_appSettings.notifVibrationEnabled) {
       HapticFeedback.mediumImpact();
@@ -174,14 +172,10 @@ class _HomeScreenState extends State<HomeScreen> {
         circleLabel: 'أذكار الصباح',
       );
     });
-    _alertAutoHideTimer = Timer(Duration(seconds: durationSeconds.clamp(5, 180)),
-        () {
-      if (mounted) setState(() => _primaryAlert = null);
-    });
+    _armAlertAutoHide(durationSeconds);
   }
 
   void showEveningAdhkarCircleAlert({int durationSeconds = 45}) {
-    _alertAutoHideTimer?.cancel();
     if (!mounted) return;
     if (_appSettings.notifVibrationEnabled) {
       HapticFeedback.mediumImpact();
@@ -200,10 +194,7 @@ class _HomeScreenState extends State<HomeScreen> {
         circleLabel: 'أذكار المساء',
       );
     });
-    _alertAutoHideTimer = Timer(Duration(seconds: durationSeconds.clamp(5, 180)),
-        () {
-      if (mounted) setState(() => _primaryAlert = null);
-    });
+    _armAlertAutoHide(durationSeconds);
   }
 
   Future<void> _suppressBlackBar() async {
@@ -220,9 +211,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<List<PrayerSlot>> _loadPrayerSlots() async {
     final map = await AzkariHubService.loadPrayerTimes();
-    return map.entries
-        .map((e) => PrayerSlot(e.key, e.value))
-        .toList(growable: false);
+    final entries = <PrayerSlot>[];
+    if (map is Map) {
+      map.forEach((k, v) {
+        if (v is TimeOfDay) {
+          entries.add(PrayerSlot(k.toString(), v));
+        }
+      });
+    }
+    return entries;
   }
 
   Future<void> _refreshStats() async {
@@ -232,12 +229,22 @@ class _HomeScreenState extends State<HomeScreen> {
       loadPrayerTimesFn: _loadPrayerSlots,
     );
     if (!mounted) return;
-    final fromHistory = total['tasbihCount'] ?? 0;
+    final int fromHistory =
+        total is Map && total['tasbihCount'] is int ? total['tasbihCount'] : 0;
+    final int tasbihInt = tasbih is int ? tasbih : 0;
+    final Map<String, int> safeStats = {
+      'adhkarCompleted':
+          total is Map && total['adhkarCompleted'] is int ? total['adhkarCompleted'] : 0,
+      'tasbihCount': fromHistory > tasbihInt ? fromHistory : tasbihInt,
+      'wirdCompleted':
+          total is Map && total['wirdCompleted'] is int ? total['wirdCompleted'] : 0,
+      'storiesRead':
+          total is Map && total['storiesRead'] is int ? total['storiesRead'] : 0,
+      'activeDays':
+          total is Map && total['activeDays'] is int ? total['activeDays'] : 1,
+    };
     setState(() {
-      _stats = {
-        ...total,
-        'tasbihCount': fromHistory > tasbih ? fromHistory : tasbih,
-      };
+      _stats = safeStats;
     });
   }
 
@@ -248,11 +255,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final intervalMins = _notifConfig.intervalMinutes.clamp(5, 180);
     _periodicReminderTimer = Timer.periodic(
       Duration(minutes: intervalMins),
-      (_) {
+      (_) async {
         if (!mounted) return;
-        _showPrimaryAlert(
+        final dhikr = await _nextRotatingDhikr();
+        if (!mounted) return;
+        await _showPrimaryAlert(
           title: '',
-          body: _nextRotatingDhikr(),
+          body: dhikr,
           isWird: false,
           durationSeconds: _notifConfig.wirdDisplaySeconds,
         );
@@ -277,7 +286,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final bool cleanPeriodic = !isWird;
     final String resolvedBody =
-        cleanPeriodic ? _nextRotatingDhikr() : body;
+        cleanPeriodic ? await _nextRotatingDhikr() : body;
+
+    int remainingWird = _notifConfig.wirdTargetCount.clamp(1, 10000);
+    int targetWird = _notifConfig.wirdTargetCount.clamp(1, 10000);
+    if (isWird) {
+      final wirdState = await NotificationService.ensureWirdCountdownInitialized();
+      remainingWird = wirdState.remainingCount;
+      targetWird = wirdState.targetCount;
+    }
 
     try {
       await _overlayChannel.invokeMethod('showPrimaryNotification', {
@@ -299,21 +316,18 @@ class _HomeScreenState extends State<HomeScreen> {
       });
     } catch (_) {}
 
-    _alertAutoHideTimer?.cancel();
-    if (cleanPeriodic) {
-      setState(() {
-        _primaryAlert = _PrimaryAlertBannerData(
-          title: '',
-          body: resolvedBody,
-          isWird: false,
-          durationSeconds: durationSeconds,
-        );
-      });
-      _alertAutoHideTimer =
-          Timer(Duration(seconds: durationSeconds.clamp(4, 60)), () {
-        if (mounted) setState(() => _primaryAlert = null);
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _primaryAlert = _PrimaryAlertBannerData(
+        title: isWird ? 'ورد اليوم' : '',
+        body: resolvedBody,
+        isWird: isWird,
+        remainingWird: remainingWird,
+        targetWird: targetWird,
+        durationSeconds: durationSeconds,
+      );
+    });
+    _armAlertAutoHide(durationSeconds);
   }
 
   Future<void> _requestOverlayAccess() async {
@@ -342,22 +356,6 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'ذهبي':
       default:
         return isDark ? AppColors.darkGold : AppColors.warmGold;
-    }
-  }
-
-  IconData _resolveAlertIcon() {
-    switch (_notifConfig.iconShapeName) {
-      case 'نجمة':
-        return Icons.star_rounded;
-      case 'مسبحة':
-        return Icons.fingerprint_rounded;
-      case 'جرس':
-        return Icons.notifications_active_rounded;
-      case 'مسجد':
-        return Icons.mosque_rounded;
-      case 'هلال':
-      default:
-        return Icons.nights_stay_rounded;
     }
   }
 
@@ -477,10 +475,41 @@ class _HomeScreenState extends State<HomeScreen> {
       return _buildMorningEveningCircleAlert(alert);
     }
 
+    if (alert.isWird) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final accent = _resolveAccentColor(isDark);
+      return WirdAlertCardWidget(
+        wirdText: alert.body,
+        remainingCount: alert.remainingWird,
+        targetCount: alert.targetWird,
+        fontFamily: _notifConfig.alertFontFamily,
+        fontScale: _appSettings.appFontScale,
+        accentColor: accent,
+        onDecrement: () async {
+          final updated = await NotificationService.ensureWirdCountdownInitialized();
+          if (!mounted) return;
+          if (updated.remainingCount <= 0) {
+            await AzkariHubService.recordWirdCompleted(delta: 1);
+            await _refreshStats();
+          }
+          setState(() {
+            _primaryAlert = _primaryAlert?.copyWith(
+              remainingWird: updated.remainingCount,
+              targetWird: updated.targetCount,
+            );
+          });
+          _armAlertAutoHide(alert.durationSeconds);
+        },
+        onClose: () {
+          _alertAutoHideTimer?.cancel();
+          setState(() => _primaryAlert = null);
+        },
+      );
+    }
+
     final s = computeBalancedAlertScale(_notifConfig.notifSizeScale);
     final idx = _notifConfig.shapeIndex.clamp(0, 4);
     final dec = _notifConfig.notifDecoration;
-    final bool cleanPeriodic = !alert.isWird;
 
     final accent = _notifConfig.colorName == 'زمردي'
         ? const Color(0xFF10B981)
@@ -525,108 +554,40 @@ class _HomeScreenState extends State<HomeScreen> {
       appFontScale: _appSettings.appFontScale,
     );
 
-    if (cleanPeriodic) {
-      return GestureDetector(
-        onTap: () {
-          _alertAutoHideTimer?.cancel();
-          setState(() => _primaryAlert = null);
-        },
-        child: Material(
-          elevation: 8,
-          color: Colors.transparent,
-          borderRadius: radius,
-          child: Container(
-            constraints: BoxConstraints(maxWidth: maxCardWidth),
-            padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
-            decoration: BoxDecoration(
-              color: cardSurface,
-              borderRadius: radius,
-              border: Border.all(
-                color: accent,
-                width: dec ? 1.8 : 1.0,
+    return GestureDetector(
+      onTap: () {
+        _alertAutoHideTimer?.cancel();
+        setState(() => _primaryAlert = null);
+      },
+      child: Material(
+        elevation: 8,
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: Container(
+          constraints: BoxConstraints(maxWidth: maxCardWidth),
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
+          decoration: BoxDecoration(
+            color: cardSurface,
+            borderRadius: radius,
+            border: Border.all(
+              color: accent,
+              width: dec ? 1.8 : 1.0,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: accent.withOpacity(dec ? 0.24 : 0.12),
+                blurRadius: dec ? 12 : 6,
+                spreadRadius: 0,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: accent.withOpacity(dec ? 0.24 : 0.12),
-                  blurRadius: dec ? 12 : 6,
-                  spreadRadius: 0,
-                ),
-              ],
-            ),
-            child: Text(
-              alert.body,
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: _resolveAlertBodyStyle(bodyFontSize, darkInk),
-            ),
+            ],
           ),
-        ),
-      );
-    }
-
-    return Material(
-      elevation: 10,
-      color: Colors.transparent,
-      borderRadius: radius,
-      child: Container(
-        constraints: BoxConstraints(maxWidth: maxCardWidth + 60),
-        padding: EdgeInsets.symmetric(horizontal: hPad + 2, vertical: vPad + 2),
-        decoration: BoxDecoration(
-          color: cardSurface,
-          borderRadius: radius,
-          border: Border.all(
-            color: accent,
-            width: dec ? 2.0 : 1.1,
+          child: Text(
+            alert.body,
+            textAlign: TextAlign.center,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: _resolveAlertBodyStyle(bodyFontSize, darkInk),
           ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  _resolveAlertIcon(),
-                  color: accent,
-                  size: (16.0 * s).clamp(13.0, 22.0),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    alert.title,
-                    style: TextStyle(
-                      fontFamily: _notifConfig.alertFontFamily,
-                      fontWeight: FontWeight.bold,
-                      fontSize: computeBalancedAlertFontSize(
-                        baseSize: 11.0,
-                        alertScale: _notifConfig.notifSizeScale,
-                        appFontScale: _appSettings.appFontScale,
-                      ),
-                      color: accent,
-                    ),
-                  ),
-                ),
-                InkWell(
-                  onTap: () {
-                    _alertAutoHideTimer?.cancel();
-                    setState(() => _primaryAlert = null);
-                  },
-                  child: const Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: Colors.black54,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              alert.body,
-              textAlign: TextAlign.center,
-              style: _resolveAlertBodyStyle(bodyFontSize, darkInk),
-            ),
-          ],
         ),
       ),
     );
@@ -659,7 +620,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final bgColor = theme.scaffoldBackgroundColor;
 
     final tabs = <Widget>[
-      // 0: اليوم
       TodayTab(
         stats: _stats,
         fontFamily: _appSettings.fontFamily,
@@ -681,7 +641,6 @@ class _HomeScreenState extends State<HomeScreen> {
           await _refreshStats();
         },
       ),
-      // 1: الأذكار
       AdhkarTab(
         initialCategoryIndex: _adhkarSectionIndex,
         fontFamily: _appSettings.fontFamily,
@@ -691,19 +650,16 @@ class _HomeScreenState extends State<HomeScreen> {
           await _refreshStats();
         },
       ),
-      // 2: المسبحة
       TasbihTab(
         fontFamily: _appSettings.fontFamily,
         appFontScale: _appSettings.appFontScale,
         onTasbihUpdated: (_) => _refreshStats(),
       ),
-      // 3: القبلة
       QiblaTab(
         fontFamily: _appSettings.fontFamily,
         appFontScale: _appSettings.appFontScale,
         isActive: _tabIndex == 3,
       ),
-      // 4: الإشعار
       NotificationTab(
         fontFamily: _appSettings.fontFamily,
         appFontScale: _appSettings.appFontScale,
@@ -730,7 +686,6 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         onRequestOverlayPermission: _requestOverlayAccess,
       ),
-      // 5: الإعدادات
       SettingsTab(
         state: _appSettings,
         onStateChanged: (nextState) async {
@@ -904,6 +859,33 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+extension on _PrimaryAlertBannerData {
+  _PrimaryAlertBannerData copyWith({
+    String? title,
+    String? body,
+    bool? isWird,
+    int? remainingWird,
+    int? targetWird,
+    int? durationSeconds,
+    bool? isMorningEveningCircle,
+    bool? isEvening,
+    String? circleLabel,
+  }) {
+    return _PrimaryAlertBannerData(
+      title: title ?? this.title,
+      body: body ?? this.body,
+      isWird: isWird ?? this.isWird,
+      remainingWird: remainingWird ?? this.remainingWird,
+      targetWird: targetWird ?? this.targetWird,
+      durationSeconds: durationSeconds ?? this.durationSeconds,
+      isMorningEveningCircle:
+          isMorningEveningCircle ?? this.isMorningEveningCircle,
+      isEvening: isEvening ?? this.isEvening,
+      circleLabel: circleLabel ?? this.circleLabel,
     );
   }
 }
