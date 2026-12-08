@@ -26,7 +26,7 @@ class QiblaTab extends StatefulWidget {
   State<QiblaTab> createState() => _QiblaTabState();
 }
 
-class _QiblaTabState extends State<QiblaTab> {
+class _QiblaTabState extends State<QiblaTab> with WidgetsBindingObserver {
   static const String _savedLatKey = 'azkari_qibla_last_lat_v1';
   static const String _savedLngKey = 'azkari_qibla_last_lng_v1';
   static const String _savedCityKey = 'azkari_qibla_last_city_v1';
@@ -34,16 +34,91 @@ class _QiblaTabState extends State<QiblaTab> {
   static const double _kaabaLat = 21.422487;
   static const double _kaabaLng = 39.826206;
 
-  static const List<(String city, double lat, double lng)> _quickCities = [
-    ('اب - الظهار', 13.9667, 44.1833),
+  static const List<(String city, double lat, double lng)> _allCities = [
+    // اليمن
+    ('إب - الظهار', 13.9667, 44.1833),
+    ('إب', 13.9667, 44.1833),
     ('صنعاء', 15.3694, 44.1910),
     ('عدن', 12.7855, 45.0187),
+    ('تعز', 13.5789, 44.0219),
+    ('الحديدة', 14.7978, 42.9545),
+    ('المكلا - حضرموت', 14.5425, 49.1242),
+    ('سيئون', 15.9433, 48.7867),
+    ('ذمار', 14.5426, 44.4051),
+    ('مأرب', 15.4542, 45.3264),
+    ('شبوة - عتق', 14.5333, 46.8333),
+    // السعودية
     ('مكة المكرمة', 21.4225, 39.8262),
     ('المدينة المنورة', 24.5247, 39.5692),
     ('الرياض', 24.7136, 46.6753),
+    ('جدة', 21.4858, 39.1925),
+    ('الدمام', 26.4207, 50.0888),
+    ('الخبر', 26.2172, 50.1971),
+    ('أبها', 18.2164, 42.5053),
+    ('جازان', 16.8892, 42.5511),
+    ('نجران', 17.4933, 44.1277),
+    ('الطائف', 21.2703, 40.4158),
+    ('تبوك', 28.3838, 36.5550),
+    ('بريدة - القصيم', 26.3260, 43.9750),
+    ('حائل', 27.5114, 41.7208),
+    // مصر والسودان
     ('القاهرة', 30.0444, 31.2357),
+    ('الإسكندرية', 31.2001, 29.9187),
+    ('الجيزة', 30.0131, 31.2089),
+    ('المنصورة', 31.0409, 31.3785),
+    ('أسيوط', 27.1783, 31.1859),
+    ('أسوان', 24.0889, 32.8998),
+    ('الخرطوم', 15.5007, 32.5599),
+    ('أم درمان', 15.6445, 32.4777),
+    // الشام والعراق
     ('عمان', 31.9454, 35.9284),
-    ('اسطنبول', 41.0082, 28.9784),
+    ('إربد', 32.5556, 35.8500),
+    ('القدس', 31.7683, 35.2137),
+    ('غزة', 31.5017, 34.4668),
+    ('دمشق', 33.5138, 36.2765),
+    ('حلب', 36.2021, 37.1343),
+    ('بيروت', 33.8938, 35.5018),
+    ('بغداد', 33.3152, 44.3661),
+    ('البصرة', 30.5085, 47.7804),
+    ('الموصل', 36.3350, 43.1189),
+    ('أربيل', 36.1911, 44.0092),
+    // الخليج العربي
+    ('أبوظبي', 24.4539, 54.3773),
+    ('دبي', 25.2048, 55.2708),
+    ('الشارقة', 25.3463, 55.4209),
+    ('الدوحة', 25.2854, 51.5310),
+    ('الكويت', 29.3759, 47.9774),
+    ('المنامة', 26.2285, 50.5860),
+    ('مسقط', 23.5880, 58.3829),
+    ('صلالة', 17.0151, 54.0924),
+    // المغرب العربي
+    ('الرباط', 34.0209, -6.8416),
+    ('الدار البيضاء', 33.5731, -7.5898),
+    ('فاس', 34.0181, -5.0078),
+    ('مراكش', 31.6295, -7.9811),
+    ('الجزائر', 36.7538, 3.0588),
+    ('وهران', 35.6971, -0.6308),
+    ('قسنطينة', 36.3650, 6.6147),
+    ('تونس', 36.8065, 10.1815),
+    ('طرابلس - ليبيا', 32.8872, 13.1913),
+    ('بنغازي', 32.1190, 20.0868),
+    // تركيا وآسيا وأوروبا وأمريكا
+    ('إسطنبول', 41.0082, 28.9784),
+    ('أنقرة', 39.9334, 32.8597),
+    ('كوالالمبور', 3.1390, 101.6869),
+    ('جاكرتا', -6.2088, 106.8456),
+    ('إسلام آباد', 33.6844, 73.0479),
+    ('كراتشي', 24.8607, 67.0011),
+    ('لندن', 51.5072, -0.1276),
+    ('باريس', 48.8566, 2.3522),
+    ('برلين', 52.5200, 13.4050),
+    ('روما', 41.9028, 12.4964),
+    ('مدريد', 40.4168, -3.7038),
+    ('نيويورك', 40.7128, -74.0060),
+    ('لوس أنجلوس', 34.0522, -118.2437),
+    ('شيكاغو', 41.8781, -87.6298),
+    ('تورونتو', 43.6532, -79.3832),
+    ('سيدني', -33.8688, 151.2093),
   ];
 
   double? _lat;
@@ -54,15 +129,28 @@ class _QiblaTabState extends State<QiblaTab> {
   String _locationTitle = 'جاري تحديد الموقع...';
   bool _refreshingGps = false;
   bool _alignedHapticFired = false;
+  bool _isAppForeground = true;
   StreamSubscription<CompassEvent>? _compassSub;
 
   String get _activeFont => 'Arial';
 
+  bool get _shouldListenToCompass => widget.isActive && _isAppForeground;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadSavedThenLocateFast();
     _syncCompassSubscription();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    if (_isAppForeground != foreground) {
+      _isAppForeground = foreground;
+      _syncCompassSubscription();
+    }
   }
 
   @override
@@ -75,22 +163,34 @@ class _QiblaTabState extends State<QiblaTab> {
 
   @override
   void dispose() {
-    _compassSub?.cancel();
-    _compassSub = null;
+    WidgetsBinding.instance.removeObserver(this);
+    _stopCompass();
     super.dispose();
   }
 
+  void _stopCompass() {
+    _compassSub?.cancel();
+    _compassSub = null;
+    _alignedHapticFired = false;
+    if (_heading != null && mounted) {
+      setState(() => _heading = null);
+    } else {
+      _heading = null;
+    }
+  }
+
   void _syncCompassSubscription() {
-    if (!widget.isActive) {
-      _compassSub?.cancel();
-      _compassSub = null;
-      _alignedHapticFired = false;
+    if (!_shouldListenToCompass) {
+      _stopCompass();
       return;
     }
 
     if (_compassSub != null) return;
     _compassSub = FlutterCompass.events?.listen((event) {
-      if (!mounted || !widget.isActive) return;
+      if (!mounted || !_shouldListenToCompass) {
+        _stopCompass();
+        return;
+      }
       final heading = event.heading;
       final bearing = _qiblaBearing;
 
@@ -260,51 +360,105 @@ class _QiblaTabState extends State<QiblaTab> {
   }
 
   void _openCitySelectorSheet(BuildContext context, Color primary) {
+    String query = '';
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Theme.of(context).cardColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'تحديد الموقع السريع للقبلة (بدون نت)',
-                style: TextStyle(
-                  fontFamily: _activeFont,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15.5 * widget.appFontScale,
-                  color: primary,
+      builder: (ctx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final filtered = query.trim().isEmpty
+              ? _allCities
+              : _allCities
+                  .where((c) => c.$1.toLowerCase().contains(query.trim().toLowerCase()))
+                  .toList();
+
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                14,
+                16,
+                MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(sheetCtx).size.height * 0.72,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'تحديد الموقع للقبلة (${_allCities.length} مدينة)',
+                      style: TextStyle(
+                        fontFamily: _activeFont,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15.5 * widget.appFontScale,
+                        color: primary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      onChanged: (val) => setSheetState(() => query = val),
+                      decoration: InputDecoration(
+                        hintText: 'ابحث عن مدينة أو دولة...',
+                        hintStyle: TextStyle(fontFamily: _activeFont, fontSize: 13),
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (_, idx) {
+                          final cityItem = filtered[idx];
+                          return ListTile(
+                            dense: true,
+                            leading: Icon(Icons.location_on_outlined, color: primary),
+                            title: Text(
+                              cityItem.$1,
+                              style: TextStyle(
+                                fontFamily: _activeFont,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${cityItem.$2.toStringAsFixed(2)}°، ${cityItem.$3.toStringAsFixed(2)}°',
+                              style: TextStyle(fontFamily: _activeFont, fontSize: 11.5),
+                            ),
+                            onTap: () async {
+                              Navigator.pop(ctx);
+                              _applyCoordinates(
+                                lat: cityItem.$2,
+                                lng: cityItem.$3,
+                                label: cityItem.$1,
+                              );
+                              await _persistCoordinates(
+                                cityItem.$2,
+                                cityItem.$3,
+                                cityItem.$1,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _quickCities.map((c) {
-                  return ActionChip(
-                    avatar: const Icon(Icons.location_on_outlined, size: 17),
-                    label: Text(
-                      c.$1,
-                      style: TextStyle(fontFamily: _activeFont),
-                    ),
-                    onPressed: () async {
-                      Navigator.pop(ctx);
-                      _applyCoordinates(lat: c.$2, lng: c.$3, label: c.$1);
-                      await _persistCoordinates(c.$2, c.$3, c.$1);
-                    },
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -323,7 +477,7 @@ class _QiblaTabState extends State<QiblaTab> {
     final textColor = isDark ? AppColors.darkText : AppColors.lightText;
     final subColor = isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
-    final heading = widget.isActive ? _heading : null;
+    final heading = _shouldListenToCompass ? _heading : null;
     final bearing = _qiblaBearing;
 
     return ListView(
