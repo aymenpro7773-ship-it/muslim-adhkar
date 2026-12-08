@@ -312,7 +312,7 @@ class AzkariHubService {
 
       if (decoded is List) {
         final records = decoded
-            .whereType<Map>()
+            .whereType()
             .map((item) => DailyActivityRecord.fromMap(item))
             .toList();
 
@@ -402,7 +402,7 @@ class AzkariHubService {
     await _saveHistory(list, prefs: prefs);
   }
 
-  static Future<Map<String, int>> getTotalStats() async {
+  static Future> getTotalStats() async {
     final list = await loadHistory();
 
     int totalTasbih = 0;
@@ -438,7 +438,7 @@ class AzkariHubService {
     };
   }
 
-  static Future<Map<String, TimeOfDay>> loadPrayerTimes() async {
+  static Future> loadPrayerTimes() async {
     final prefs = await SharedPreferences.getInstance();
 
     final raw = prefs.getString(_prayerTimesKey);
@@ -486,8 +486,6 @@ class AzkariHubService {
   static Future<bool> scheduleNativeAdhan(
     Map<String, TimeOfDay> times,
   ) async {
-    // لا نستخدم المواقيت الافتراضية لجدولة الأذان.
-    // يجب أن تكون هناك مواقيت محسوبة وموقع حقيقي.
     if (!_hasRealLocation) {
       debugPrint(
         'Adhan: لم يتم تحديد موقع حقيقي، لم تتم الجدولة.',
@@ -495,7 +493,7 @@ class AzkariHubService {
       return false;
     }
 
-    final prayers = <Map<String, dynamic>>[];
+    final prayers = >[];
 
     for (final name in _fivePrayerNames) {
       final time = times[name];
@@ -566,7 +564,6 @@ class AzkariHubService {
 
     final times = customTimes ?? await loadPrayerTimes();
 
-    // حفظ المواقيت
     final serialized = <String, String>{};
 
     times.forEach((name, tod) {
@@ -580,12 +577,10 @@ class AzkariHubService {
       jsonEncode(serialized),
     );
 
-    // جدولة الأذان عند وجود مواقيت محسوبة وموقع حقيقي
     if (customTimes != null && _hasRealLocation) {
       await scheduleNativeAdhan(times);
     }
 
-    // المحافظة على نظام إشعارات الصلاة القديم
     final cfg = await NotificationService.getSettingsConfig();
 
     if (!cfg.prayerTimesReminderEnabled) {
