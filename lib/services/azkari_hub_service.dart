@@ -48,10 +48,11 @@ class DailyActivityRecord {
   }
 
   factory DailyActivityRecord.fromMap(Map<dynamic, dynamic> map) {
-    final rawTasbih = map['tasbihCount'];
-    final rawStories = map['storiesRead'];
-    final rawAdhkar = map['adhkarCompleted'];
-    final rawWird = map['wirdCompleted'];
+    final dynamic rawTasbih = map['tasbihCount'];
+    final dynamic rawStories = map['storiesRead'];
+    final dynamic rawAdhkar = map['adhkarCompleted'];
+    final dynamic rawWird = map['wirdCompleted'];
+
     return DailyActivityRecord(
       dateKey: (map['dateKey'] ?? '').toString(),
       tasbihCount: rawTasbih is num ? rawTasbih.toInt() : 0,
@@ -108,9 +109,9 @@ class AzkariHubService {
   static double _lastAccelZ = 9.8;
 
   static CompassMotionState _latestCompassState = const CompassMotionState(
-    rawHeadingDeg: 0,
-    qiblaBearingDeg: 0,
-    needleAngleDeg: 0,
+    rawHeadingDeg: 0.0,
+    qiblaBearingDeg: 0.0,
+    needleAngleDeg: 0.0,
   );
 
   static final StreamController<CompassMotionState> _compassController =
@@ -134,10 +135,10 @@ class AzkariHubService {
   static double get userLongitude => _userLng;
 
   static String _todayKey() {
-    final now = DateTime.now();
-    final y = now.year.toString().padLeft(4, '0');
-    final m = now.month.toString().padLeft(2, '0');
-    final d = now.day.toString().padLeft(2, '0');
+    final DateTime now = DateTime.now();
+    final String y = now.year.toString().padLeft(4, '0');
+    final String m = now.month.toString().padLeft(2, '0');
+    final String d = now.day.toString().padLeft(2, '0');
     return '$y-$m-$d';
   }
 
@@ -150,7 +151,7 @@ class AzkariHubService {
     _hasRealLocation = true;
 
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(
         _locationKey,
         jsonEncode(<String, double>{
@@ -170,13 +171,15 @@ class AzkariHubService {
 
   static Future<void> loadSavedLocation() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_locationKey);
-      if (raw == null || raw.isEmpty) return;
-      final decoded = jsonDecode(raw);
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? raw = prefs.getString(_locationKey);
+      if (raw == null || raw.isEmpty) {
+        return;
+      }
+      final dynamic decoded = jsonDecode(raw);
       if (decoded is Map) {
-        final lat = decoded['lat'];
-        final lng = decoded['lng'];
+        final dynamic lat = decoded['lat'];
+        final dynamic lng = decoded['lng'];
         if (lat is num && lng is num) {
           _userLat = lat.toDouble();
           _userLng = lng.toDouble();
@@ -255,22 +258,22 @@ class AzkariHubService {
   }
 
   static Future<int> getTasbihCount() async {
-    final prefs = await SharedPreferences.getInstance();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
     return prefs.getInt(_tasbihCountKey) ?? 0;
   }
 
   static Future<String> getTasbihPhrase() async {
-    final prefs = await SharedPreferences.getInstance();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
     return prefs.getString(_tasbihPhraseKey) ?? 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ';
   }
 
   static Future<void> setTasbihPhrase(String phrase) async {
-    final prefs = await SharedPreferences.getInstance();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tasbihPhraseKey, phrase);
   }
 
   static Future<int> incrementTasbih({String? phrase}) async {
-    final prefs = await SharedPreferences.getInstance();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
 
     if (phrase != null && phrase.trim().isNotEmpty) {
       await prefs.setString(_tasbihPhraseKey, phrase.trim());
@@ -283,20 +286,20 @@ class AzkariHubService {
   }
 
   static Future<void> resetTasbih() async {
-    final prefs = await SharedPreferences.getInstance();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_tasbihCountKey, 0);
   }
 
   static Future<List<DailyActivityRecord>> loadHistory() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_historyKey);
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? raw = prefs.getString(_historyKey);
     final List<DailyActivityRecord> records = <DailyActivityRecord>[];
 
     if (raw != null && raw.isNotEmpty) {
       try {
-        final decoded = jsonDecode(raw);
+        final dynamic decoded = jsonDecode(raw);
         if (decoded is List) {
-          for (final item in decoded) {
+          for (final dynamic item in decoded) {
             if (item is Map) {
               records.add(DailyActivityRecord.fromMap(item));
             }
@@ -306,7 +309,7 @@ class AzkariHubService {
     }
 
     if (records.isEmpty) {
-      final initial = <DailyActivityRecord>[
+      final List<DailyActivityRecord> initial = <DailyActivityRecord>[
         DailyActivityRecord(dateKey: _todayKey()),
       ];
       await _saveHistory(initial, prefs: prefs);
@@ -320,8 +323,8 @@ class AzkariHubService {
     List<DailyActivityRecord> list, {
     SharedPreferences? prefs,
   }) async {
-    final sp = prefs ?? await SharedPreferences.getInstance();
-    final encoded = jsonEncode(list.map((e) => e.toMap()).toList());
+    final SharedPreferences sp = prefs ?? await SharedPreferences.getInstance();
+    final String encoded = jsonEncode(list.map((e) => e.toMap()).toList());
     await sp.setString(_historyKey, encoded);
 
     if (!_historyController.isClosed) {
@@ -330,9 +333,9 @@ class AzkariHubService {
   }
 
   static Future<DailyActivityRecord> getTodayRecord() async {
-    final list = await loadHistory();
-    final today = _todayKey();
-    for (final r in list) {
+    final List<DailyActivityRecord> list = await loadHistory();
+    final String today = _todayKey();
+    for (final DailyActivityRecord r in list) {
       if (r.dateKey == today) {
         return r;
       }
@@ -346,9 +349,10 @@ class AzkariHubService {
     int adhkarDelta = 0,
     int wirdDelta = 0,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final list = List<DailyActivityRecord>.from(await loadHistory());
-    final today = _todayKey();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final List<DailyActivityRecord> list =
+        List<DailyActivityRecord>.from(await loadHistory());
+    final String today = _todayKey();
     int foundIndex = -1;
     for (int i = 0; i < list.length; i++) {
       if (list[i].dateKey == today) {
@@ -358,7 +362,7 @@ class AzkariHubService {
     }
 
     if (foundIndex >= 0) {
-      final existing = list[foundIndex];
+      final DailyActivityRecord existing = list[foundIndex];
       list[foundIndex] = existing.copyWith(
         tasbihCount: math.max(0, existing.tasbihCount + tasbihDelta),
         storiesRead: math.max(0, existing.storiesRead + storiesDelta),
@@ -394,7 +398,7 @@ class AzkariHubService {
   }
 
   static Future> getTodayStats() async {
-    final rec = await getTodayRecord();
+    final DailyActivityRecord rec = await getTodayRecord();
     return <String, int>{
       'adhkarCompleted': rec.adhkarCompleted,
       'tasbihCount': rec.tasbihCount,
@@ -404,18 +408,18 @@ class AzkariHubService {
   }
 
   static Future> getTotalStats() async {
-    final list = await loadHistory();
+    final List<DailyActivityRecord> list = await loadHistory();
 
     int totalTasbih = 0;
     int totalStories = 0;
     int totalAdhkar = 0;
     int totalWird = 0;
 
-    for (final rec in list) {
-      totalTasbih += rec.tasbihCount;
-      totalStories += rec.storiesRead;
-      totalAdhkar += rec.adhkarCompleted;
-      totalWird += rec.wirdCompleted;
+    for (final DailyActivityRecord rec in list) {
+      totalTasbih = totalTasbih + rec.tasbihCount;
+      totalStories = totalStories + rec.storiesRead;
+      totalAdhkar = totalAdhkar + rec.adhkarCompleted;
+      totalWird = totalWird + rec.wirdCompleted;
     }
 
     return <String, int>{
@@ -433,11 +437,11 @@ class AzkariHubService {
     DateTime? date,
     double? timeZoneOffsetHours,
   }) {
-    final targetDate = date ?? DateTime.now();
+    final DateTime targetDate = date ?? DateTime.now();
     final double tzHours = timeZoneOffsetHours ??
         (targetDate.timeZoneOffset.inMinutes / 60.0);
 
-    final startOfYear = DateTime(targetDate.year, 1, 1);
+    final DateTime startOfYear = DateTime(targetDate.year, 1, 1);
     final int dayOfYear = targetDate.difference(startOfYear).inDays + 1;
 
     double deg2rad(double deg) => deg * math.pi / 180.0;
@@ -448,16 +452,16 @@ class AzkariHubService {
         (0.000075 +
             0.001868 * math.cos(g) -
             0.032077 * math.sin(g) -
-            0.014615 * math.cos(2 * g) -
-            0.040849 * math.sin(2 * g));
+            0.014615 * math.cos(2.0 * g) -
+            0.040849 * math.sin(2.0 * g));
 
     final double decl = 0.006918 -
         0.399912 * math.cos(g) +
         0.070257 * math.sin(g) -
-        0.006758 * math.cos(2 * g) +
-        0.000907 * math.sin(2 * g) -
-        0.002697 * math.cos(3 * g) +
-        0.00148 * math.sin(3 * g);
+        0.006758 * math.cos(2.0 * g) +
+        0.000907 * math.sin(2.0 * g) -
+        0.002697 * math.cos(3.0 * g) +
+        0.00148 * math.sin(3.0 * g);
 
     final double solarNoonMin =
         720.0 - 4.0 * longitude - eqTime + (tzHours * 60.0);
@@ -510,29 +514,32 @@ class AzkariHubService {
   }
 
   static Future> loadPrayerTimes() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_prayerTimesKey);
-    final defaults = Map<String, TimeOfDay>.from(defaultPrayerTimesForToday());
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? raw = prefs.getString(_prayerTimesKey);
+    final Map<String, TimeOfDay> defaults =
+        Map<String, TimeOfDay>.from(defaultPrayerTimesForToday());
 
     if (raw == null || raw.isEmpty) {
       return defaults;
     }
 
     try {
-      final decoded = jsonDecode(raw);
+      final dynamic decoded = jsonDecode(raw);
       if (decoded is Map) {
-        decoded.forEach((key, value) {
+        decoded.forEach((dynamic key, dynamic value) {
           if (value is String && value.contains(':')) {
-            final parts = value.split(':');
-            final h = int.tryParse(parts[0]);
-            final m = int.tryParse(parts[1]);
-            if (h != null &&
-                m != null &&
-                h >= 0 &&
-                h <= 23 &&
-                m >= 0 &&
-                m <= 59) {
-              defaults[key.toString()] = TimeOfDay(hour: h, minute: m);
+            final List<String> parts = value.split(':');
+            if (parts.length >= 2) {
+              final int? h = int.tryParse(parts[0]);
+              final int? m = int.tryParse(parts[1]);
+              if (h != null &&
+                  m != null &&
+                  h >= 0 &&
+                  h <= 23 &&
+                  m >= 0 &&
+                  m <= 59) {
+                defaults[key.toString()] = TimeOfDay(hour: h, minute: m);
+              }
             }
           }
         });
@@ -543,9 +550,9 @@ class AzkariHubService {
   }
 
   static Future<void> savePrayerTimes(Map<String, TimeOfDay> times) async {
-    final prefs = await SharedPreferences.getInstance();
-    final serialized = <String, String>{};
-    times.forEach((name, tod) {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final Map<String, String> serialized = <String, String>{};
+    times.forEach((String name, TimeOfDay tod) {
       serialized[name] =
           '${tod.hour.toString().padLeft(2, '0')}:${tod.minute.toString().padLeft(2, '0')}';
     });
@@ -555,10 +562,10 @@ class AzkariHubService {
   static Future<bool> scheduleNativeAdhan(
     Map<String, TimeOfDay> times,
   ) async {
-    final prayers = >[];
+    final List> prayers = >[];
 
-    for (final name in _fivePrayerNames) {
-      final time = times[name];
+    for (final String name in _fivePrayerNames) {
+      final TimeOfDay? time = times[name];
       if (time == null) {
         debugPrint('Adhan: وقت صلاة $name غير موجود.');
         return false;
@@ -572,7 +579,7 @@ class AzkariHubService {
     }
 
     try {
-      final result = await _adhanChannel.invokeMethod<bool>(
+      final bool? result = await _adhanChannel.invokeMethod<bool>(
         'schedulePrayerTimes',
         <String, dynamic>{
           'prayers': prayers,
@@ -606,7 +613,7 @@ class AzkariHubService {
   static Future<void> syncPrayerReminders({
     Map<String, TimeOfDay>? customTimes,
   }) async {
-    final times = customTimes ?? await loadPrayerTimes();
+    final Map<String, TimeOfDay> times = customTimes ?? await loadPrayerTimes();
     await savePrayerTimes(times);
     await scheduleNativeAdhan(times);
   }
