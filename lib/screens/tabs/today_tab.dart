@@ -69,7 +69,8 @@ class TodayTab extends StatefulWidget {
 }
 
 class _TodayTabState extends State<TodayTab> {
-  String _locationLabel = 'توقيت اليوم';
+  String _locationLabel = 'إب • توقيت اليوم';
+  bool _isRefreshingPrayers = false;
 
   Map<String, TimeOfDay> _prayerTimes =
       Map<String, TimeOfDay>.from(
@@ -191,21 +192,22 @@ class _TodayTabState extends State<TodayTab> {
   }
 
   Future<void> _loadPrayersAndLocation() async {
-    final saved = await AzkariHubService.loadPrayerTimes();
-
+    if (_isRefreshingPrayers) return;
     if (mounted) {
-      setState(() => _prayerTimes = saved);
+      setState(() => _isRefreshingPrayers = true);
     }
-    await _syncAdhanWithMap(saved);
 
     try {
-      final serviceEnabled =
-          await Geolocator.isLocationServiceEnabled();
+      final saved = await AzkariHubService.loadPrayerTimes();
+      if (mounted) {
+        setState(() => _prayerTimes = saved);
+      }
+      await _syncAdhanWithMap(saved);
 
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) return;
 
       var permission = await Geolocator.checkPermission();
-
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
@@ -235,22 +237,26 @@ class _TodayTabState extends State<TodayTab> {
       await _syncAdhanWithMap(computed);
 
       if (!mounted) return;
-
       setState(() {
         _locationLabel =
-            'موقعك (${pos.latitude.toStringAsFixed(2)}°، '
-            '${pos.longitude.toStringAsFixed(2)}°)';
-
+            '(${pos.latitude.toStringAsFixed(2)}°، ${pos.longitude.toStringAsFixed(2)}°)';
         _prayerTimes = computed;
       });
     } catch (e) {
       debugPrint('تعذر تحديث مواقيت الصلاة: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isRefreshingPrayers = false);
+      }
     }
   }
 
+  double _degToRad(double deg) => deg * math.pi / 180.0;
+  double _radToDeg(double rad) => rad * 180.0 / math.pi;
+  double _normalizeDeg(double deg) => ((deg % 360.0) + 360.0) % 360.0;
+
   TimeOfDay _hoursToTimeOfDay(double hours) {
     final norm = ((hours % 24.0) + 24.0) % 24.0;
-
     var h = norm.floor();
     var m = ((norm - h) * 60.0).round();
 
@@ -267,45 +273,46 @@ class _TodayTabState extends State<TodayTab> {
     double declRad,
     double altitudeDeg,
   ) {
-    final altRad = altitudeDeg * math.pi / 180.0;
+    final altRad = _degToRad(altitudeDeg);
+    final denom = math.cos(latRad) * math.cos(declRad);
+    if (denom.abs() < 1e-9) return 0.0;
     final cosHa = ((math.sin(altRad) - math.sin(latRad) * math.sin(declRad)) /
-            (math.cos(latRad) * math.cos(declRad)))
+            denom)
         .clamp(-1.0, 1.0);
-    return (math.acos(cosHa) * 180.0 / math.pi) / 15.0;
+    return _radToDeg(math.acos(cosHa)) / 15.0;
   }
 
-  // حساب مواقيت الصلاة مع معادلة الزمن (Equation of Time) والموقع الفعلي.
+  double _resolveTimezoneOffsetHours(DateTime date, double lng) {
+    final offsetMins = date.timeZoneOffset.inMinutes;
+    if (offsetMins != 0) {
+      return offsetMins / 60.0;
+    }
+    // إذا كان الجهاز مضبوطاً على UTC، نستخدم التوقيت الفلكي الأقرب لخط الطول
+    return (lng / 15.0).roundToDouble();
+  }
+
+  // حساب مواقيت الصلاة الفلكية بدقة خط العرض والطول والمنطقة الزمنية
   Map<String, TimeOfDay> _computePrayers(
     double lat,
     double lng, {
     DateTime? date,
   }) {
     final targetDate = date ?? DateTime.now();
-
     final doy =
         targetDate.difference(DateTime(targetDate.year, 1, 1)).inDays + 1;
 
-    final gamma = (2.0 * math.pi / 365.0) * (doy - 1);
-
-    // معادلة الزمن بالدقائق ثم تحويلها إلى ساعات
-    final eqTimeMinutes = 229.18 *
-        (0.000075 +
-            0.001868 * math.cos(gamma) -
-            0.032077 * math.sin(gamma) -
-            0.014615 * math.cos(2 * gamma) -
-            0.040849 * math.sin(2 * gamma));
+    // زاوية السنة ومعادلة الزمن (Equation of Time)
+    final b = _degToRad((360.0 / 365.0) * (doy - 81));
+    final eqTimeMinutes = 9.87 * math.sin(2 * b) -
+        7.53 * math.cos(b) -
+        1.5 * math.sin(b);
 
     // الميل الشمسي بالراديان
-    final declRad = 0.006918 -
-        0.399912 * math.cos(gamma) +
-        0.070257 * math.sin(gamma) -
-        0.006758 * math.cos(2 * gamma) +
-        0.000907 * math.sin(2 * gamma) -
-        0.002697 * math.cos(3 * gamma) +
-        0.00148 * math.sin(3 * gamma);
+    final declDeg = 23.44 * math.sin(_degToRad((360.0 / 365.0) * (doy - 81)));
+    final declRad = _degToRad(declDeg);
+    final latRad = _degToRad(lat);
 
-    final latRad = lat * math.pi / 180.0;
-    final tzHours = targetDate.timeZoneOffset.inMinutes / 60.0;
+    final tzHours = _resolveTimezoneOffsetHours(targetDate, lng);
 
     // الزوال الحقيقي (الظهر) بالساعات المحلية
     final dhuhr = 12.0 + tzHours - (lng / 15.0) - (eqTimeMinutes / 60.0);
@@ -315,49 +322,33 @@ class _TodayTabState extends State<TodayTab> {
     final sunrise = dhuhr - haSunrise;
     final sunset = dhuhr + haSunrise;
 
-    // الفجر عند زاوية -18 درجة
+    // الفجر عند زاوية -18.0 درجة
     final haFajr = _hourAngleForAltitude(latRad, declRad, -18.0);
     final fajr = dhuhr - haFajr;
 
     // العصر (مذهب الجمهور: ظل الشيء = مثله + ظل الزوال)
-    final shadowFactor = 1.0 +
-        (math.tan((latRad - declRad).abs())).clamp(0.0, 10.0);
-    final asrAltitudeRad = math.atan(1.0 / shadowFactor);
-    final cosAsr =
-        ((math.sin(asrAltitudeRad) - math.sin(latRad) * math.sin(declRad)) /
-                (math.cos(latRad) * math.cos(declRad)))
-            .clamp(-1.0, 1.0);
-    final haAsr = (math.acos(cosAsr) * 180.0 / math.pi) / 15.0;
+    final zenithDistRad = (latRad - declRad).abs();
+    final asrAltitudeRad = math.atan(1.0 / (1.0 + math.tan(zenithDistRad)));
+    final haAsr = _hourAngleForAltitude(
+      latRad,
+      declRad,
+      _radToDeg(asrAltitudeRad),
+    );
     final asr = dhuhr + haAsr;
 
-    // المغرب بعد الغروب بـ 2 دقيقة احتياطاً، والعشاء عند زاوية -17 درجة
+    // المغرب بعد الغروب بـ 2 دقيقة احتياطاً، والعشاء عند زاوية -17.0 درجة
     final maghrib = sunset + (2.0 / 60.0);
     final haIsha = _hourAngleForAltitude(latRad, declRad, -17.0);
     final isha = dhuhr + haIsha;
 
     return {
       'الفجر': _hoursToTimeOfDay(fajr),
+      'الشروق': _hoursToTimeOfDay(sunrise),
       'الظهر': _hoursToTimeOfDay(dhuhr),
       'العصر': _hoursToTimeOfDay(asr),
       'المغرب': _hoursToTimeOfDay(maghrib),
       'العشاء': _hoursToTimeOfDay(isha),
     };
-  }
-
-  // مثال لحساب مواقيت الغد من نفس الموقع.
-  Map<String, TimeOfDay> _computeTomorrowPrayers(
-    double lat,
-    double lng,
-  ) {
-    final tomorrow = DateTime.now().add(
-      const Duration(days: 1),
-    );
-
-    return _computePrayers(
-      lat,
-      lng,
-      date: tomorrow,
-    );
   }
 
   (int year, int month, int day, String monthName) _toHijri(
@@ -451,12 +442,204 @@ class _TodayTabState extends State<TodayTab> {
 
   String _formatTime(TimeOfDay tod) {
     final period = tod.hour >= 12 ? 'م' : 'ص';
-
     var h12 = tod.hour % 12;
     if (h12 == 0) h12 = 12;
 
     return '${h12.toString().padLeft(2, '0')}:'
         '${tod.minute.toString().padLeft(2, '0')} $period';
+  }
+
+  int _statValue(List<String> keys, {int fallback = 0}) {
+    for (final k in keys) {
+      final val = widget.stats[k];
+      if (val != null && val > 0) return val;
+    }
+    for (final k in keys) {
+      final val = widget.stats[k];
+      if (val != null) return val;
+    }
+    return fallback;
+  }
+
+  void _openStatsSheet(Color primary, Color gold, Color cardColor, Color textColor, Color subColor) {
+    final dhikrCount = _statValue(['adhkar', 'dhikr', 'totalAdhkar', 'total']);
+    final tasbihCount = _statValue(['tasbih', 'subhanallah']);
+    final istighfarCount = _statValue(['istighfar', 'astaghfirullah']);
+    final storiesCount = _statValue(['stories', 'storyRead']);
+    final wirdCount = _statValue(['wird', 'wirdCount']);
+    final totalAll = dhikrCount + tasbihCount + istighfarCount + wirdCount;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: cardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withOpacity(0.35),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: primary.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(Icons.insights_rounded, color: primary),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'إحصائيات الذكر والتسبيح',
+                          style: TextStyle(
+                            fontFamily: widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17 * widget.appFontScale * widget.largeTextScale,
+                            color: textColor,
+                          ),
+                        ),
+                        Text(
+                          'مجموع التفاعل اليومي: $totalAll',
+                          style: TextStyle(
+                            fontFamily: widget.fontFamily,
+                            fontSize: 12.5 * widget.appFontScale,
+                            color: subColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _buildStatRowTile(
+                icon: Icons.auto_awesome_rounded,
+                color: primary,
+                label: 'عدد الأذكار',
+                value: dhikrCount,
+                textColor: textColor,
+              ),
+              _buildStatRowTile(
+                icon: Icons.fingerprint_rounded,
+                color: gold,
+                label: 'التسبيح',
+                value: tasbihCount,
+                textColor: textColor,
+              ),
+              _buildStatRowTile(
+                icon: Icons.spa_rounded,
+                color: const Color(0xFF0D9488),
+                label: 'الاستغفار',
+                value: istighfarCount,
+                textColor: textColor,
+              ),
+              _buildStatRowTile(
+                icon: Icons.menu_book_rounded,
+                color: const Color(0xFF6366F1),
+                label: 'الورد والقصص المقروءة',
+                value: wirdCount + storiesCount,
+                textColor: textColor,
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  widget.onOpenTasbih();
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: const Icon(Icons.fingerprint_rounded),
+                label: Text(
+                  'الانتقال إلى المسبحة الذكية',
+                  style: TextStyle(
+                    fontFamily: widget.fontFamily,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatRowTile({
+    required IconData icon,
+    required Color color,
+    required String label,
+    required int value,
+    required Color textColor,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(0.22)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontFamily: widget.fontFamily,
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5 * widget.appFontScale,
+                color: textColor,
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              '$value',
+              style: TextStyle(
+                fontFamily: widget.fontFamily,
+                fontWeight: FontWeight.bold,
+                fontSize: 14 * widget.appFontScale,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _openStorySheet(
@@ -465,7 +648,6 @@ class _TodayTabState extends State<TodayTab> {
     Color cardColor,
   ) async {
     await widget.onStoryRead();
-
     if (!mounted) return;
 
     showModalBottomSheet<void>(
@@ -502,9 +684,7 @@ class _TodayTabState extends State<TodayTab> {
                   style: TextStyle(
                     fontFamily: widget.fontFamily,
                     fontWeight: FontWeight.bold,
-                    fontSize: 18 *
-                        widget.appFontScale *
-                        widget.largeTextScale,
+                    fontSize: 18 * widget.appFontScale * widget.largeTextScale,
                     color: primary,
                   ),
                 ),
@@ -547,36 +727,25 @@ class _TodayTabState extends State<TodayTab> {
     final now = DateTime.now();
 
     final isMorning = now.hour >= 3 && now.hour < 15;
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final primary = Theme.of(context).colorScheme.primary;
-
-    final gold = isDark
-        ? AppColors.darkGold
-        : AppColors.warmGold;
-
+    final gold = isDark ? AppColors.darkGold : AppColors.warmGold;
     final cardColor = Theme.of(context).cardColor;
-
-    final textColor =
-        isDark ? AppColors.darkText : AppColors.lightText;
-
-    final subColor =
-        isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
+    final textColor = isDark ? AppColors.darkText : AppColors.lightText;
+    final subColor = isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
     final hijri = _toHijri(now);
+    final hijriFormatted = '${hijri.$3} ${hijri.$4} ${hijri.$1} هـ';
+    final hijriEvent = _eventForHijriDay(hijri.$2, hijri.$3, hijri.$4);
 
-    final hijriFormatted =
-        '${hijri.$3} ${hijri.$4} ${hijri.$1} هـ';
-
-    final hijriEvent =
-        _eventForHijriDay(hijri.$2, hijri.$3, hijri.$4);
-
-    final dayIndex =
-        DateUtils.dateOnly(now).millisecondsSinceEpoch ~/
-            const Duration(days: 1).inMilliseconds;
-
+    final dayIndex = DateUtils.dateOnly(now).millisecondsSinceEpoch ~/
+        const Duration(days: 1).inMilliseconds;
     final todayStory = _stories[dayIndex % _stories.length];
+
+    final dhikrCount = _statValue(['adhkar', 'dhikr', 'totalAdhkar', 'total']);
+    final tasbihCount = _statValue(['tasbih', 'subhanallah']);
+    final istighfarCount = _statValue(['istighfar', 'astaghfirullah']);
 
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -657,6 +826,92 @@ class _TodayTabState extends State<TodayTab> {
 
         const SizedBox(height: 12),
 
+        // نافذة إحصائيات الذكر والتسبيح والاستغفار
+        Card(
+          color: cardColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.insights_rounded, color: primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'إحصائيات الذكر والتسبيح',
+                        style: TextStyle(
+                          fontFamily: widget.fontFamily,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14.5 *
+                              widget.appFontScale *
+                              widget.largeTextScale,
+                          color: textColor,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _openStatsSheet(
+                        primary,
+                        gold,
+                        cardColor,
+                        textColor,
+                        subColor,
+                      ),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                      label: Text(
+                        'تفاصيل',
+                        style: TextStyle(
+                          fontFamily: widget.fontFamily,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12.5 * widget.appFontScale,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        label: 'الذكر',
+                        count: dhikrCount,
+                        color: primary,
+                        icon: Icons.auto_awesome_rounded,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        label: 'تسبيح',
+                        count: tasbihCount,
+                        color: gold,
+                        icon: Icons.fingerprint_rounded,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        label: 'استغفار',
+                        count: istighfarCount,
+                        color: const Color(0xFF0D9488),
+                        icon: Icons.spa_rounded,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -691,8 +946,7 @@ class _TodayTabState extends State<TodayTab> {
                 ),
                 const Divider(height: 18),
                 Text(
-                  'في مثل هذا التاريخ الهجري '
-                  '(${hijri.$3} ${hijri.$4}):',
+                  'في مثل هذا التاريخ الهجري (${hijri.$3} ${hijri.$4}):',
                   style: TextStyle(
                     fontFamily: widget.fontFamily,
                     fontWeight: FontWeight.bold,
@@ -759,11 +1013,20 @@ class _TodayTabState extends State<TodayTab> {
                     ),
                     IconButton(
                       tooltip: 'تحديث المواقيت',
-                      icon: Icon(
-                        Icons.refresh_rounded,
-                        color: primary,
-                      ),
-                      onPressed: _loadPrayersAndLocation,
+                      icon: _isRefreshingPrayers
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: primary,
+                              ),
+                            )
+                          : Icon(
+                              Icons.refresh_rounded,
+                              color: primary,
+                            ),
+                      onPressed: _isRefreshingPrayers ? null : _loadPrayersAndLocation,
                     ),
                   ],
                 ),
@@ -792,8 +1055,7 @@ class _TodayTabState extends State<TodayTab> {
                             style: TextStyle(
                               fontFamily: widget.fontFamily,
                               fontWeight: FontWeight.bold,
-                              fontSize: 12.5 *
-                                  widget.appFontScale,
+                              fontSize: 12.5 * widget.appFontScale,
                               color: primary,
                             ),
                           ),
@@ -802,8 +1064,7 @@ class _TodayTabState extends State<TodayTab> {
                             _formatTime(entry.value),
                             style: TextStyle(
                               fontFamily: widget.fontFamily,
-                              fontSize: 12.5 *
-                                  widget.appFontScale,
+                              fontSize: 12.5 * widget.appFontScale,
                               color: textColor,
                             ),
                           ),
@@ -841,9 +1102,7 @@ class _TodayTabState extends State<TodayTab> {
                       style: TextStyle(
                         fontFamily: widget.fontFamily,
                         fontWeight: FontWeight.bold,
-                        fontSize: 15 *
-                            widget.appFontScale *
-                            widget.largeTextScale,
+                        fontSize: 15 * widget.appFontScale * widget.largeTextScale,
                         color: textColor,
                       ),
                     ),
@@ -862,12 +1121,10 @@ class _TodayTabState extends State<TodayTab> {
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.w700,
-                            fontSize: 12.5 *
-                                widget.appFontScale,
+                            fontSize: 12.5 * widget.appFontScale,
                           ),
                         ),
-                        onPressed: () =>
-                            widget.onOpenAdhkarSection(i),
+                        onPressed: () => widget.onOpenAdhkarSection(i),
                       );
                     },
                   ),
@@ -902,9 +1159,8 @@ class _TodayTabState extends State<TodayTab> {
                         style: TextStyle(
                           fontFamily: widget.fontFamily,
                           fontWeight: FontWeight.bold,
-                          fontSize: 15.5 *
-                              widget.appFontScale *
-                              widget.largeTextScale,
+                          fontSize:
+                              15.5 * widget.appFontScale * widget.largeTextScale,
                           color: gold,
                         ),
                       ),
@@ -947,6 +1203,46 @@ class _TodayTabState extends State<TodayTab> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildMiniStatCard({
+    required String label,
+    required int count,
+    required Color color,
+    required IconData icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(0.24)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(height: 4),
+          Text(
+            '$count',
+            style: TextStyle(
+              fontFamily: widget.fontFamily,
+              fontWeight: FontWeight.bold,
+              fontSize: 15 * widget.appFontScale,
+              color: color,
+            ),
+          ),
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: widget.fontFamily,
+              fontWeight: FontWeight.w600,
+              fontSize: 11.5 * widget.appFontScale,
+              color: color.withOpacity(0.9),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
