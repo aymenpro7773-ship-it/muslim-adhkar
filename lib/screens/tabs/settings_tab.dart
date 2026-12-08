@@ -78,13 +78,13 @@ class AppSettingsState {
 class SettingsTab extends StatefulWidget {
   final AppSettingsState state;
   final ValueChanged<AppSettingsState> onStateChanged;
-  final VoidCallback onOpenDetailedSettings;
+  final VoidCallback? onOpenDetailedSettings;
 
   const SettingsTab({
     super.key,
     required this.state,
     required this.onStateChanged,
-    required this.onOpenDetailedSettings,
+    this.onOpenDetailedSettings,
   });
 
   @override
@@ -203,6 +203,21 @@ class _SettingsTabState extends State<SettingsTab> {
     return '${h12.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} $period';
   }
 
+  void _openDetailedPage() {
+    if (widget.onOpenDetailedSettings != null) {
+      widget.onOpenDetailedSettings!();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _DetailedSettingsPage(
+          state: widget.state,
+          onStateChanged: (next) => _saveState(next),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final st = widget.state;
@@ -220,7 +235,6 @@ class _SettingsTabState extends State<SettingsTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
       children: [
-        // ==================== أذكار الصباح والمساء ووقتهما ====================
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -356,8 +370,6 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 12),
-
-        // ==================== المظهر والخطوط والأحجام لكل التطبيق ====================
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -503,8 +515,6 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 12),
-
-        // ==================== خيارات التطبيق والمشاركة ====================
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -521,7 +531,7 @@ class _SettingsTabState extends State<SettingsTab> {
                   ),
                 ),
                 trailing: const Icon(Icons.chevron_left_rounded),
-                onTap: widget.onOpenDetailedSettings,
+                onTap: _openDetailedPage,
               ),
               const Divider(height: 1),
               ListTile(
@@ -543,6 +553,134 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _DetailedSettingsPage extends StatefulWidget {
+  final AppSettingsState state;
+  final ValueChanged<AppSettingsState> onStateChanged;
+
+  const _DetailedSettingsPage({
+    required this.state,
+    required this.onStateChanged,
+  });
+
+  @override
+  State<_DetailedSettingsPage> createState() => _DetailedSettingsPageState();
+}
+
+class _DetailedSettingsPageState extends State<_DetailedSettingsPage> {
+  late AppSettingsState _st;
+
+  @override
+  void initState() {
+    super.initState();
+    _st = widget.state;
+  }
+
+  void _change(AppSettingsState next) {
+    setState(() => _st = next);
+    widget.onStateChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
+    final gold = isDark ? AppColors.darkGold : AppColors.warmGold;
+    final cardColor = Theme.of(context).cardColor;
+    final textColor = isDark ? AppColors.darkText : AppColors.lightText;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('الإعدادات التفصيلية'),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+          children: [
+            Card(
+              color: cardColor,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'وضع التطبيق',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('داكن'),
+                          selected: _st.themeMode == 'dark',
+                          onSelected: (_) =>
+                              _change(_st.copyWith(themeMode: 'dark')),
+                        ),
+                        ChoiceChip(
+                          label: const Text('أبيض'),
+                          selected: _st.themeMode == 'light',
+                          onSelected: (_) =>
+                              _change(_st.copyWith(themeMode: 'light')),
+                        ),
+                        ChoiceChip(
+                          label: const Text('تابع للنظام'),
+                          selected: _st.themeMode == 'system',
+                          onSelected: (_) =>
+                              _change(_st.copyWith(themeMode: 'system')),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              color: cardColor,
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    activeColor: gold,
+                    title: Text(
+                      'تفعيل الصوت',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
+                    value: _st.notifSoundEnabled,
+                    onChanged: (v) =>
+                        _change(_st.copyWith(notifSoundEnabled: v)),
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    activeColor: primary,
+                    title: Text(
+                      'تفعيل الاهتزاز',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
+                    value: _st.notifVibrationEnabled,
+                    onChanged: (v) =>
+                        _change(_st.copyWith(notifVibrationEnabled: v)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
