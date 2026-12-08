@@ -142,7 +142,7 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-        val (gravity, yOffset) = resolveGravity(placement, density)
+        val (targetGravity, targetYOffset) = resolveGravity(placement, density)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -152,8 +152,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            this.gravity = gravity
-            this.y = yOffset
+            gravity = targetGravity
+            y = targetYOffset
         }
 
         val lengthFactor = when {
