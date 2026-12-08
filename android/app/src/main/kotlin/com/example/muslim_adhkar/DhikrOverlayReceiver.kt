@@ -5,8 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -19,11 +22,15 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
     companion object {
         private var overlayView: View? = null
         private var windowManager: WindowManager? = null
+        private val mainHandler = Handler(Looper.getMainLooper())
+        private var autoDismissRunnable: Runnable? = null
 
         fun hideOverlay() {
+            autoDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+            autoDismissRunnable = null
             try {
-                overlayView?.let {
-                    windowManager?.removeView(it)
+                overlayView?.let { view ->
+                    windowManager?.removeView(view)
                 }
             } catch (_: Exception) {
             } finally {
@@ -40,36 +47,93 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         val body = (intent.getStringExtra("body") ?: "").trim()
         if (body.isEmpty()) return
 
-        val sizeScale = intent.getFloatExtra("sizeScale", 1.0f).coerceIn(0.65f, 1.5f)
-        val neonCyan = 0xFF00F5D4.toInt()
-        val pureWhite = Color.WHITE
-        val darkText = 0xFF0A192F.toInt()
+        val rawScale = intent.getFloatExtra("sizeScale", 1.0f)
+        val normalizedScale = if (rawScale > 3.0f) rawScale / 100f else rawScale
+        val sizeScale = normalizedScale.coerceIn(0.65f, 1.5f)
+
+        val shapeIndex = intent.getIntExtra("shapeIndex", 0)
+        val placement = intent.getStringExtra("placement") ?: "أعلى الشاشة"
+        val colorName = intent.getStringExtra("colorName") ?: "فيروزي"
+        val decorated = intent.getBooleanExtra("decoration", true)
+        val durationSeconds = intent.getIntExtra("durationSeconds", 12).coerceIn(3, 300)
+
+        val extraBorder = intent.getIntExtra("borderColor", 0)
+        val accentColor = if (extraBorder != 0) {
+            extraBorder
+        } else {
+            resolveColor(colorName)
+        }
+
+        val surfaceColor = intent.getIntExtra("surfaceColor", Color.WHITE)
+        val textColor = intent.getIntExtra("textColor", 0xFF0A192F.toInt())
 
         showOverlay(
             context = context,
             body = body,
             sizeScale = sizeScale,
-            surface = pureWhite,
-            border = neonCyan,
-            text = darkText
+            shapeIndex = shapeIndex,
+            placement = placement,
+            decorated = decorated,
+            durationSeconds = durationSeconds,
+            surface = surfaceColor,
+            border = accentColor,
+            text = textColor
         )
+    }
+
+    private fun resolveColor(colorName: String): Int {
+        return when (colorName) {
+            "زمردي" -> 0xFF10B981.toInt()
+            "كحلي" -> 0xFF3B82F6.toInt()
+            "ذهبي" -> 0xFFD97706.toInt()
+            "فيروزي" -> 0xFF14B8A6.toInt()
+            else -> 0xFF14B8A6.toInt()
+        }
+    }
+
+    private fun resolveGravity(placement: String, density: Float): Pair<Int, Int> {
+        return when (placement) {
+            "وسط الشاشة" -> Pair(Gravity.CENTER, 0)
+            "أسفل الشاشة" -> Pair(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, (64 * density).toInt())
+            else -> Pair(Gravity.TOP or Gravity.CENTER_HORIZONTAL, (40 * density).toInt())
+        }
+    }
+
+    private fun resolveCornerRadii(shapeIndex: Int, density: Float): FloatArray {
+        return when (shapeIndex) {
+            0 -> FloatArray(8) { 999f * density }
+            1 -> FloatArray(8) { 18f * density }
+            2 -> FloatArray(8) { 10f * density }
+            3 -> floatArrayOf(
+                10f * density, 10f * density,
+                22f * density, 22f * density,
+                22f * density, 22f * density,
+                10f * density, 10f * density
+            )
+            else -> FloatArray(8) { 24f * density }
+        }
     }
 
     private fun showOverlay(
         context: Context,
         body: String,
         sizeScale: Float,
+        shapeIndex: Int,
+        placement: String,
+        decorated: Boolean,
+        durationSeconds: Int,
         surface: Int,
         border: Int,
         text: Int
     ) {
         hideOverlay()
 
-        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val appContext = context.applicationContext
+        val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         windowManager = wm
 
-        val density = context.resources.displayMetrics.density
-        val screenWidthPx = context.resources.displayMetrics.widthPixels
+        val density = appContext.resources.displayMetrics.density
+        val screenWidthPx = appContext.resources.displayMetrics.widthPixels
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -77,6 +141,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             @Suppress("DEPRECATION")
             WindowManager.LayoutParams.TYPE_PHONE
         }
+
+        val (gravity, yOffset) = resolveGravity(placement, density)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -86,8 +152,8 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = (40 * density).toInt()
+            this.gravity = gravity
+            this.y = yOffset
         }
 
         val lengthFactor = when {
@@ -102,29 +168,35 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         val padV = ((10f + (body.length.coerceAtMost(120) / 120f) * 6f) * sizeScale * density).toInt()
         val maxCardWidth = (screenWidthPx * 0.88f).toInt()
 
-        val card = LinearLayout(context).apply {
+        val card = LinearLayout(appContext).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             setPadding(padH, padV, padH, padV)
             background = GradientDrawable().apply {
                 setColor(surface)
-                cornerRadius = 999f * density
-                setStroke((2.5f * density).toInt().coerceAtLeast(2), border)
+                cornerRadii = resolveCornerRadii(shapeIndex, density)
+                setStroke(
+                    ((if (decorated) 2.5f else 1.2f) * density).toInt().coerceAtLeast(1),
+                    border
+                )
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                outlineSpotShadowColor = 0x8800F5D4.toInt()
-                outlineAmbientShadowColor = 0x6600F5D4.toInt()
+                val shadowAlpha = if (decorated) 0x88000000.toInt() else 0x33000000.toInt()
+                val shadowColor = (border and 0x00FFFFFF) or shadowAlpha
+                outlineSpotShadowColor = shadowColor
+                outlineAmbientShadowColor = shadowColor
             }
-            elevation = 10f * density
+            elevation = (if (decorated) 10f else 4f) * density
             setOnClickListener {
                 hideOverlay()
             }
         }
 
-        val bodyView = TextView(context).apply {
+        val bodyView = TextView(appContext).apply {
             this.text = body
             textSize = dynamicTextSize
             setTextColor(text)
+            typeface = Typeface.create(Typeface.SANS_SERIF, if (decorated) Typeface.BOLD else Typeface.NORMAL)
             gravity = Gravity.CENTER
             maxWidth = maxCardWidth
             setLineSpacing(4f * density, 1.15f)
@@ -141,8 +213,12 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
         try {
             overlayView = card
             wm.addView(card, params)
+
+            val dismissTask = Runnable { hideOverlay() }
+            autoDismissRunnable = dismissTask
+            mainHandler.postDelayed(dismissTask, durationSeconds * 1000L)
         } catch (_: Exception) {
-            overlayView = null
+            hideOverlay()
         }
     }
 }
