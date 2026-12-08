@@ -133,8 +133,8 @@ class AzkariSettingsConfig {
     this.customAlignmentX = 0.0,
     this.customAlignmentY = -0.75,
     this.useCustomAlignment = false,
-    this.fontFamily = 'Cairo',
-    this.alertFontFamily = 'Amiri',
+    this.fontFamily = 'Arial',
+    this.alertFontFamily = 'Arial',
     this.appFontScale = 1.0,
     this.compassAutoCalibrate = true,
     this.prayerTimesReminderEnabled = true,
@@ -178,7 +178,7 @@ class AzkariSettingsConfig {
         (baseFontSize * safeFontScale * _safeDouble(extraScale, 1.0, 0.5, 2.5))
             .clamp(9.0, 64.0);
     return TextStyle(
-      fontFamily: fontFamily.isNotEmpty ? fontFamily : 'Cairo',
+      fontFamily: 'Arial',
       fontSize: resolvedSize,
       fontWeight: fontWeight,
       color: color,
@@ -259,12 +259,8 @@ class AzkariSettingsConfig {
       customAlignmentY: _safeDouble(
           customAlignmentY ?? this.customAlignmentY, -0.75, -1.0, 1.0),
       useCustomAlignment: useCustomAlignment ?? this.useCustomAlignment,
-      fontFamily: (fontFamily ?? this.fontFamily).isNotEmpty
-          ? (fontFamily ?? this.fontFamily)
-          : 'Cairo',
-      alertFontFamily: (alertFontFamily ?? this.alertFontFamily).isNotEmpty
-          ? (alertFontFamily ?? this.alertFontFamily)
-          : 'Amiri',
+      fontFamily: 'Arial',
+      alertFontFamily: 'Arial',
       appFontScale:
           _safeDouble(appFontScale ?? this.appFontScale, 1.0, 0.8, 1.5),
       compassAutoCalibrate: compassAutoCalibrate ?? this.compassAutoCalibrate,
@@ -356,7 +352,7 @@ class NotificationPalette {
           badgeBg: Color(0xFFFDE8EC),
           badgeText: Color(0xFFA6435E),
           ornamentGlyph: '❀ ✧ ❀',
-          styleLabel: 'نسائي راقٍ — روز جولد وكريمي',
+          styleLabel: 'نسائي راق — روز جولد وكريمي',
         );
       case NotificationStylePreset.masculineEmeraldSand:
         return const NotificationPalette(
@@ -370,7 +366,7 @@ class NotificationPalette {
           badgeBg: Color(0xFFCCFBF1),
           badgeText: Color(0xFF0F766E),
           ornamentGlyph: '◈ ✦ ◈',
-          styleLabel: 'رجالي عصري — أبيض وفيروزي مضيء',
+          styleLabel: 'رجالي عصري — ابيض وفيروزي مضيء',
         );
       case NotificationStylePreset.customTheme:
         final p = Color(config.customPrimaryColor);
@@ -465,7 +461,7 @@ class WirdCountdownState {
     return WirdCountdownState(
       itemId: (json['itemId'] ?? 'w_default').toString(),
       title: (json['title'] ?? 'ورد اليوم').toString(),
-      text: (json['text'] ?? 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ').toString(),
+      text: (json['text'] ?? 'سبحان الله وبحمده').toString(),
       remainingCount: rem,
       targetCount: target,
       updatedAt: json['updatedAt'] != null
@@ -536,7 +532,7 @@ class ActiveDhikrAlert {
   }
 }
 
-/// ويدجت إشعار الورد المخصص: يعرض "ورد اليوم" + نص الورد + العدد المتبقي مع آلية تناقص أنيقة
+/// بطاقة الذكر فقط: بدون كلمات فوقها ولا خيارات تحتها
 class WirdAlertCardWidget extends StatelessWidget {
   final String wirdText;
   final int remainingCount;
@@ -562,127 +558,35 @@ class WirdAlertCardWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final safeScale = _safeDouble(fontScale, 1.0, 0.8, 1.5);
-    final safeTarget = targetCount > 0 ? targetCount : 1;
-    final progress = (1.0 - (remainingCount / safeTarget)).clamp(0.0, 1.0);
 
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 420),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFDFEFE),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: accentColor.withOpacity(0.75), width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: accentColor.withOpacity(0.25),
-            blurRadius: 18,
-            spreadRadius: 1,
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: accentColor.withOpacity(0.14),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  'ورد اليوم',
-                  style: TextStyle(
-                    fontFamily: fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: (13 * safeScale).clamp(11.0, 22.0),
-                    color: accentColor,
-                  ),
-                ),
-              ),
-              if (onClose != null)
-                InkWell(
-                  onTap: onClose,
-                  borderRadius: BorderRadius.circular(16),
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(Icons.close_rounded,
-                        size: 18, color: Colors.black54),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            wirdText,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: fontFamily,
-              fontWeight: FontWeight.w600,
-              fontSize: (19 * safeScale).clamp(14.0, 34.0),
-              height: 1.6,
-              color: const Color(0xFF0F172A),
+    return GestureDetector(
+      onTap: remainingCount > 0 ? onDecrement : onClose,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 420),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFDFEFE),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: accentColor.withOpacity(0.75), width: 2),
+          boxShadow: [
+            BoxShadow(
+              color: accentColor.withOpacity(0.25),
+              blurRadius: 18,
+              spreadRadius: 1,
             ),
+          ],
+        ),
+        child: Text(
+          wirdText,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: 'Arial',
+            fontWeight: FontWeight.w600,
+            fontSize: (19 * safeScale).clamp(14.0, 34.0),
+            height: 1.6,
+            color: const Color(0xFF0F172A),
           ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 6,
-              backgroundColor: accentColor.withOpacity(0.14),
-              valueColor: AlwaysStoppedAnimation<Color>(accentColor),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: remainingCount > 0 ? onDecrement : null,
-              borderRadius: BorderRadius.circular(22),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      accentColor,
-                      accentColor.withOpacity(0.82),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: [
-                    BoxShadow(
-                      color: accentColor.withOpacity(0.32),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.remove_circle_outline_rounded,
-                        color: Colors.white, size: 20),
-                    const SizedBox(width: 8),
-                    Text(
-                      remainingCount > 0 ? '$remainingCount' : 'تم',
-                      style: TextStyle(
-                        fontFamily: fontFamily,
-                        fontWeight: FontWeight.bold,
-                        fontSize: (18 * safeScale).clamp(14.0, 30.0),
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -732,6 +636,11 @@ class NotificationService {
   static bool _initialized = false;
   static bool _isRescheduling = false;
 
+  static const String _audioChannelId = 'azkari_audio_player_channel_v1';
+  static const int _audioPlayerNotifId = 777;
+  static const String _actionToggleAudio = 'audio_toggle_pause_resume';
+  static const String _actionStopAudio = 'audio_stop_dismiss';
+
   static ExternalAudioSession? _currentAudioSession;
   static ExternalAudioSession? get currentAudioSession => _currentAudioSession;
 
@@ -740,6 +649,58 @@ class NotificationService {
       StreamController<ExternalAudioSession?>.broadcast();
   static Stream<ExternalAudioSession?> get audioSessionStream =>
       _audioSessionController.stream;
+
+  static Future<void> _showOrUpdateAudioShadeNotification({
+    required String title,
+    required bool isPlaying,
+  }) async {
+    try {
+      if (!_initialized) {
+        await init();
+      }
+      final AndroidNotificationDetails details = AndroidNotificationDetails(
+        _audioChannelId,
+        'مشغل الصوت الخارجي',
+        channelDescription: 'التحكم بتشغيل وإيقاف صوت الأذكار من شريط الإشعارات',
+        importance: Importance.low,
+        priority: Priority.low,
+        ongoing: true,
+        autoCancel: false,
+        showWhen: false,
+        playSound: false,
+        enableVibration: false,
+        category: AndroidNotificationCategory.transport,
+        actions: <AndroidNotificationAction>[
+          AndroidNotificationAction(
+            _actionToggleAudio,
+            isPlaying ? 'ايقاف مؤقت' : 'استئناف',
+            showsUserInterface: false,
+            cancelNotification: false,
+          ),
+          const AndroidNotificationAction(
+            _actionStopAudio,
+            'ايقاف والغاء',
+            showsUserInterface: false,
+            cancelNotification: true,
+          ),
+        ],
+      );
+
+      await _plugin.show(
+        _audioPlayerNotifId,
+        title,
+        isPlaying ? 'جاري التشغيل' : 'متوقف مؤقتا',
+        NotificationDetails(android: details),
+        payload: 'audio_session',
+      );
+    } catch (_) {}
+  }
+
+  static Future<void> _hideAudioShadeNotification() async {
+    try {
+      await _plugin.cancel(_audioPlayerNotifId);
+    } catch (_) {}
+  }
 
   static Future<void> playAudioTrack({
     String id = 'dhikr_audio',
@@ -768,6 +729,7 @@ class NotificationService {
         isPlaying: true,
       );
       _audioSessionController.add(_currentAudioSession);
+      await _showOrUpdateAudioShadeNotification(title: title, isPlaying: true);
     } catch (_) {}
   }
 
@@ -777,10 +739,18 @@ class NotificationService {
         await _audioPlayer.pause();
         _currentAudioSession = _currentAudioSession!.copyWith(isPlaying: false);
         _audioSessionController.add(_currentAudioSession);
+        await _showOrUpdateAudioShadeNotification(
+          title: _currentAudioSession!.title,
+          isPlaying: false,
+        );
       } else if (_currentAudioSession != null) {
         await _audioPlayer.resume();
         _currentAudioSession = _currentAudioSession!.copyWith(isPlaying: true);
         _audioSessionController.add(_currentAudioSession);
+        await _showOrUpdateAudioShadeNotification(
+          title: _currentAudioSession!.title,
+          isPlaying: true,
+        );
       }
     } catch (_) {}
   }
@@ -791,6 +761,7 @@ class NotificationService {
     } catch (_) {}
     _currentAudioSession = null;
     _audioSessionController.add(null);
+    await _hideAudioShadeNotification();
   }
 
   static const String _periodChannelId = 'azkari_period_channel_v2';
@@ -998,9 +969,19 @@ class NotificationService {
         await androidPlugin.requestExactAlarmsPermission();
         await androidPlugin.createNotificationChannel(
           const AndroidNotificationChannel(
+            _audioChannelId,
+            'مشغل الصوت الخارجي',
+            description: 'التحكم بتشغيل وايقاف صوت الاذكار من شريط الاشعارات',
+            importance: Importance.low,
+            playSound: false,
+            enableVibration: false,
+          ),
+        );
+        await androidPlugin.createNotificationChannel(
+          const AndroidNotificationChannel(
             _periodChannelId,
-            'أذكار الصباح والمساء',
-            description: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
+            'اذكار الصباح والمساء',
+            description: 'تنبيهات اذكار الصباح والمساء في وقتها وفتحها مباشرة',
             importance: Importance.max,
             playSound: true,
           ),
@@ -1009,7 +990,7 @@ class NotificationService {
           const AndroidNotificationChannel(
             _wirdChannelId,
             'الورد اليومي والعد التنازلي',
-            description: 'إشعارات الورد اليومي والعد التنازلي',
+            description: 'اشعارات الورد اليومي والعد التنازلي',
             importance: Importance.high,
             playSound: true,
           ),
@@ -1017,8 +998,8 @@ class NotificationService {
         await androidPlugin.createNotificationChannel(
           const AndroidNotificationChannel(
             _periodicChannelId,
-            'الإشعارات العادية',
-            description: 'إشعارات تختفي عند النقر',
+            'الاشعارات العادية',
+            description: 'اشعارات تختفي عند النقر',
             importance: Importance.high,
             playSound: true,
           ),
@@ -1026,8 +1007,8 @@ class NotificationService {
         await androidPlugin.createNotificationChannel(
           const AndroidNotificationChannel(
             _prayerChannelId,
-            'تذكير أوقات الصلوات',
-            description: 'تنبيهات أوقات الصلوات الخمس والبوصلة',
+            'تذكير اوقات الصلوات',
+            description: 'تنبيهات اوقات الصلوات الخمس والبوصلة',
             importance: Importance.high,
             playSound: true,
           ),
@@ -1035,8 +1016,8 @@ class NotificationService {
         await androidPlugin.createNotificationChannel(
           const AndroidNotificationChannel(
             _launcherChannelId,
-            'تشغيل أذكاري والصوت',
-            description: 'إشعار سريع لفتح تطبيق أذكاري وتشغيل الأذكار والرقية',
+            'تشغيل اذكارى والصوت',
+            description: 'اشعار سريع لفتح تطبيق اذكارى وتشغيل الاذكار والرقية',
             importance: Importance.low,
             playSound: false,
           ),
@@ -1052,9 +1033,24 @@ class NotificationService {
 
   @pragma('vm:entry-point')
   static void _handleBackgroundNotificationResponse(
-      NotificationResponse response) {}
+      NotificationResponse response) {
+    if (response.actionId == _actionToggleAudio) {
+      unawaited(pauseOrResumeAudioTrack());
+    } else if (response.actionId == _actionStopAudio) {
+      unawaited(stopAudioTrack());
+    }
+  }
 
   static void _handleNotificationResponse(NotificationResponse response) {
+    if (response.actionId == _actionToggleAudio) {
+      unawaited(pauseOrResumeAudioTrack());
+      return;
+    }
+    if (response.actionId == _actionStopAudio) {
+      unawaited(stopAudioTrack());
+      return;
+    }
+
     final String payload = response.payload ?? '';
     if (response.actionId == 'later_wird' || payload == 'later_wird') {
       snoozeWirdReminder(minutes: 15);
@@ -1106,10 +1102,15 @@ class NotificationService {
     if (cfg.soundEnabled) {
       SystemSound.play(SystemSoundType.click);
     }
-    _currentAlert = alert;
-    _alertStreamController.add(alert);
+    final cleanAlert = alert.copyWith(
+      title: '',
+      allowLater: false,
+      isMorningEveningCircle: false,
+    );
+    _currentAlert = cleanAlert;
+    _alertStreamController.add(cleanAlert);
     for (final listener in List.of(_alertListeners)) {
-      listener(alert);
+      listener(cleanAlert);
     }
   }
 
@@ -1167,13 +1168,8 @@ class NotificationService {
       customAlignmentY:
           _safeDouble(prefs.get(_customAlignYKey), -0.75, -1.0, 1.0),
       useCustomAlignment: prefs.getBool(_useCustomAlignKey) ?? false,
-      fontFamily: (prefs.getString(_fontFamilyKey) ?? 'Cairo').isNotEmpty
-          ? (prefs.getString(_fontFamilyKey) ?? 'Cairo')
-          : 'Cairo',
-      alertFontFamily:
-          (prefs.getString(_alertFontFamilyKey) ?? 'Amiri').isNotEmpty
-              ? (prefs.getString(_alertFontFamilyKey) ?? 'Amiri')
-              : 'Amiri',
+      fontFamily: 'Arial',
+      alertFontFamily: 'Arial',
       appFontScale: _safeDouble(prefs.get(_appFontScaleKey), 1.0, 0.8, 1.5),
       compassAutoCalibrate: prefs.getBool(_compassCalibrateKey) ?? true,
       prayerTimesReminderEnabled: prefs.getBool(_prayerReminderKey) ?? true,
@@ -1224,8 +1220,8 @@ class NotificationService {
     await prefs.setDouble(_customAlignXKey, safeConfig.customAlignmentX);
     await prefs.setDouble(_customAlignYKey, safeConfig.customAlignmentY);
     await prefs.setBool(_useCustomAlignKey, safeConfig.useCustomAlignment);
-    await prefs.setString(_fontFamilyKey, safeConfig.fontFamily);
-    await prefs.setString(_alertFontFamilyKey, safeConfig.alertFontFamily);
+    await prefs.setString(_fontFamilyKey, 'Arial');
+    await prefs.setString(_alertFontFamilyKey, 'Arial');
     await prefs.setDouble(_appFontScaleKey, safeConfig.safeFontScale);
     await prefs.setBool(_compassCalibrateKey, safeConfig.compassAutoCalibrate);
     await prefs.setBool(
@@ -1341,7 +1337,7 @@ class NotificationService {
       const AndroidNotificationDetails details = AndroidNotificationDetails(
         _wirdChannelId,
         'الورد اليومي والعد التنازلي',
-        channelDescription: 'إشعارات الورد اليومي والعد التنازلي',
+        channelDescription: 'اشعارات الورد اليومي والعد التنازلي',
         importance: Importance.high,
         priority: Priority.high,
         onlyAlertOnce: true,
@@ -1350,8 +1346,8 @@ class NotificationService {
       try {
         await _plugin.show(
           _wirdCountdownNotifId,
-          'ورد اليوم • ${safeState.remainingCount}',
           safeState.text,
+          '',
           const NotificationDetails(android: details),
           payload: 'route:/wird',
         );
@@ -1381,7 +1377,7 @@ class NotificationService {
           id: 'wird_tap_${DateTime.now().millisecondsSinceEpoch}',
           routeTarget: '/wird',
           categoryTitle: 'ورد اليوم',
-          title: 'ورد اليوم • ${updated.remainingCount}',
+          title: '',
           body: updated.text,
           remainingWird: updated.remainingCount,
           targetWird: updated.targetCount,
@@ -1391,7 +1387,7 @@ class NotificationService {
       );
     } else if (updateActiveAlert && _currentAlert != null) {
       final refreshed = _currentAlert!.copyWith(
-        title: 'ورد اليوم • ${updated.remainingCount}',
+        title: '',
         remainingWird: updated.remainingCount,
         targetWird: updated.targetCount,
       );
@@ -1441,7 +1437,7 @@ class NotificationService {
     const AndroidNotificationDetails details = AndroidNotificationDetails(
       _wirdChannelId,
       'الورد اليومي والعد التنازلي',
-      channelDescription: 'إشعارات الورد اليومي والعد التنازلي',
+      channelDescription: 'اشعارات الورد اليومي والعد التنازلي',
       importance: Importance.high,
       priority: Priority.high,
     );
@@ -1449,8 +1445,8 @@ class NotificationService {
     try {
       await _plugin.zonedSchedule(
         _wirdScheduledId,
-        'ورد اليوم • ${state.remainingCount}',
         state.text,
+        '',
         snoozeTime,
         const NotificationDetails(android: details),
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -1470,7 +1466,7 @@ class NotificationService {
         id: 'wird_alert_${DateTime.now().millisecondsSinceEpoch}',
         routeTarget: '/wird',
         categoryTitle: 'ورد اليوم',
-        title: 'ورد اليوم • ${state.remainingCount}',
+        title: '',
         body: state.text,
         remainingWird: state.remainingCount,
         targetWird: state.targetCount,
@@ -1483,14 +1479,14 @@ class NotificationService {
       const AndroidNotificationDetails details = AndroidNotificationDetails(
         _wirdChannelId,
         'الورد اليومي والعد التنازلي',
-        channelDescription: 'إشعارات الورد اليومي والعد التنازلي',
+        channelDescription: 'اشعارات الورد اليومي والعد التنازلي',
         importance: Importance.high,
         priority: Priority.high,
       );
       await _plugin.show(
         _wirdCountdownNotifId,
-        'ورد اليوم • ${state.remainingCount}',
         state.text,
+        '',
         const NotificationDetails(android: details),
         payload: 'route:/wird',
       );
@@ -1501,17 +1497,17 @@ class NotificationService {
     bool showSystemNotif = true,
   }) async {
     if (!_initialized) await init();
-    const String label = 'أذكار الصباح';
+    const String label = 'اذكار الصباح';
     await triggerStyledAlert(
       const ActiveDhikrAlert(
         id: 'morning_circle_alert',
         routeTarget: '/morning',
         categoryTitle: label,
-        title: label,
-        body: '',
+        title: '',
+        body: label,
         allowLater: false,
         dismissOnTap: true,
-        isMorningEveningCircle: true,
+        isMorningEveningCircle: false,
         isEvening: false,
         circleLabel: label,
       ),
@@ -1520,8 +1516,8 @@ class NotificationService {
     if (showSystemNotif) {
       const AndroidNotificationDetails details = AndroidNotificationDetails(
         _periodChannelId,
-        'أذكار الصباح والمساء',
-        channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
+        'اذكار الصباح والمساء',
+        channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها وفتحها مباشرة',
         importance: Importance.max,
         priority: Priority.max,
         autoCancel: true,
@@ -1530,7 +1526,7 @@ class NotificationService {
       await _plugin.show(
         _morningId,
         label,
-        label,
+        '',
         const NotificationDetails(android: details),
         payload: 'dismiss_route:/morning',
       );
@@ -1541,17 +1537,17 @@ class NotificationService {
     bool showSystemNotif = true,
   }) async {
     if (!_initialized) await init();
-    const String label = 'أذكار المساء';
+    const String label = 'اذكار المساء';
     await triggerStyledAlert(
       const ActiveDhikrAlert(
         id: 'evening_circle_alert',
         routeTarget: '/evening',
         categoryTitle: label,
-        title: label,
-        body: '',
+        title: '',
+        body: label,
         allowLater: false,
         dismissOnTap: true,
-        isMorningEveningCircle: true,
+        isMorningEveningCircle: false,
         isEvening: true,
         circleLabel: label,
       ),
@@ -1560,8 +1556,8 @@ class NotificationService {
     if (showSystemNotif) {
       const AndroidNotificationDetails details = AndroidNotificationDetails(
         _periodChannelId,
-        'أذكار الصباح والمساء',
-        channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
+        'اذكار الصباح والمساء',
+        channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها وفتحها مباشرة',
         importance: Importance.max,
         priority: Priority.max,
         autoCancel: true,
@@ -1570,7 +1566,7 @@ class NotificationService {
       await _plugin.show(
         _eveningId,
         label,
-        label,
+        '',
         const NotificationDetails(android: details),
         payload: 'dismiss_route:/evening',
       );
@@ -1602,7 +1598,7 @@ class NotificationService {
         id: 'reg_$id',
         routeTarget: routeTarget,
         categoryTitle: title,
-        title: title,
+        title: '',
         body: body,
         allowLater: false,
         dismissOnTap: true,
@@ -1611,18 +1607,17 @@ class NotificationService {
 
     final AndroidNotificationDetails details = AndroidNotificationDetails(
       _periodicChannelId,
-      'الإشعارات العادية',
-      channelDescription: 'إشعارات تختفي عند النقر',
+      'الاشعارات العادية',
+      channelDescription: 'اشعارات تختفي عند النقر',
       importance: Importance.high,
       priority: Priority.high,
       autoCancel: true,
-      styleInformation: BigTextStyleInformation(body),
     );
 
     await _plugin.show(
       id,
-      title,
       body,
+      '',
       NotificationDetails(android: details),
       payload: 'dismiss_route:$routeTarget',
     );
@@ -1640,10 +1635,10 @@ class NotificationService {
         if (decoded is List) {
           for (final item in decoded) {
             if (item is Map) {
-              final String cat = (item['category'] ?? 'أذكاري').toString();
+              final String cat = (item['category'] ?? 'اذكارى').toString();
               final String txt = (item['text'] ?? '').toString().trim();
               if (txt.isNotEmpty &&
-                  (cat == 'أذكاري' || cat.contains('إشعار'))) {
+                  (cat == 'اذكارى' || cat == 'أذكاري' || cat.contains('اشعار'))) {
                 pool.insert(0, txt);
               }
             }
@@ -1654,12 +1649,12 @@ class NotificationService {
 
     return pool.isNotEmpty
         ? pool
-        : ['سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ.'];
+        : ['سبحان الله وبحمده، سبحان الله العظيم.'];
   }
 
   static Future<void> showImmediateTestNotification({
-    String title = 'أذكار الصباح',
-    String body = 'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ',
+    String title = 'اذكار الصباح',
+    String body = 'اصبحنا واصبح الملك لله، والحمد لله',
     String routeTarget = '/morning',
   }) async {
     await showDismissibleRegularNotification(
@@ -1681,8 +1676,8 @@ class NotificationService {
 
     const AndroidNotificationDetails details = AndroidNotificationDetails(
       _launcherChannelId,
-      'تشغيل أذكاري والصوت',
-      channelDescription: 'إشعار سريع لفتح تطبيق أذكاري وتشغيل الأذكار والرقية',
+      'تشغيل اذكارى والصوت',
+      channelDescription: 'اشعار سريع لفتح تطبيق اذكارى وتشغيل الاذكار والرقية',
       importance: Importance.low,
       priority: Priority.low,
       ongoing: true,
@@ -1692,8 +1687,8 @@ class NotificationService {
 
     await _plugin.show(
       _persistentLauncherId,
-      'أذكاري — جاهز للتشغيل',
-      'اضغط لفتح أذكار الصباح والمساء والرقية الشرعية وسورة الجمعة',
+      'اذكارى',
+      '',
       const NotificationDetails(android: details),
       payload: 'route:/home',
     );
@@ -1750,8 +1745,8 @@ class NotificationService {
 
       const AndroidNotificationDetails details = AndroidNotificationDetails(
         _prayerChannelId,
-        'تذكير أوقات الصلوات',
-        channelDescription: 'تنبيهات أوقات الصلوات الخمس والبوصلة',
+        'تذكير اوقات الصلوات',
+        channelDescription: 'تنبيهات اوقات الصلوات الخمس والبوصلة',
         importance: Importance.high,
         priority: Priority.high,
         autoCancel: true,
@@ -1760,8 +1755,8 @@ class NotificationService {
       try {
         await _plugin.zonedSchedule(
           _prayerBaseId + (idx++),
-          'حان الآن وقت صلاة $prayerName',
-          'استقبل القبلة وتوجه إلى الصلاة — اضغط لفتح البوصلة وأوقات الصلاة',
+          'حان الان وقت صلاة $prayerName',
+          '',
           atTime,
           const NotificationDetails(android: details),
           androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -1807,8 +1802,8 @@ class NotificationService {
         const AndroidNotificationDetails morningDetails =
             AndroidNotificationDetails(
           _periodChannelId,
-          'أذكار الصباح والمساء',
-          channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
+          'اذكار الصباح والمساء',
+          channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها وفتحها مباشرة',
           importance: Importance.max,
           priority: Priority.max,
           autoCancel: true,
@@ -1816,8 +1811,8 @@ class NotificationService {
         try {
           await _plugin.zonedSchedule(
             _morningId,
-            'أذكار الصباح',
-            'أذكار الصباح',
+            'اذكار الصباح',
+            '',
             morningTime,
             const NotificationDetails(android: morningDetails),
             androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -1835,8 +1830,8 @@ class NotificationService {
         const AndroidNotificationDetails eveningDetails =
             AndroidNotificationDetails(
           _periodChannelId,
-          'أذكار الصباح والمساء',
-          channelDescription: 'تنبيهات أذكار الصباح والمساء في وقتها وفتحها مباشرة',
+          'اذكار الصباح والمساء',
+          channelDescription: 'تنبيهات اذكار الصباح والمساء في وقتها وفتحها مباشرة',
           importance: Importance.max,
           priority: Priority.max,
           autoCancel: true,
@@ -1844,8 +1839,8 @@ class NotificationService {
         try {
           await _plugin.zonedSchedule(
             _eveningId,
-            'أذكار المساء',
-            'أذكار المساء',
+            'اذكار المساء',
+            '',
             eveningTime,
             const NotificationDetails(android: eveningDetails),
             androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -1865,15 +1860,15 @@ class NotificationService {
             AndroidNotificationDetails(
           _wirdChannelId,
           'الورد اليومي والعد التنازلي',
-          channelDescription: 'إشعارات الورد اليومي والعد التنازلي',
+          channelDescription: 'اشعارات الورد اليومي والعد التنازلي',
           importance: Importance.high,
           priority: Priority.high,
         );
         try {
           await _plugin.zonedSchedule(
             _wirdScheduledId,
-            'ورد اليوم • ${wird.remainingCount}',
             wird.text,
+            '',
             wirdTime,
             const NotificationDetails(android: wirdDetails),
             androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
