@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -82,9 +83,11 @@ class AzkariHubService {
   static const String _historyKey = 'azkari_daily_history_v1';
   static const String _prayerTimesKey = 'azkari_prayer_times_v1';
 
+  // قناة الربط مع نظام الأذان في Android
   static const MethodChannel _adhanChannel =
       MethodChannel('muslim_adhkar/adhan_channel');
 
+  // أسماء الصلوات المعتمدة في الجدولة
   static const List<String> _fivePrayerNames = <String>[
     'الفجر',
     'الظهر',
@@ -93,9 +96,11 @@ class AzkariHubService {
     'العشاء',
   ];
 
+  // إحداثيات الكعبة المشرفة
   static const double _kaabaLat = 21.422487;
   static const double _kaabaLng = 39.826206;
 
+  // إحداثيات المستخدم
   static double _userLat = 21.4225;
   static double _userLng = 39.8262;
   static bool _hasRealLocation = false;
@@ -133,6 +138,8 @@ class AzkariHubService {
     final d = now.day.toString().padLeft(2, '0');
     return '$y-$m-$d';
   }
+
+  // ==================== الموقع والقبلة ====================
 
   static void setUserLocation({
     required double latitude,
@@ -219,6 +226,8 @@ class AzkariHubService {
     return _latestCompassState;
   }
 
+  // ==================== المسبحة الإلكترونية ====================
+
   static Future<int> getTasbihCount() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getInt(_tasbihCountKey) ?? 0;
@@ -251,6 +260,8 @@ class AzkariHubService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_tasbihCountKey, 0);
   }
+
+  // ==================== السجل اليومي والإحصائيات ====================
 
   static Future<List<DailyActivityRecord>> loadHistory() async {
     final prefs = await SharedPreferences.getInstance();
@@ -304,6 +315,15 @@ class AzkariHubService {
     }
   }
 
+  static Future<DailyActivityRecord> getTodayRecord() async {
+    final list = await loadHistory();
+    final today = _todayKey();
+    return list.firstWhere(
+      (r) => r.dateKey == today,
+      orElse: () => DailyActivityRecord(dateKey: today),
+    );
+  }
+
   static Future<void> recordDailyActivity({
     int tasbihDelta = 0,
     int storiesDelta = 0,
@@ -318,25 +338,47 @@ class AzkariHubService {
     if (idx >= 0) {
       final existing = list[idx];
       list[idx] = existing.copyWith(
-        tasbihCount: existing.tasbihCount + tasbihDelta,
-        storiesRead: existing.storiesRead + storiesDelta,
-        adhkarCompleted: existing.adhkarCompleted + adhkarDelta,
-        wirdCompleted: existing.wirdCompleted + wirdDelta,
+        tasbihCount: math.max(0, existing.tasbihCount + tasbihDelta),
+        storiesRead: math.max(0, existing.storiesRead + storiesDelta),
+        adhkarCompleted: math.max(0, existing.adhkarCompleted + adhkarDelta),
+        wirdCompleted: math.max(0, existing.wirdCompleted + wirdDelta),
       );
     } else {
       list.insert(
         0,
         DailyActivityRecord(
           dateKey: today,
-          tasbihCount: tasbihDelta,
-          storiesRead: storiesDelta,
-          adhkarCompleted: adhkarDelta,
-          wirdCompleted: wirdDelta,
+          tasbihCount: math.max(0, tasbihDelta),
+          storiesRead: math.max(0, storiesDelta),
+          adhkarCompleted: math.max(0, adhkarDelta),
+          wirdCompleted: math.max(0, wirdDelta),
         ),
       );
     }
 
     await _saveHistory(list, prefs: prefs);
+  }
+
+  static Future<void> recordStoryRead({int delta = 1}) async {
+    await recordDailyActivity(storiesDelta: delta);
+  }
+
+  static Future<void> recordDhikrCompleted({int delta = 1}) async {
+    await recordDailyActivity(adhkarDelta: delta);
+  }
+
+  static Future<void> recordWirdCompleted({int delta = 1}) async {
+    await recordDailyActivity(wirdDelta: delta);
+  }
+
+  static Future> getTodayStats() async {
+    final rec = await getTodayRecord();
+    return <String, int>{
+      'adhkarCompleted': rec.adhkarCompleted,
+      'tasbihCount': rec.tasbihCount,
+      'wirdCompleted': rec.wirdCompleted,
+      'storiesRead': rec.storiesRead,
+    };
   }
 
   static Future> getTotalStats() async {
@@ -362,6 +404,8 @@ class AzkariHubService {
       'activeDays': list.isEmpty ? 1 : list.length,
     };
   }
+
+  // ==================== أوقات الصلوات الخمس ====================
 
   static Map<String, TimeOfDay> defaultPrayerTimesForToday() {
     return const <String, TimeOfDay>{
@@ -405,6 +449,18 @@ class AzkariHubService {
 
     return defaults;
   }
+
+  static Future<void> savePrayerTimes(Map<String, TimeOfDay> times) async {
+    final prefs = await SharedPreferences.getInstance();
+    final serialized = <String, String>{};
+    times.forEach((name, tod) {
+      serialized[name] =
+          '${tod.hour.toString().padLeft(2, '0')}:${tod.minute.toString().padLeft(2, '0')}';
+    });
+    await prefs.setString(_prayerTimesKey, jsonEncode(serialized));
+  }
+
+  // ==================== ربط جدولة الأذان مع Android ====================
 
   static Future<bool> scheduleNativeAdhan(
     Map<String, TimeOfDay> times,
@@ -460,19 +516,13 @@ class AzkariHubService {
     }
   }
 
+  // ==================== مزامنة مواقيت الصلاة ====================
+
   static Future<void> syncPrayerReminders({
     Map<String, TimeOfDay>? customTimes,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
     final times = customTimes ?? await loadPrayerTimes();
-
-    final serialized = <String, String>{};
-    times.forEach((name, tod) {
-      serialized[name] =
-          '${tod.hour.toString().padLeft(2, '0')}:${tod.minute.toString().padLeft(2, '0')}';
-    });
-
-    await prefs.setString(_prayerTimesKey, jsonEncode(serialized));
+    await savePrayerTimes(times);
 
     if (customTimes != null && _hasRealLocation) {
       await scheduleNativeAdhan(times);
