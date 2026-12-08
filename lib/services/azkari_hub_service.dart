@@ -558,7 +558,7 @@ class AzkariHubService {
   // إحصائيات اليوم
   // ==========================================
 
-  static Future<Map<String, int>> getTodayStats() async {
+  static Future> getTodayStats() async {
     final DailyActivityRecord rec =
         await getTodayRecord();
 
@@ -574,7 +574,7 @@ class AzkariHubService {
   // الإحصائيات الإجمالية
   // ==========================================
 
-  static Future<Map<String, int>> getTotalStats() async {
+  static Future> getTotalStats() async {
     final List<DailyActivityRecord> list =
         await loadHistory();
 
@@ -733,7 +733,7 @@ class AzkariHubService {
   // تحميل مواقيت الصلاة
   // ==========================================
 
-  static Future<Map<String, TimeOfDay>> loadPrayerTimes() async {
+  static Future> loadPrayerTimes() async {
     final SharedPreferences prefs =
         await SharedPreferences.getInstance();
 
@@ -811,8 +811,8 @@ class AzkariHubService {
   static Future<bool> scheduleNativeAdhan(
     Map<String, TimeOfDay> times,
   ) async {
-    final List<Map<String, dynamic>> prayers =
-        <Map<String, dynamic>>[];
+    final List> prayers =
+        >[];
 
     for (final String name in _fivePrayerNames) {
       final TimeOfDay? time = times[name];
