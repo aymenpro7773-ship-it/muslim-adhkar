@@ -661,6 +661,7 @@ class _HomeScreenState extends State<HomeScreen> {
       QiblaTab(
         fontFamily: _appSettings.fontFamily,
         appFontScale: _appSettings.appFontScale,
+        isActive: _tabIndex == 3,
       ),
       // 4: الإشعار
       NotificationTab(
