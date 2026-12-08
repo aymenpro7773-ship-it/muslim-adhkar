@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../services/azkari_hub_service.dart';
 import '../../theme/app_theme.dart';
@@ -38,33 +37,71 @@ class TasbihTab extends StatefulWidget {
 class _TasbihTabState extends State<TasbihTab>
     with SingleTickerProviderStateMixin {
   static const String _defaultAfter33 =
-      'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ';
+      'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير';
 
   static const List<TasbihPresetOption> _options = [
     TasbihPresetOption(
-      label: 'تسبيح (سُبْحَانَ اللَّهِ وَبِحَمْدِهِ)',
-      dhikrText: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+      label: 'تسبيح (سبحان الله وبحمده)',
+      dhikrText: 'سبحان الله وبحمده، سبحان الله العظيم',
       after33Dhikr: _defaultAfter33,
     ),
     TasbihPresetOption(
-      label: 'استغفار (أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ)',
-      dhikrText: 'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ الَّذِي لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ وَأَتُوبُ إِلَيْهِ',
-      after33Dhikr: 'رَبِّ اغْفِرْ لِي وَتُبْ عَلَيَّ إِنَّكَ أَنْتَ التَّوَّابُ الْغَفُورُ',
+      label: 'استغفار (أستغفر الله العظيم)',
+      dhikrText:
+          'أستغفر الله العظيم الذي لا إله إلا هو الحي القيوم وأتوب إليه',
+      after33Dhikr: 'رب اغفر لي وتب علي إنك أنت التواب الغفور',
     ),
     TasbihPresetOption(
-      label: 'حمد (الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ)',
-      dhikrText: 'الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ حَمْدًا كَثِيرًا طَيِّبًا مُبَارَكًا فِيهِ',
+      label: 'حمد (الحمد لله رب العالمين)',
+      dhikrText: 'الحمد لله رب العالمين حمدا كثيرا طيبا مباركا فيه',
       after33Dhikr: _defaultAfter33,
     ),
     TasbihPresetOption(
-      label: 'تكبير (اللَّهُ أَكْبَرُ كَبِيرًا)',
-      dhikrText: 'اللَّهُ أَكْبَرُ كَبِيرًا وَالْحَمْدُ لِلَّهِ كَثِيرًا',
+      label: 'تكبير (الله أكبر كبيرا)',
+      dhikrText: 'الله أكبر كبيرا والحمد لله كثيرا',
       after33Dhikr: _defaultAfter33,
     ),
     TasbihPresetOption(
       label: 'صلاة على النبي ﷺ',
-      dhikrText: 'اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ وَعَلَى آلِهِ وَصَحْبِهِ أَجْمَعِينَ',
-      after33Dhikr: 'صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ تَسْلِيمًا كَثِيرًا',
+      dhikrText:
+          'اللهم صل وسلم وبارك على نبينا محمد وعلى آله وصحبه أجمعين',
+      after33Dhikr: 'صلى الله عليه وسلم تسليما كثيرا',
+    ),
+    TasbihPresetOption(
+      label: 'حوقلة (لا حول ولا قوة إلا بالله)',
+      dhikrText: 'لا حول ولا قوة إلا بالله',
+      after33Dhikr: _defaultAfter33,
+    ),
+    TasbihPresetOption(
+      label: 'توكل (حسبي الله ونعم الوكيل)',
+      dhikrText: 'حسبي الله ونعم الوكيل',
+      after33Dhikr: 'حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم',
+    ),
+    TasbihPresetOption(
+      label: 'استغفار وتوبة (أستغفر الله العظيم وأتوب إليه)',
+      dhikrText: 'أستغفر الله العظيم وأتوب إليه',
+      after33Dhikr: 'رب اغفر لي وتب علي إنك أنت التواب الرحيم',
+    ),
+    TasbihPresetOption(
+      label: 'تهليل (لا إله إلا الله وحده لا شريك له)',
+      dhikrText: 'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',
+      after33Dhikr: 'سبحان الله وبحمده، عدد خلقه، ورضا نفسه، وزنة عرشه، ومداد كلماته',
+    ),
+    TasbihPresetOption(
+      label: 'الباقيات الصالحات',
+      dhikrText: 'سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر',
+      after33Dhikr: _defaultAfter33,
+    ),
+    TasbihPresetOption(
+      label: 'تسبيح وتنزيه (سبحان الله وبحمده عدد خلقه)',
+      dhikrText:
+          'سبحان الله وبحمده، عدد خلقه، ورضا نفسه، وزنة عرشه، ومداد كلماته',
+      after33Dhikr: _defaultAfter33,
+    ),
+    TasbihPresetOption(
+      label: 'استغفار وسؤال عفو (اللهم إنك عفو تحب العفو فاعف عني)',
+      dhikrText: 'اللهم إنك عفو تحب العفو فاعف عني',
+      after33Dhikr: 'رب اغفر لي ولوالدي وللمؤمنين يوم يقوم الحساب',
     ),
   ];
 
@@ -78,6 +115,8 @@ class _TasbihTabState extends State<TasbihTab>
   bool _lightHapticEnabled = true;
   bool _reached33Banner = false;
   double _beadRotation = 0.0;
+
+  String get _activeFont => 'Arial';
 
   @override
   void initState() {
@@ -126,7 +165,6 @@ class _TasbihTabState extends State<TasbihTab>
     }
 
     if (_clickSoundEnabled) {
-      // صوت طقة خفيف مدمج من النظام + نغمة تنبيه أوضح عند الـ 33
       SystemSound.play(
         isMilestone33 ? SystemSoundType.alert : SystemSoundType.click,
       );
@@ -134,8 +172,9 @@ class _TasbihTabState extends State<TasbihTab>
   }
 
   Future<void> _onBeadTap() async {
-    final nextCount =
-        await AzkariHubService.incrementTasbih(phrase: _selectedOption.dhikrText);
+    final nextCount = await AzkariHubService.incrementTasbih(
+      phrase: _selectedOption.dhikrText,
+    );
     final isNow33 = nextCount > 0 && nextCount % 33 == 0;
 
     _playLightClickFeedback(isMilestone33: isNow33);
@@ -173,14 +212,14 @@ class _TasbihTabState extends State<TasbihTab>
     final textColor = isDark ? AppColors.darkText : AppColors.lightText;
     final subColor = isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
-    final currentInCycle = _count == 0 ? 0 : (_count % _target == 0 ? _target : _count % _target);
+    final currentInCycle =
+        _count == 0 ? 0 : (_count % _target == 0 ? _target : _count % _target);
     final progress = (_count % _target) / _target;
     final completed33Sets = _count ~/ 33;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: [
-        // 1. قائمة منسدلة لاختيار ما تريد + خيارات الطقة والهز والهدف
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -194,6 +233,7 @@ class _TasbihTabState extends State<TasbihTab>
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'اختر ما تريد (تسبيح / استغفار / ذكر)',
+                    labelStyle: TextStyle(fontFamily: _activeFont),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -206,7 +246,7 @@ class _TasbihTabState extends State<TasbihTab>
                             opt.label,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: widget.fontFamily,
+                              fontFamily: _activeFont,
                               fontWeight: FontWeight.bold,
                               fontSize: 13.5 * widget.appFontScale,
                             ),
@@ -230,7 +270,8 @@ class _TasbihTabState extends State<TasbihTab>
                   child: Text(
                     _selectedOption.dhikrText,
                     textAlign: TextAlign.center,
-                    style: GoogleFonts.amiri(
+                    style: TextStyle(
+                      fontFamily: _activeFont,
                       fontSize: 20 * widget.appFontScale,
                       height: 1.65,
                       color: textColor,
@@ -245,7 +286,7 @@ class _TasbihTabState extends State<TasbihTab>
                         avatar: const Icon(Icons.volume_up_rounded, size: 18),
                         label: Text(
                           'طقة خفيفة',
-                          style: TextStyle(fontFamily: widget.fontFamily),
+                          style: TextStyle(fontFamily: _activeFont),
                         ),
                         selected: _clickSoundEnabled,
                         onSelected: (v) =>
@@ -258,7 +299,7 @@ class _TasbihTabState extends State<TasbihTab>
                         avatar: const Icon(Icons.vibration_rounded, size: 18),
                         label: Text(
                           'هز خفيف',
-                          style: TextStyle(fontFamily: widget.fontFamily),
+                          style: TextStyle(fontFamily: _activeFont),
                         ),
                         selected: _lightHapticEnabled,
                         onSelected: (v) =>
@@ -273,7 +314,10 @@ class _TasbihTabState extends State<TasbihTab>
                   children: _targetChoices
                       .map(
                         (t) => ChoiceChip(
-                          label: Text('الهدف: $t'),
+                          label: Text(
+                            'الهدف: $t',
+                            style: TextStyle(fontFamily: _activeFont),
+                          ),
                           selected: _target == t,
                           onSelected: (_) => setState(() => _target = t),
                         ),
@@ -285,8 +329,6 @@ class _TasbihTabState extends State<TasbihTab>
           ),
         ),
         const SizedBox(height: 12),
-
-        // 2. تنبيه وذكر يُقال بعد الـ 33
         if (_reached33Banner || completed33Sets > 0)
           Card(
             color: gold.withOpacity(0.14),
@@ -306,10 +348,10 @@ class _TasbihTabState extends State<TasbihTab>
                       Expanded(
                         child: Text(
                           _reached33Banner
-                              ? 'أتممت 33 — يُقال بعد الـ 33:'
+                              ? 'أتممت 33 — يقال بعد الـ 33:'
                               : 'مجموع دورات الـ 33 المنجزة: $completed33Sets • ذكر بعد الـ 33:',
                           style: TextStyle(
-                            fontFamily: widget.fontFamily,
+                            fontFamily: _activeFont,
                             fontWeight: FontWeight.bold,
                             fontSize: 13 * widget.appFontScale,
                             color: gold,
@@ -322,7 +364,8 @@ class _TasbihTabState extends State<TasbihTab>
                   Text(
                     _selectedOption.after33Dhikr,
                     textAlign: TextAlign.center,
-                    style: GoogleFonts.amiri(
+                    style: TextStyle(
+                      fontFamily: _activeFont,
                       fontSize: 18 * widget.appFontScale,
                       height: 1.65,
                       color: textColor,
@@ -333,8 +376,6 @@ class _TasbihTabState extends State<TasbihTab>
             ),
           ),
         const SizedBox(height: 16),
-
-        // 3. مسبحة دائرية واقعية بخرز متحرك
         Center(
           child: GestureDetector(
             onTap: _onBeadTap,
@@ -389,7 +430,7 @@ class _TasbihTabState extends State<TasbihTab>
                         Text(
                           '$_count',
                           style: TextStyle(
-                            fontFamily: widget.fontFamily,
+                            fontFamily: _activeFont,
                             fontSize: 42 * widget.appFontScale,
                             fontWeight: FontWeight.bold,
                             color: primary,
@@ -398,7 +439,7 @@ class _TasbihTabState extends State<TasbihTab>
                         Text(
                           '$currentInCycle من $_target',
                           style: TextStyle(
-                            fontFamily: widget.fontFamily,
+                            fontFamily: _activeFont,
                             fontSize: 12.5 * widget.appFontScale,
                             fontWeight: FontWeight.w600,
                             color: subColor,
@@ -408,7 +449,7 @@ class _TasbihTabState extends State<TasbihTab>
                         Text(
                           'اضغط للتسبيح',
                           style: TextStyle(
-                            fontFamily: widget.fontFamily,
+                            fontFamily: _activeFont,
                             fontSize: 11 * widget.appFontScale,
                             color: gold,
                             fontWeight: FontWeight.bold,
@@ -423,8 +464,6 @@ class _TasbihTabState extends State<TasbihTab>
           ),
         ),
         const SizedBox(height: 20),
-
-        // 4. زر أنيق في الأسفل: ابدأ من جديد
         SizedBox(
           height: 50,
           child: ElevatedButton.icon(
@@ -441,7 +480,7 @@ class _TasbihTabState extends State<TasbihTab>
             label: Text(
               'ابدأ من جديد',
               style: TextStyle(
-                fontFamily: widget.fontFamily,
+                fontFamily: _activeFont,
                 fontWeight: FontWeight.bold,
                 fontSize: 15 * widget.appFontScale,
               ),
