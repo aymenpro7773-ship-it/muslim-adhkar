@@ -117,7 +117,7 @@ class AzkariSettingsConfig {
     this.anchorPosition = OverlayAnchorPosition.top,
     this.sideAlignment = OverlaySideAlignment.center,
     this.cardSize = OverlayCardSize.compact,
-    this.cardScaleFactor = 0.55,
+    this.cardScaleFactor = 0.75,
     this.colorName = 'ذهبي',
     this.iconShapeName = 'هلال',
     this.showOrnaments = false,
@@ -145,7 +145,7 @@ class AzkariSettingsConfig {
     this.morningNotifications = true,
     this.eveningNotifications = true,
     this.wirdNotifications = true,
-    this.periodicNotifications = false,
+    this.periodicNotifications = true,
     this.backgroundWorkEnabled = true,
     this.morningHour = 8,
     this.morningMinute = 0,
@@ -154,11 +154,11 @@ class AzkariSettingsConfig {
     this.wirdHour = 20,
     this.wirdMinute = 0,
     this.wirdTargetCount = 50,
-    this.intervalMinutes = 10,
+    this.intervalMinutes = 5,
   });
 
   double get effectiveScale {
-    final safeRaw = _safeDouble(cardScaleFactor, 0.55, 0.1, 100.0);
+    final safeRaw = _safeDouble(cardScaleFactor, 0.75, 0.1, 100.0);
     final normalized = safeRaw > 2.0 ? safeRaw / 100.0 : safeRaw;
     return normalized.clamp(0.55, 1.35);
   }
@@ -236,7 +236,7 @@ class AzkariSettingsConfig {
       sideAlignment: sideAlignment ?? this.sideAlignment,
       cardSize: cardSize ?? this.cardSize,
       cardScaleFactor:
-          _safeDouble(cardScaleFactor ?? this.cardScaleFactor, 0.55, 0.1, 100.0),
+          _safeDouble(cardScaleFactor ?? this.cardScaleFactor, 0.75, 0.1, 100.0),
       colorName: (colorName ?? this.colorName).isNotEmpty
           ? (colorName ?? this.colorName)
           : 'ذهبي',
@@ -290,7 +290,7 @@ class AzkariSettingsConfig {
       wirdTargetCount:
           _safeInt(wirdTargetCount ?? this.wirdTargetCount, 50, 1, 10000),
       intervalMinutes:
-          _safeInt(intervalMinutes ?? this.intervalMinutes, 10, 1, 240),
+          _safeInt(intervalMinutes ?? this.intervalMinutes, 5, 1, 240),
     );
   }
 }
@@ -479,6 +479,7 @@ class ActiveDhikrAlert {
   final String body;
   final int? remainingWird;
   final int? targetWird;
+  final bool isWirdReminder;
   final bool allowLater;
   final bool dismissOnTap;
   final bool isMorningEveningCircle;
@@ -493,8 +494,9 @@ class ActiveDhikrAlert {
     required this.body,
     this.remainingWird,
     this.targetWird,
+    this.isWirdReminder = false,
     this.allowLater = false,
-    this.dismissOnTap = false,
+    this.dismissOnTap = true,
     this.isMorningEveningCircle = false,
     this.isEvening = false,
     this.circleLabel = '',
@@ -508,6 +510,7 @@ class ActiveDhikrAlert {
     String? body,
     int? remainingWird,
     int? targetWird,
+    bool? isWirdReminder,
     bool? allowLater,
     bool? dismissOnTap,
     bool? isMorningEveningCircle,
@@ -522,6 +525,7 @@ class ActiveDhikrAlert {
       body: body ?? this.body,
       remainingWird: remainingWird ?? this.remainingWird,
       targetWird: targetWird ?? this.targetWird,
+      isWirdReminder: isWirdReminder ?? this.isWirdReminder,
       allowLater: allowLater ?? this.allowLater,
       dismissOnTap: dismissOnTap ?? this.dismissOnTap,
       isMorningEveningCircle:
@@ -563,12 +567,13 @@ class WirdAlertCardWidget extends StatelessWidget {
     final safeScale = _safeDouble(fontScale, 1.0, 0.8, 1.4);
 
     final double sizeMult = cfg.cardSize == OverlayCardSize.compact
-        ? 0.88
-        : (cfg.cardSize == OverlayCardSize.large ? 1.05 : 0.95);
+        ? 0.86
+        : (cfg.cardSize == OverlayCardSize.large ? 1.05 : 0.94);
     final double resolvedFontSize =
         (13.5 * safeScale * sizeMult).clamp(11.0, 22.0);
-    final double borderRadiusVal =
-        cfg.iconShapeName == 'مربع' ? 10.0 : (cfg.iconShapeName == 'هلال' ? 20.0 : 999.0);
+    final double borderRadiusVal = cfg.iconShapeName == 'مربع'
+        ? 10.0
+        : (cfg.iconShapeName == 'هلال' ? 20.0 : 999.0);
 
     return GestureDetector(
       onTap: () {
@@ -734,13 +739,13 @@ class NotificationService {
       try {
         final decoded = json.decode(tabRaw);
         if (decoded is Map<String, dynamic>) {
-          final int mins = _safeInt(decoded['intervalMinutes'], 15, 1, 240);
+          final int mins = _safeInt(decoded['intervalMinutes'], 5, 1, 240);
           return Duration(minutes: mins);
         }
       } catch (_) {}
     }
 
-    final int cfgMins = _safeInt(prefs.get('intervalMinutes'), 15, 1, 240);
+    final int cfgMins = _safeInt(prefs.get('intervalMinutes'), 5, 1, 240);
     return Duration(minutes: cfgMins);
   }
 
@@ -752,7 +757,7 @@ class NotificationService {
       final Duration delay = customDelay ?? await getReappearDelayDuration();
       _reappearTimer?.cancel();
       _reappearTimer = Timer(delay, () {
-        unawaited(showWirdAlertNow(showSystemNotif: false));
+        unawaited(showPeriodicDhikrAlertNow(showSystemNotif: false));
       });
     }());
   }
@@ -1291,7 +1296,8 @@ class NotificationService {
     }
   }
 
-  static Future<void> triggerStyledAlert(ActiveDhikrAlert alert) async {
+  /// يعرض إشعار الأذكار الدوري: يأخذ من ملف الداتا بالتناوب بدون شرح أو أزرار إضافية.
+  static Future<void> triggerPeriodicDhikrAlert() async {
     _reappearTimer?.cancel();
     _reappearTimer = null;
     await hideBlackOverlayCompletely();
@@ -1304,21 +1310,92 @@ class NotificationService {
     }
 
     final String nextDhikr = await getNextMyNotificationDhikr();
-
-    final cleanAlert = alert.copyWith(
-      title: '',
+    final alert = ActiveDhikrAlert(
+      id: 'periodic_${DateTime.now().millisecondsSinceEpoch}',
+      routeTarget: '/my_adhkar',
       categoryTitle: '',
-      circleLabel: '',
+      title: '',
       body: nextDhikr,
+      isWirdReminder: false,
       allowLater: false,
+      dismissOnTap: true,
       isMorningEveningCircle: false,
+      circleLabel: '',
     );
-    _currentAlert = cleanAlert;
-    _alertStreamController.add(cleanAlert);
+
+    _currentAlert = alert;
+    _alertStreamController.add(alert);
     for (final listener in List.of(_alertListeners)) {
-      listener(cleanAlert);
+      listener(alert);
     }
     _scheduleAutoDismissAfterConfiguredDuration();
+  }
+
+  /// يعرض إشعار الورد اليومي المختار بالعدد المتبقي مع إمكانية إنقاص العداد بالنقر وزر "لاحقاً".
+  static Future<void> triggerWirdReminderAlert({
+    String? customWirdText,
+    int? customTargetCount,
+  }) async {
+    _reappearTimer?.cancel();
+    _reappearTimer = null;
+    await hideBlackOverlayCompletely();
+    final cfg = await getSettingsConfig();
+    if (cfg.vibrationEnabled) {
+      HapticFeedback.mediumImpact();
+    }
+    if (cfg.soundEnabled) {
+      SystemSound.play(SystemSoundType.click);
+    }
+
+    WirdCountdownState state = await ensureWirdCountdownInitialized();
+    if (customWirdText != null && customWirdText.trim().isNotEmpty) {
+      final int target = _safeInt(
+        customTargetCount ?? state.targetCount,
+        state.targetCount,
+        1,
+        10000,
+      );
+      state = state.copyWith(
+        text: customWirdText.trim(),
+        targetCount: target,
+        remainingCount: state.remainingCount > target ? target : state.remainingCount,
+        updatedAt: DateTime.now(),
+      );
+      await _persistAndPublishWirdState(state, showCountdownNotif: false);
+    }
+
+    final alert = ActiveDhikrAlert(
+      id: 'wird_${DateTime.now().millisecondsSinceEpoch}',
+      routeTarget: '/wird',
+      categoryTitle: '',
+      title: '',
+      body: state.text,
+      remainingWird: state.remainingCount,
+      targetWird: state.targetCount,
+      isWirdReminder: true,
+      allowLater: true,
+      dismissOnTap: false,
+      isMorningEveningCircle: false,
+      circleLabel: '',
+    );
+
+    _currentAlert = alert;
+    _alertStreamController.add(alert);
+    for (final listener in List.of(_alertListeners)) {
+      listener(alert);
+    }
+    _scheduleAutoDismissAfterConfiguredDuration();
+  }
+
+  static Future<void> triggerStyledAlert(ActiveDhikrAlert alert) async {
+    if (alert.isWirdReminder || alert.remainingWird != null) {
+      await triggerWirdReminderAlert(
+        customWirdText: alert.body,
+        customTargetCount: alert.targetWird,
+      );
+    } else {
+      await triggerPeriodicDhikrAlert();
+    }
   }
 
   static Future<AzkariSettingsConfig> getSettingsConfig() async {
@@ -1332,7 +1409,7 @@ class NotificationService {
     final String sizeStr =
         prefs.getString(_cardSizeKey) ?? OverlayCardSize.compact.name;
 
-    final rawScale = _safeDouble(prefs.get(_cardScaleKey), 0.55, 0.1, 100.0);
+    final rawScale = _safeDouble(prefs.get(_cardScaleKey), 0.75, 0.1, 100.0);
     final normalizedScale = rawScale > 2.0 ? rawScale / 100.0 : rawScale;
 
     return AzkariSettingsConfig(
@@ -1359,7 +1436,7 @@ class NotificationService {
       iconShapeName: (prefs.getString(_iconShapeKey) ?? 'هلال').isNotEmpty
           ? (prefs.getString(_iconShapeKey) ?? 'هلال')
           : 'هلال',
-      showOrnaments: false,
+      showOrnaments: prefs.getBool(_showOrnamentsKey) ?? false,
       showAboveApps: prefs.getBool(_showAboveAppsKey) ?? false,
       soundEnabled: prefs.getBool(_soundEnabledKey) ?? true,
       vibrationEnabled: prefs.getBool(_vibrationEnabledKey) ?? true,
@@ -1388,7 +1465,7 @@ class NotificationService {
       morningNotifications: prefs.getBool('morningNotifications') ?? true,
       eveningNotifications: prefs.getBool('eveningNotifications') ?? true,
       wirdNotifications: prefs.getBool(_wirdEnabledKey) ?? true,
-      periodicNotifications: prefs.getBool('periodicNotifications') ?? false,
+      periodicNotifications: prefs.getBool('periodicNotifications') ?? true,
       backgroundWorkEnabled: prefs.getBool('backgroundWorkEnabled') ?? true,
       morningHour: _safeInt(prefs.get('morningHour'), 8, 0, 23),
       morningMinute: _safeInt(prefs.get('morningMinute'), 0, 0, 59),
@@ -1397,7 +1474,7 @@ class NotificationService {
       wirdHour: _safeInt(prefs.get(_wirdHourKey), 20, 0, 23),
       wirdMinute: _safeInt(prefs.get(_wirdMinuteKey), 0, 0, 59),
       wirdTargetCount: _safeInt(prefs.get('wirdTargetCount'), 50, 1, 10000),
-      intervalMinutes: _safeInt(prefs.get('intervalMinutes'), 10, 1, 240),
+      intervalMinutes: _safeInt(prefs.get('intervalMinutes'), 5, 1, 240),
     );
   }
 
@@ -1405,7 +1482,7 @@ class NotificationService {
       getSettingsConfig();
 
   static Future<void> saveSettingsConfig(AzkariSettingsConfig config) async {
-    final safeConfig = config.copyWith(showOrnaments: false);
+    final safeConfig = config;
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_stylePresetKey, safeConfig.stylePreset.name);
     await prefs.setString(_anchorPosKey, safeConfig.anchorPosition.name);
@@ -1414,7 +1491,7 @@ class NotificationService {
     await prefs.setDouble(_cardScaleKey, safeConfig.effectiveScale);
     await prefs.setString(_colorNameKey, safeConfig.colorName);
     await prefs.setString(_iconShapeKey, safeConfig.iconShapeName);
-    await prefs.setBool(_showOrnamentsKey, false);
+    await prefs.setBool(_showOrnamentsKey, safeConfig.showOrnaments);
     await prefs.setBool(_showAboveAppsKey, safeConfig.showAboveApps);
     await prefs.setBool(_soundEnabledKey, safeConfig.soundEnabled);
     await prefs.setBool(_vibrationEnabledKey, safeConfig.vibrationEnabled);
@@ -1541,7 +1618,6 @@ class NotificationService {
     }
 
     if (showCountdownNotif && _initialized) {
-      final String rotatedDhikr = await getNextMyNotificationDhikr();
       const AndroidNotificationDetails details = AndroidNotificationDetails(
         _wirdChannelId,
         'الورد اليومي',
@@ -1554,8 +1630,8 @@ class NotificationService {
       try {
         await _plugin.show(
           _wirdCountdownNotifId,
-          rotatedDhikr,
-          '',
+          safeState.text,
+          'المتبقي: ${safeState.remainingCount} / ${safeState.targetCount}',
           const NotificationDetails(android: details),
           payload: 'route:/wird',
         );
@@ -1577,31 +1653,23 @@ class NotificationService {
       updatedAt: DateTime.now(),
     );
 
-    await _persistAndPublishWirdState(updated, showCountdownNotif: true);
+    await _persistAndPublishWirdState(updated, showCountdownNotif: false);
 
     if (openAlertCard) {
-      final String rotatedDhikr = await getNextMyNotificationDhikr();
-      await triggerStyledAlert(
-        ActiveDhikrAlert(
-          id: 'wird_tap_${DateTime.now().millisecondsSinceEpoch}',
-          routeTarget: '/wird',
-          categoryTitle: '',
-          title: '',
-          body: rotatedDhikr,
-          remainingWird: updated.remainingCount,
-          targetWird: updated.targetCount,
-          allowLater: false,
-          dismissOnTap: false,
-        ),
+      await triggerWirdReminderAlert(
+        customWirdText: updated.text,
+        customTargetCount: updated.targetCount,
       );
     } else if (updateActiveAlert && _currentAlert != null) {
-      final String rotatedDhikr = await getNextMyNotificationDhikr();
       final refreshed = _currentAlert!.copyWith(
         title: '',
         categoryTitle: '',
-        body: rotatedDhikr,
+        body: updated.text,
         remainingWird: updated.remainingCount,
         targetWird: updated.targetCount,
+        isWirdReminder: true,
+        allowLater: true,
+        dismissOnTap: false,
       );
       _currentAlert = refreshed;
       _alertStreamController.add(refreshed);
@@ -1621,7 +1689,7 @@ class NotificationService {
       remainingCount: current.targetCount,
       updatedAt: DateTime.now(),
     );
-    await _persistAndPublishWirdState(resetState, showCountdownNotif: true);
+    await _persistAndPublishWirdState(resetState, showCountdownNotif: false);
     return resetState;
   }
 
@@ -1634,16 +1702,17 @@ class NotificationService {
       targetCount: item.targetCount,
       updatedAt: DateTime.now(),
     );
-    await _persistAndPublishWirdState(state, showCountdownNotif: true);
+    await _persistAndPublishWirdState(state, showCountdownNotif: false);
     return state;
   }
 
-  static Future<void> snoozeWirdReminder({int minutes = 15}) async {
+  /// يؤجل إشعار الورد اليومي لمدة ساعة افتراضياً (أو المدة المحددة) عند النقر على "لاحقاً".
+  static Future<void> snoozeWirdReminder({int minutes = 60}) async {
     if (!_initialized) await init();
     dismissCurrentAlert();
     await _plugin.cancel(_wirdCountdownNotifId);
 
-    final String rotatedDhikr = await getNextMyNotificationDhikr();
+    final WirdCountdownState state = await ensureWirdCountdownInitialized();
     final tz.TZDateTime snoozeTime =
         tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes));
 
@@ -1658,8 +1727,8 @@ class NotificationService {
     try {
       await _plugin.zonedSchedule(
         _wirdScheduledId,
-        rotatedDhikr,
-        '',
+        state.text,
+        'المتبقي: ${state.remainingCount} / ${state.targetCount}',
         snoozeTime,
         const NotificationDetails(android: details),
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -1668,25 +1737,45 @@ class NotificationService {
         payload: 'route:/wird',
       );
     } catch (_) {}
+
+    _reappearTimer?.cancel();
+    _reappearTimer = Timer(Duration(minutes: minutes), () {
+      unawaited(triggerWirdReminderAlert());
+    });
+  }
+
+  static Future<void> showPeriodicDhikrAlertNow({
+    bool showSystemNotif = true,
+  }) async {
+    if (!_initialized) await init();
+    await triggerPeriodicDhikrAlert();
+
+    if (showSystemNotif) {
+      final String rotatedDhikr = await getNextMyNotificationDhikr();
+      const AndroidNotificationDetails details = AndroidNotificationDetails(
+        _periodicChannelId,
+        'الاشعارات',
+        channelDescription: 'اشعارات الاذكار',
+        importance: Importance.high,
+        priority: Priority.high,
+        autoCancel: true,
+      );
+      await _plugin.show(
+        _periodicBaseId,
+        rotatedDhikr,
+        '',
+        const NotificationDetails(android: details),
+        payload: 'dismiss_route:/my_adhkar',
+      );
+    }
   }
 
   static Future<void> showWirdAlertNow({bool showSystemNotif = true}) async {
     if (!_initialized) await init();
     final WirdCountdownState state = await ensureWirdCountdownInitialized();
-    final String rotatedDhikr = await getNextMyNotificationDhikr();
-
-    await triggerStyledAlert(
-      ActiveDhikrAlert(
-        id: 'wird_alert_${DateTime.now().millisecondsSinceEpoch}',
-        routeTarget: '/wird',
-        categoryTitle: '',
-        title: '',
-        body: rotatedDhikr,
-        remainingWird: state.remainingCount,
-        targetWird: state.targetCount,
-        allowLater: false,
-        dismissOnTap: false,
-      ),
+    await triggerWirdReminderAlert(
+      customWirdText: state.text,
+      customTargetCount: state.targetCount,
     );
 
     if (showSystemNotif) {
@@ -1699,8 +1788,8 @@ class NotificationService {
       );
       await _plugin.show(
         _wirdCountdownNotifId,
-        rotatedDhikr,
-        '',
+        state.text,
+        'المتبقي: ${state.remainingCount} / ${state.targetCount}',
         const NotificationDetails(android: details),
         payload: 'route:/wird',
       );
@@ -1712,20 +1801,24 @@ class NotificationService {
   }) async {
     if (!_initialized) await init();
     final String rotatedDhikr = await getNextMyNotificationDhikr();
-    await triggerStyledAlert(
-      ActiveDhikrAlert(
-        id: 'morning_circle_alert',
-        routeTarget: '/morning',
-        categoryTitle: '',
-        title: '',
-        body: rotatedDhikr,
-        allowLater: false,
-        dismissOnTap: true,
-        isMorningEveningCircle: false,
-        isEvening: false,
-        circleLabel: '',
-      ),
+    final alert = ActiveDhikrAlert(
+      id: 'morning_circle_alert',
+      routeTarget: '/morning',
+      categoryTitle: '',
+      title: '',
+      body: rotatedDhikr,
+      allowLater: false,
+      dismissOnTap: true,
+      isMorningEveningCircle: false,
+      isEvening: false,
+      circleLabel: '',
     );
+    _currentAlert = alert;
+    _alertStreamController.add(alert);
+    for (final listener in List.of(_alertListeners)) {
+      listener(alert);
+    }
+    _scheduleAutoDismissAfterConfiguredDuration();
 
     if (showSystemNotif) {
       const AndroidNotificationDetails details = AndroidNotificationDetails(
@@ -1752,20 +1845,24 @@ class NotificationService {
   }) async {
     if (!_initialized) await init();
     final String rotatedDhikr = await getNextMyNotificationDhikr();
-    await triggerStyledAlert(
-      ActiveDhikrAlert(
-        id: 'evening_circle_alert',
-        routeTarget: '/evening',
-        categoryTitle: '',
-        title: '',
-        body: rotatedDhikr,
-        allowLater: false,
-        dismissOnTap: true,
-        isMorningEveningCircle: false,
-        isEvening: true,
-        circleLabel: '',
-      ),
+    final alert = ActiveDhikrAlert(
+      id: 'evening_circle_alert',
+      routeTarget: '/evening',
+      categoryTitle: '',
+      title: '',
+      body: rotatedDhikr,
+      allowLater: false,
+      dismissOnTap: true,
+      isMorningEveningCircle: false,
+      isEvening: true,
+      circleLabel: '',
     );
+    _currentAlert = alert;
+    _alertStreamController.add(alert);
+    for (final listener in List.of(_alertListeners)) {
+      listener(alert);
+    }
+    _scheduleAutoDismissAfterConfiguredDuration();
 
     if (showSystemNotif) {
       const AndroidNotificationDetails details = AndroidNotificationDetails(
@@ -1806,20 +1903,9 @@ class NotificationService {
     String routeTarget = '/my_adhkar',
   }) async {
     if (!_initialized) await init();
+    await triggerPeriodicDhikrAlert();
+
     final String rotatedDhikr = await getNextMyNotificationDhikr();
-
-    await triggerStyledAlert(
-      ActiveDhikrAlert(
-        id: 'reg_$id',
-        routeTarget: routeTarget,
-        categoryTitle: '',
-        title: '',
-        body: rotatedDhikr,
-        allowLater: false,
-        dismissOnTap: true,
-      ),
-    );
-
     const AndroidNotificationDetails details = AndroidNotificationDetails(
       _periodicChannelId,
       'الاشعارات',
@@ -1919,7 +2005,7 @@ class NotificationService {
       }
 
       int idx = 0;
-      final List nativePrayers = [];
+      final List> nativePrayers = [];
       final Set<String> seenPrayers = {};
 
       for (final entry in prayerTimes.entries) {
@@ -2051,7 +2137,7 @@ class NotificationService {
       }
 
       if (cfg.wirdNotifications) {
-        final String wirdText = await getNextMyNotificationDhikr();
+        final WirdCountdownState wirdState = await ensureWirdCountdownInitialized();
         final tz.TZDateTime wirdTime =
             _nextInstanceOfTime(cfg.wirdHour, cfg.wirdMinute);
         const AndroidNotificationDetails wirdDetails =
@@ -2065,8 +2151,8 @@ class NotificationService {
         try {
           await _plugin.zonedSchedule(
             _wirdScheduledId,
-            wirdText,
-            '',
+            wirdState.text,
+            'المتبقي: ${wirdState.remainingCount} / ${wirdState.targetCount}',
             wirdTime,
             const NotificationDetails(android: wirdDetails),
             androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
