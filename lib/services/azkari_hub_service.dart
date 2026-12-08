@@ -143,7 +143,9 @@ class AzkariHubService {
     final String m = now.month.toString().padLeft(2, '0');
     final String d = now.day.toString().padLeft(2, '0');
     return '$y-$m-$d';
-  }  static Future<void> setUserLocation({
+  }
+
+  static Future<void> setUserLocation({
     required double latitude,
     required double longitude,
     double? timeZoneOffsetHours,
@@ -415,6 +417,7 @@ class AzkariHubService {
   static Future<void> recordWirdCompleted({int delta = 1}) async {
     await recordDailyActivity(wirdDelta: delta);
   }
+
   static Future> getTodayStats() async {
     final DailyActivityRecord rec = await getTodayRecord();
     return <String, int>{
@@ -642,4 +645,3 @@ class AzkariHubService {
     await scheduleNativeAdhan(times);
   }
 }
-
