@@ -222,6 +222,14 @@ class _HomeScreenState extends State<HomeScreen> {
     return entries;
   }
 
+  int _readInt(Map<dynamic, dynamic>? map, String key, int fallback) {
+    if (map == null) return fallback;
+    final dynamic value = map[key];
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return fallback;
+  }
+
   Future<void> _refreshStats() async {
     final total = await AzkariHubService.getTotalStats();
     final tasbih = await AzkariHubService.getTasbihCount();
@@ -229,19 +237,15 @@ class _HomeScreenState extends State<HomeScreen> {
       loadPrayerTimesFn: _loadPrayerSlots,
     );
     if (!mounted) return;
-    final int fromHistory =
-        total is Map && total['tasbihCount'] is int ? total['tasbihCount'] : 0;
+    final Map<dynamic, dynamic>? totalMap = total is Map ? total : null;
+    final int fromHistory = _readInt(totalMap, 'tasbihCount', 0);
     final int tasbihInt = tasbih is int ? tasbih : 0;
     final Map<String, int> safeStats = {
-      'adhkarCompleted':
-          total is Map && total['adhkarCompleted'] is int ? total['adhkarCompleted'] : 0,
+      'adhkarCompleted': _readInt(totalMap, 'adhkarCompleted', 0),
       'tasbihCount': fromHistory > tasbihInt ? fromHistory : tasbihInt,
-      'wirdCompleted':
-          total is Map && total['wirdCompleted'] is int ? total['wirdCompleted'] : 0,
-      'storiesRead':
-          total is Map && total['storiesRead'] is int ? total['storiesRead'] : 0,
-      'activeDays':
-          total is Map && total['activeDays'] is int ? total['activeDays'] : 1,
+      'wirdCompleted': _readInt(totalMap, 'wirdCompleted', 0),
+      'storiesRead': _readInt(totalMap, 'storiesRead', 0),
+      'activeDays': _readInt(totalMap, 'activeDays', 1),
     };
     setState(() {
       _stats = safeStats;
