@@ -64,11 +64,11 @@ int _safeInt(dynamic value, int fallback, int min, int max) {
 }
 
 double computeBalancedAlertScale(double rawScale) {
-  final double safeRaw = _safeDouble(rawScale, 0.55, 0.1, 100.0);
+  final double safeRaw = _safeDouble(rawScale, 0.72, 0.1, 100.0);
   final double percent = safeRaw > 2.0 ? safeRaw : safeRaw * 100.0;
   final double clampedPercent = percent.clamp(55.0, 100.0);
   final double ratio = (clampedPercent - 55.0) / (100.0 - 55.0);
-  return (0.46 + ratio * (1.05 - 0.46)).clamp(0.45, 1.15);
+  return (0.82 + ratio * (1.28 - 0.82)).clamp(0.80, 1.32);
 }
 
 double computeBalancedAlertFontSize({
@@ -77,8 +77,8 @@ double computeBalancedAlertFontSize({
   double appFontScale = 1.0,
 }) {
   final double scale = computeBalancedAlertScale(alertScale);
-  final double safeAppScale = _safeDouble(appFontScale, 1.0, 0.8, 1.35);
-  return (baseSize * scale * safeAppScale).clamp(9.5, 24.0);
+  final double safeAppScale = _safeDouble(appFontScale, 1.0, 0.85, 1.35);
+  return (baseSize * scale * safeAppScale).clamp(12.0, 26.0);
 }
 
 class AzkariSettingsConfig {
@@ -134,8 +134,8 @@ class AzkariSettingsConfig {
     this.stylePreset = NotificationStylePreset.masculineRoyal,
     this.anchorPosition = OverlayAnchorPosition.top,
     this.sideAlignment = OverlaySideAlignment.center,
-    this.cardSize = OverlayCardSize.compact,
-    this.cardScaleFactor = 0.55,
+    this.cardSize = OverlayCardSize.standard,
+    this.cardScaleFactor = 0.72,
     this.colorName = 'ذهبي',
     this.iconShapeName = 'هلال',
     this.showOrnaments = false,
@@ -171,18 +171,18 @@ class AzkariSettingsConfig {
     this.eveningMinute = 0,
     this.wirdHour = 20,
     this.wirdMinute = 0,
-    this.wirdTargetCount = 50,
+    this.wirdTargetCount = 100,
     this.intervalMinutes = 5,
   });
 
   double get effectiveScale => computeBalancedAlertScale(cardScaleFactor);
 
   double get safeFontScale {
-    return _safeDouble(appFontScale, 1.0, 0.8, 1.35);
+    return _safeDouble(appFontScale, 1.0, 0.85, 1.35);
   }
 
   TextStyle buildTextStyle({
-    double baseFontSize = 11.5,
+    double baseFontSize = 13.0,
     double extraScale = 1.0,
     FontWeight? fontWeight,
     Color? color,
@@ -198,7 +198,7 @@ class AzkariSettingsConfig {
       fontSize: resolvedSize,
       fontWeight: fontWeight,
       color: color,
-      height: height ?? 1.25,
+      height: height ?? 1.3,
     );
   }
 
@@ -247,7 +247,7 @@ class AzkariSettingsConfig {
     int? intervalMinutes,
   }) {
     final nextScale =
-        _safeDouble(cardScaleFactor ?? this.cardScaleFactor, 0.55, 0.1, 100.0);
+        _safeDouble(cardScaleFactor ?? this.cardScaleFactor, 0.72, 0.1, 100.0);
     return AzkariSettingsConfig(
       stylePreset: stylePreset ?? this.stylePreset,
       anchorPosition: anchorPosition ?? this.anchorPosition,
@@ -279,7 +279,7 @@ class AzkariSettingsConfig {
       fontFamily: 'Arial',
       alertFontFamily: 'Arial',
       appFontScale:
-          _safeDouble(appFontScale ?? this.appFontScale, 1.0, 0.8, 1.35),
+          _safeDouble(appFontScale ?? this.appFontScale, 1.0, 0.85, 1.35),
       compassAutoCalibrate: compassAutoCalibrate ?? this.compassAutoCalibrate,
       prayerTimesReminderEnabled:
           prayerTimesReminderEnabled ?? this.prayerTimesReminderEnabled,
@@ -305,7 +305,7 @@ class AzkariSettingsConfig {
       wirdHour: _safeInt(wirdHour ?? this.wirdHour, 20, 0, 23),
       wirdMinute: _safeInt(wirdMinute ?? this.wirdMinute, 0, 0, 59),
       wirdTargetCount:
-          _safeInt(wirdTargetCount ?? this.wirdTargetCount, 50, 1, 10000),
+          _safeInt(wirdTargetCount ?? this.wirdTargetCount, 100, 1, 10000),
       intervalMinutes:
           _safeInt(intervalMinutes ?? this.intervalMinutes, 5, 1, 240),
     );
@@ -450,7 +450,7 @@ class WirdCountdownState {
     int? targetCount,
     DateTime? updatedAt,
   }) {
-    final nextTarget = _safeInt(targetCount ?? this.targetCount, 33, 1, 10000);
+    final nextTarget = _safeInt(targetCount ?? this.targetCount, 100, 1, 10000);
     final nextRem =
         _safeInt(remainingCount ?? this.remainingCount, nextTarget, 0, nextTarget);
     return WirdCountdownState(
@@ -473,12 +473,12 @@ class WirdCountdownState {
       };
 
   factory WirdCountdownState.fromJson(Map<String, dynamic> json) {
-    final int target = _safeInt(json['targetCount'], 33, 1, 10000);
+    final int target = _safeInt(json['targetCount'], 100, 1, 10000);
     final int rem = _safeInt(json['remainingCount'], target, 0, target);
     return WirdCountdownState(
       itemId: (json['itemId'] ?? 'w_default').toString(),
       title: (json['title'] ?? '').toString(),
-      text: (json['text'] ?? 'سبحان الله وبحمده').toString(),
+      text: (json['text'] ?? 'سبحان الله').toString(),
       remainingCount: rem,
       targetCount: target,
       updatedAt: json['updatedAt'] != null
@@ -553,7 +553,7 @@ class ActiveDhikrAlert {
   }
 }
 
-class WirdAlertCardWidget extends StatelessWidget {
+class WirdAlertCardWidget extends StatefulWidget {
   final String wirdText;
   final int remainingCount;
   final int targetCount;
@@ -578,62 +578,195 @@ class WirdAlertCardWidget extends StatelessWidget {
   });
 
   @override
+  State<WirdAlertCardWidget> createState() => _WirdAlertCardWidgetState();
+}
+
+class _WirdAlertCardWidgetState extends State<WirdAlertCardWidget>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shimmerCtrl;
+  late final Animation<double> _shimmerOpacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _shimmerCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+    );
+    _shimmerOpacity = Tween<double>(begin: 0.0, end: 0.22).animate(
+      CurvedAnimation(parent: _shimmerCtrl, curve: Curves.easeOut),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant WirdAlertCardWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.remainingCount != widget.remainingCount) {
+      _shimmerCtrl.forward(from: 0.0).then((_) {
+        if (mounted) _shimmerCtrl.reverse();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _shimmerCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final cfg = config ?? const AzkariSettingsConfig();
+    final cfg = widget.config ?? const AzkariSettingsConfig();
     final palette = NotificationPalette.fromConfig(cfg);
     final double scale = cfg.effectiveScale;
 
-    final double resolvedFontSize = computeBalancedAlertFontSize(
-      baseSize: 11.5,
+    final int safeTarget = widget.targetCount <= 0 ? 100 : widget.targetCount;
+    final int safeRem = widget.remainingCount.clamp(0, safeTarget);
+    final double ratio = safeRem / safeTarget;
+    final double circleSize = ((42.0 * ratio) + 18.0).clamp(18.0, 46.0) *
+        scale.clamp(0.85, 1.2);
+    final double numberFontSize =
+        ((13.5 * ratio) + 9.5).clamp(9.5, 15.0) * scale.clamp(0.85, 1.2);
+
+    final double dhikrFontSize = computeBalancedAlertFontSize(
+      baseSize: 13.5,
       alertScale: cfg.cardScaleFactor,
-      appFontScale: fontScale,
+      appFontScale: widget.fontScale,
     );
-    final double hPad = (10.0 * scale).clamp(7.0, 16.0);
-    final double vPad = (5.5 * scale).clamp(4.0, 10.0);
-    final double maxCardWidth = (250.0 * scale).clamp(165.0, 340.0);
-    final double borderRadiusVal = cfg.iconShapeName == 'مربع'
-        ? 8.0
-        : (cfg.iconShapeName == 'هلال' ? 14.0 : 999.0);
 
     return GestureDetector(
-      onTap: () {
-        NotificationService.dismissAlertOnTapAndReschedule();
-        onClose?.call();
+      onTap: () async {
+        _shimmerCtrl.forward(from: 0.0).then((_) {
+          if (mounted) _shimmerCtrl.reverse();
+        });
+        await NotificationService.decrementWirdOnTap(
+          openAlertCard: false,
+          updateActiveAlert: true,
+        );
+        widget.onDecrement();
       },
-      child: Container(
-        constraints: BoxConstraints(
-          minWidth: 70,
-          maxWidth: maxCardWidth,
-        ),
-        padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [palette.surfaceStart, palette.surfaceEnd],
-          ),
-          borderRadius: BorderRadius.circular(borderRadiusVal),
-          border: Border.all(color: palette.borderColor, width: 1.2),
-          boxShadow: [
-            BoxShadow(
-              color: palette.primaryColor.withOpacity(0.14),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
+      child: AnimatedBuilder(
+        animation: _shimmerOpacity,
+        builder: (context, child) {
+          return Container(
+            constraints: BoxConstraints(
+              minWidth: 180,
+              maxWidth: (350.0 * scale).clamp(240.0, 420.0),
+            ),
+            padding: EdgeInsets.symmetric(
+              horizontal: (14.0 * scale).clamp(10.0, 18.0),
+              vertical: (10.0 * scale).clamp(8.0, 14.0),
+            ),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [palette.surfaceStart, palette.surfaceEnd],
+              ),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: palette.borderColor,
+                width: 1.4,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: palette.primaryColor.withOpacity(0.16),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+                BoxShadow(
+                  color: palette.secondaryColor.withOpacity(_shimmerOpacity.value),
+                  blurRadius: 16,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+            child: child,
+          );
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: palette.badgeBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'ورد اليوم',
+                    style: TextStyle(
+                      fontFamily: 'Arial',
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: palette.badgeText,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                if (widget.onClose != null)
+                  InkWell(
+                    onTap: () {
+                      NotificationService.dismissCurrentAlert();
+                      widget.onClose?.call();
+                    },
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: palette.mutedTextColor,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.wirdText.trim(),
+                    textAlign: TextAlign.right,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Arial',
+                      fontSize: dhikrFontSize,
+                      fontWeight: FontWeight.w700,
+                      height: 1.35,
+                      color: palette.textColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: circleSize,
+                  height: circleSize,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: palette.primaryColor.withOpacity(0.14),
+                    border: Border.all(
+                      color: palette.primaryColor,
+                      width: 1.6,
+                    ),
+                  ),
+                  child: Text(
+                    '$safeRem',
+                    style: TextStyle(
+                      fontFamily: 'Arial',
+                      fontSize: numberFontSize,
+                      fontWeight: FontWeight.bold,
+                      color: palette.primaryColor,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
-        ),
-        child: Text(
-          wirdText.trim(),
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: 'Arial',
-            fontWeight: FontWeight.w600,
-            fontSize: resolvedFontSize,
-            height: 1.22,
-            color: palette.textColor,
-          ),
         ),
       ),
     );
@@ -690,11 +823,13 @@ class NotificationService {
   static const String _actionToggleAudio = 'audio_toggle_pause_resume';
   static const String _actionStopAudio = 'audio_stop_dismiss';
 
+  static const String _adhkarDataAssetPath = 'assets/data/adhkar.json';
   static const String _myNotificationsCursorKey =
       'azkari_my_notifications_cycle_cursor_v1';
   static const String _tabCustomEntriesKey = 'azkari_custom_adhkar_entries_v1';
   static const String _tabReplacedEntriesKey =
       'azkari_replaced_adhkar_entries_v1';
+  static List<String>? _cachedDataPool;
   static int _myNotificationsCursor = 0;
   static Timer? _autoHideAlertTimer;
   static Timer? _reappearTimer;
@@ -782,6 +917,54 @@ class NotificationService {
     }());
   }
 
+  static Future<List<String>> _loadAdhkarFromDataFile() async {
+    if (_cachedDataPool != null && _cachedDataPool!.isNotEmpty) {
+      return _cachedDataPool!;
+    }
+    final List<String> items = [];
+    final Set<String> seen = {};
+
+    void addItem(dynamic raw) {
+      final String cleaned = (raw ?? '').toString().trim();
+      if (cleaned.isEmpty || cleaned.length > 260) return;
+      if (seen.add(cleaned)) {
+        items.add(cleaned);
+      }
+    }
+
+    try {
+      final String jsonStr = await rootBundle.loadString(_adhkarDataAssetPath);
+      final decoded = json.decode(jsonStr);
+      void walk(dynamic node) {
+        if (node is String) {
+          addItem(node);
+        } else if (node is List) {
+          for (final element in node) {
+            walk(element);
+          }
+        } else if (node is Map) {
+          for (final key in const ['text', 'dhikr', 'content', 'arabic', 'title']) {
+            if (node[key] is String) {
+              addItem(node[key]);
+            }
+          }
+          for (final value in node.values) {
+            if (value is List || value is Map) {
+              walk(value);
+            }
+          }
+        }
+      }
+
+      walk(decoded);
+    } catch (_) {}
+
+    if (items.isNotEmpty) {
+      _cachedDataPool = items;
+    }
+    return items;
+  }
+
   static Future<String> getNextMyNotificationDhikr() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final List<String> pool = [];
@@ -830,6 +1013,13 @@ class NotificationService {
     }
 
     if (pool.isEmpty) {
+      final fromData = await _loadAdhkarFromDataFile();
+      for (final item in fromData) {
+        addText(item);
+      }
+    }
+
+    if (pool.isEmpty) {
       return 'سبحان الله وبحمده، سبحان الله العظيم';
     }
 
@@ -847,7 +1037,9 @@ class NotificationService {
   static void _scheduleAutoDismissAfterConfiguredDuration() {
     _autoHideAlertTimer?.cancel();
     unawaited(() async {
-      final seconds = await getNotificationDisplayDurationSeconds();
+      final seconds = await getNotificationDisplayDurationSeconds(
+        fallbackSeconds: 10,
+      );
       _autoHideAlertTimer?.cancel();
       _autoHideAlertTimer = Timer(Duration(seconds: seconds), () {
         dismissCurrentAlert();
@@ -1386,13 +1578,13 @@ class NotificationService {
     final alert = ActiveDhikrAlert(
       id: 'wird_${DateTime.now().millisecondsSinceEpoch}',
       routeTarget: '/wird',
-      categoryTitle: '',
-      title: '',
+      categoryTitle: 'ورد اليوم',
+      title: 'ورد اليوم',
       body: state.text,
       remainingWird: state.remainingCount,
       targetWird: state.targetCount,
       isWirdReminder: true,
-      allowLater: true,
+      allowLater: false,
       dismissOnTap: false,
       isMorningEveningCircle: false,
       circleLabel: '',
@@ -1426,9 +1618,9 @@ class NotificationService {
     final String sideStr =
         prefs.getString(_sideAlignKey) ?? OverlaySideAlignment.center.name;
     final String sizeStr =
-        prefs.getString(_cardSizeKey) ?? OverlayCardSize.compact.name;
+        prefs.getString(_cardSizeKey) ?? OverlayCardSize.standard.name;
 
-    final rawScale = _safeDouble(prefs.get(_cardScaleKey), 0.55, 0.1, 100.0);
+    final rawScale = _safeDouble(prefs.get(_cardScaleKey), 0.72, 0.1, 100.0);
     final balancedScale = computeBalancedAlertScale(rawScale);
 
     return AzkariSettingsConfig(
@@ -1446,7 +1638,7 @@ class NotificationService {
       ),
       cardSize: OverlayCardSize.values.firstWhere(
         (e) => e.name == sizeStr,
-        orElse: () => OverlayCardSize.compact,
+        orElse: () => OverlayCardSize.standard,
       ),
       cardScaleFactor: balancedScale,
       colorName: (prefs.getString(_colorNameKey) ?? 'ذهبي').isNotEmpty
@@ -1473,7 +1665,7 @@ class NotificationService {
       useCustomAlignment: prefs.getBool(_useCustomAlignKey) ?? false,
       fontFamily: 'Arial',
       alertFontFamily: 'Arial',
-      appFontScale: _safeDouble(prefs.get(_appFontScaleKey), 1.0, 0.8, 1.35),
+      appFontScale: _safeDouble(prefs.get(_appFontScaleKey), 1.0, 0.85, 1.35),
       compassAutoCalibrate: prefs.getBool(_compassCalibrateKey) ?? true,
       prayerTimesReminderEnabled: prefs.getBool(_prayerReminderKey) ?? true,
       prayerReminderMinutesBefore:
@@ -1492,7 +1684,7 @@ class NotificationService {
       eveningMinute: _safeInt(prefs.get('eveningMinute'), 0, 0, 59),
       wirdHour: _safeInt(prefs.get(_wirdHourKey), 20, 0, 23),
       wirdMinute: _safeInt(prefs.get(_wirdMinuteKey), 0, 0, 59),
-      wirdTargetCount: _safeInt(prefs.get('wirdTargetCount'), 50, 1, 10000),
+      wirdTargetCount: _safeInt(prefs.get('wirdTargetCount'), 100, 1, 10000),
       intervalMinutes: _safeInt(prefs.get('intervalMinutes'), 5, 1, 240),
     );
   }
@@ -1575,9 +1767,9 @@ class NotificationService {
               list.add(
                 WirdItem(
                   id: (item['id'] ?? 'w_custom_${list.length}').toString(),
-                  title: '',
-                  text: (item['text'] ?? '').toString(),
-                  targetCount: _safeInt(item['targetCount'], 33, 1, 10000),
+                  title: 'ورد اليوم',
+                  text: (item['text'] ?? 'سبحان الله').toString(),
+                  targetCount: _safeInt(item['targetCount'], 100, 1, 10000),
                   isCustom: true,
                 ),
               );
@@ -1616,7 +1808,7 @@ class NotificationService {
 
     final initialState = WirdCountdownState(
       itemId: selected.id,
-      title: '',
+      title: 'ورد اليوم',
       text: selected.text,
       remainingCount: selected.targetCount,
       targetCount: selected.targetCount,
@@ -1630,7 +1822,7 @@ class NotificationService {
     WirdCountdownState state, {
     bool showCountdownNotif = true,
   }) async {
-    final safeState = state.copyWith(title: '');
+    final safeState = state.copyWith(title: 'ورد اليوم');
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_wirdStateKey, json.encode(safeState.toJson()));
     _wirdStreamController.add(safeState);
@@ -1651,8 +1843,8 @@ class NotificationService {
       try {
         await _plugin.show(
           _wirdCountdownNotifId,
-          safeState.text,
-          'المتبقي: ${safeState.remainingCount} / ${safeState.targetCount}',
+          'ورد اليوم • ${safeState.text}',
+          'المتبقي: ${safeState.remainingCount}',
           const NotificationDetails(android: details),
           payload: 'route:/wird',
         );
@@ -1669,7 +1861,7 @@ class NotificationService {
         current.remainingCount > 0 ? current.remainingCount - 1 : 0;
 
     final WirdCountdownState updated = current.copyWith(
-      title: '',
+      title: 'ورد اليوم',
       remainingCount: nextRemaining,
       updatedAt: DateTime.now(),
     );
@@ -1683,13 +1875,13 @@ class NotificationService {
       );
     } else if (updateActiveAlert && _currentAlert != null) {
       final refreshed = _currentAlert!.copyWith(
-        title: '',
-        categoryTitle: '',
+        title: 'ورد اليوم',
+        categoryTitle: 'ورد اليوم',
         body: updated.text,
         remainingWird: updated.remainingCount,
         targetWird: updated.targetCount,
         isWirdReminder: true,
-        allowLater: true,
+        allowLater: false,
         dismissOnTap: false,
       );
       _currentAlert = refreshed;
@@ -1706,7 +1898,7 @@ class NotificationService {
   static Future<WirdCountdownState> resetWirdCountdown() async {
     final WirdCountdownState current = await ensureWirdCountdownInitialized();
     final WirdCountdownState resetState = current.copyWith(
-      title: '',
+      title: 'ورد اليوم',
       remainingCount: current.targetCount,
       updatedAt: DateTime.now(),
     );
@@ -1717,7 +1909,7 @@ class NotificationService {
   static Future<WirdCountdownState> selectWirdItem(WirdItem item) async {
     final WirdCountdownState state = WirdCountdownState(
       itemId: item.id,
-      title: '',
+      title: 'ورد اليوم',
       text: item.text,
       remainingCount: item.targetCount,
       targetCount: item.targetCount,
@@ -1747,8 +1939,8 @@ class NotificationService {
     try {
       await _plugin.zonedSchedule(
         _wirdScheduledId,
-        state.text,
-        'المتبقي: ${state.remainingCount} / ${state.targetCount}',
+        'ورد اليوم • ${state.text}',
+        'المتبقي: ${state.remainingCount}',
         snoozeTime,
         const NotificationDetails(android: details),
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -1808,8 +2000,8 @@ class NotificationService {
       );
       await _plugin.show(
         _wirdCountdownNotifId,
-        state.text,
-        'المتبقي: ${state.remainingCount} / ${state.targetCount}',
+        'ورد اليوم • ${state.text}',
+        'المتبقي: ${state.remainingCount}',
         const NotificationDetails(android: details),
         payload: 'route:/wird',
       );
@@ -1824,14 +2016,14 @@ class NotificationService {
     final alert = ActiveDhikrAlert(
       id: 'morning_circle_alert',
       routeTarget: '/morning',
-      categoryTitle: '',
-      title: '',
+      categoryTitle: 'أذكار الصباح',
+      title: 'أذكار الصباح',
       body: rotatedDhikr,
       allowLater: false,
       dismissOnTap: true,
-      isMorningEveningCircle: false,
+      isMorningEveningCircle: true,
       isEvening: false,
-      circleLabel: '',
+      circleLabel: 'أذكار الصباح',
     );
     _currentAlert = alert;
     _alertStreamController.add(alert);
@@ -1868,14 +2060,14 @@ class NotificationService {
     final alert = ActiveDhikrAlert(
       id: 'evening_circle_alert',
       routeTarget: '/evening',
-      categoryTitle: '',
-      title: '',
+      categoryTitle: 'أذكار المساء',
+      title: 'أذكار المساء',
       body: rotatedDhikr,
       allowLater: false,
       dismissOnTap: true,
-      isMorningEveningCircle: false,
+      isMorningEveningCircle: true,
       isEvening: true,
-      circleLabel: '',
+      circleLabel: 'أذكار المساء',
     );
     _currentAlert = alert;
     _alertStreamController.add(alert);
@@ -2172,8 +2364,8 @@ class NotificationService {
         try {
           await _plugin.zonedSchedule(
             _wirdScheduledId,
-            wirdState.text,
-            'المتبقي: ${wirdState.remainingCount} / ${wirdState.targetCount}',
+            'ورد اليوم • ${wirdState.text}',
+            'المتبقي: ${wirdState.remainingCount}',
             wirdTime,
             const NotificationDetails(android: wirdDetails),
             androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
