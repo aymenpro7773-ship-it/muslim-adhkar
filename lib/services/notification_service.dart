@@ -63,14 +63,10 @@ int _safeInt(dynamic value, int fallback, int min, int max) {
   return fallback.clamp(min, max);
 }
 
-/// يحسب مقياساً متوازناً يبدأ صغيراً ومناسباً عند أدنى خيار (55%)
-/// ويتدرج بسلاسة للتكبير لكبار السن (حتى 100%) مع الحفاظ على تناسق الشكل والخط.
 double computeBalancedAlertScale(double rawScale) {
   final double safeRaw = _safeDouble(rawScale, 0.55, 0.1, 100.0);
-  // تحويل القيمة إلى نسبة مئوية بين 55 و 100
   final double percent = safeRaw > 2.0 ? safeRaw : safeRaw * 100.0;
   final double clampedPercent = percent.clamp(55.0, 100.0);
-  // 55% -> ~0.46 (صغير ومضغوط لا يحجب الشاشة)، 100% -> ~1.05 (مكبر واضح لكبار السن)
   final double ratio = (clampedPercent - 55.0) / (100.0 - 55.0);
   return (0.46 + ratio * (1.05 - 0.46)).clamp(0.45, 1.15);
 }
@@ -250,7 +246,8 @@ class AzkariSettingsConfig {
     int? wirdTargetCount,
     int? intervalMinutes,
   }) {
-    final nextScale = _safeDouble(cardScaleFactor ?? this.cardScaleFactor, 0.55, 0.1, 100.0);
+    final nextScale =
+        _safeDouble(cardScaleFactor ?? this.cardScaleFactor, 0.55, 0.1, 100.0);
     return AzkariSettingsConfig(
       stylePreset: stylePreset ?? this.stylePreset,
       anchorPosition: anchorPosition ?? this.anchorPosition,
@@ -744,8 +741,8 @@ class NotificationService {
         return raw.round().clamp(4, 60);
       }
       if (raw is String) {
-        final parsed = int.tryParse(raw.trim()) ??
-            double.tryParse(raw.trim())?.round();
+        final parsed =
+            int.tryParse(raw.trim()) ?? double.tryParse(raw.trim())?.round();
         if (parsed != null && parsed > 0) {
           return parsed.clamp(4, 60);
         }
@@ -2028,7 +2025,7 @@ class NotificationService {
       }
 
       int idx = 0;
-      final List nativePrayers = [];
+      final List nativePrayers = List.empty(growable: true);
       final Set<String> seenPrayers = {};
 
       for (final entry in prayerTimes.entries) {
@@ -2160,7 +2157,8 @@ class NotificationService {
       }
 
       if (cfg.wirdNotifications) {
-        final WirdCountdownState wirdState = await ensureWirdCountdownInitialized();
+        final WirdCountdownState wirdState =
+            await ensureWirdCountdownInitialized();
         final tz.TZDateTime wirdTime =
             _nextInstanceOfTime(cfg.wirdHour, cfg.wirdMinute);
         const AndroidNotificationDetails wirdDetails =
