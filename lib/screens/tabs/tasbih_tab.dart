@@ -1,654 +1,606 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/azkari_hub_service.dart';
-import '../../theme/app_theme.dart';
-
-class TasbihPresetOption {
-  final String id;
-  final String label;
-  final String dhikrText;
-  final String after33Dhikr;
-
-  const TasbihPresetOption({
-    required this.id,
-    required this.label,
-    required this.dhikrText,
-    required this.after33Dhikr,
-  });
-}
 
 class TasbihTab extends StatefulWidget {
   final String fontFamily;
   final double appFontScale;
-  final ValueChanged<int> onTasbihUpdated;
+  final ValueChanged<int>? onTasbihUpdated;
 
   const TasbihTab({
     super.key,
-    required this.fontFamily,
-    required this.appFontScale,
-    required this.onTasbihUpdated,
+    this.fontFamily = 'Cairo',
+    this.appFontScale = 1.0,
+    this.onTasbihUpdated,
   });
 
   @override
   State<TasbihTab> createState() => _TasbihTabState();
 }
 
-class _TasbihTabState extends State<TasbihTab>
-    with SingleTickerProviderStateMixin {
-  static const String _defaultAfter33 =
-      'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير';
-
-  static const String _perOptionCountsKey = 'tasbih_per_option_counts_v1';
-  static const String _selectedOptionIdKey = 'tasbih_selected_option_id_v1';
-
-  static const List<TasbihPresetOption> _options = [
-    TasbihPresetOption(
-      id: 'tasbih_subhan_bihamdihi',
-      label: 'تسبيح (سبحان الله وبحمده)',
-      dhikrText: 'سبحان الله وبحمده، سبحان الله العظيم',
-      after33Dhikr: _defaultAfter33,
-    ),
-    TasbihPresetOption(
-      id: 'istighfar_azim',
-      label: 'استغفار (أستغفر الله العظيم)',
-      dhikrText:
-          'أستغفر الله العظيم الذي لا إله إلا هو الحي القيوم وأتوب إليه',
-      after33Dhikr: 'رب اغفر لي وتب علي إنك أنت التواب الغفور',
-    ),
-    TasbihPresetOption(
-      id: 'tahmid_lillah',
-      label: 'حمد (الحمد لله رب العالمين)',
-      dhikrText: 'الحمد لله رب العالمين حمدا كثيرا طيبا مباركا فيه',
-      after33Dhikr: _defaultAfter33,
-    ),
-    TasbihPresetOption(
-      id: 'takbir_kabira',
-      label: 'تكبير (الله أكبر كبيرا)',
-      dhikrText: 'الله أكبر كبيرا والحمد لله كثيرا',
-      after33Dhikr:
-          'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',
-    ),
-    TasbihPresetOption(
-      id: 'salawat_nabi',
-      label: 'صلاة على النبي ﷺ',
-      dhikrText:
-          'اللهم صل وسلم وبارك على نبينا محمد وعلى آله وصحبه أجمعين',
-      after33Dhikr: 'صلى الله عليه وسلم تسليما كثيرا',
-    ),
-    TasbihPresetOption(
-      id: 'hawqalah',
-      label: 'حوقلة (لا حول ولا قوة إلا بالله)',
-      dhikrText: 'لا حول ولا قوة إلا بالله',
-      after33Dhikr: _defaultAfter33,
-    ),
-    TasbihPresetOption(
-      id: 'tawakkul_hasbi',
-      label: 'توكل (حسبي الله ونعم الوكيل)',
-      dhikrText: 'حسبي الله ونعم الوكيل',
-      after33Dhikr:
-          'حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم',
-    ),
-    TasbihPresetOption(
-      id: 'istighfar_tawbah',
-      label: 'استغفار وتوبة (أستغفر الله العظيم وأتوب إليه)',
-      dhikrText: 'أستغفر الله العظيم وأتوب إليه',
-      after33Dhikr: 'رب اغفر لي وتب علي إنك أنت التواب الرحيم',
-    ),
-    TasbihPresetOption(
-      id: 'tahlil_la_ilaha',
-      label: 'تهليل (لا إله إلا الله وحده لا شريك له)',
-      dhikrText:
-          'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',
-      after33Dhikr:
-          'سبحان الله وبحمده، عدد خلقه، ورضا نفسه، وزنة عرشه، ومداد كلماته',
-    ),
-    TasbihPresetOption(
-      id: 'baqiyat_salihat',
-      label: 'الباقيات الصالحات',
-      dhikrText: 'سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر',
-      after33Dhikr: _defaultAfter33,
-    ),
-    TasbihPresetOption(
-      id: 'tasbih_adada_khalqihi',
-      label: 'تسبيح وتنزيه (سبحان الله وبحمده عدد خلقه)',
-      dhikrText:
-          'سبحان الله وبحمده، عدد خلقه، ورضا نفسه، وزنة عرشه، ومداد كلماته',
-      after33Dhikr: _defaultAfter33,
-    ),
-    TasbihPresetOption(
-      id: 'istighfar_afu',
-      label: 'استغفار وسؤال عفو (اللهم إنك عفو تحب العفو فاعف عني)',
-      dhikrText: 'اللهم إنك عفو تحب العفو فاعف عني',
-      after33Dhikr: 'رب اغفر لي ولوالدي وللمؤمنين يوم يقوم الحساب',
-    ),
+class _TasbihTabState extends State<TasbihTab> {
+  static const List<String> _phrases = <String>[
+    'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+    'سُبْحَانَ اللَّهِ الْعَظِيمِ',
+    'الْحَمْدُ لِلَّهِ',
+    'اللَّهُ أَكْبَرُ',
+    'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ',
+    'لَا إِلَهَ إِلَّا اللَّهُ',
   ];
 
-  static const List<int> _targetChoices = [33, 100, 1000];
+  static const List<int> _targets = <int>[33, 100, 1000];
 
-  late final AnimationController _beadAnimController;
-  TasbihPresetOption _selectedOption = _options.first;
-  Map<String, int> _optionCounts = <String, int>{};
-  int _target = 33;
-  bool _clickSoundEnabled = true;
-  bool _lightHapticEnabled = true;
-  bool _reached33Banner = false;
-  double _beadRotation = 0.0;
-
-  String get _activeFont => 'Arial';
-
-  int get _currentOptionCount => _optionCounts[_selectedOption.id] ?? 0;
+  int _selectedPhraseIndex = 0;
+  int _targetCount = 33;
+  int _cycleCount = 0;
+  int _totalCount = 0;
+  bool _soundEnabled = true;
+  bool _vibrateEnabled = true;
 
   @override
   void initState() {
     super.initState();
-    _beadAnimController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    );
     _loadInitialState();
   }
 
-  @override
-  void dispose() {
-    _beadAnimController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _persistOptionCounts() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_perOptionCountsKey, json.encode(_optionCounts));
-    await prefs.setString(_selectedOptionIdKey, _selectedOption.id);
-  }
-
   Future<void> _loadInitialState() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedPhrase = await AzkariHubService.getTasbihPhrase();
-    final savedTotal = await AzkariHubService.getTasbihCount();
-
-    final Map<String, int> loadedMap = <String, int>{};
-    final rawMap = prefs.getString(_perOptionCountsKey);
-    if (rawMap != null && rawMap.isNotEmpty) {
-      try {
-        final decoded = json.decode(rawMap);
-        if (decoded is Map) {
-          decoded.forEach((key, value) {
-            final parsed =
-                value is int ? value : int.tryParse(value?.toString() ?? '') ?? 0;
-            if (parsed >= 0) {
-              loadedMap[key.toString()] = parsed;
-            }
-          });
-        }
-      } catch (_) {}
-    }
-
-    TasbihPresetOption matched = _options.first;
-    final savedId = prefs.getString(_selectedOptionIdKey);
-    if (savedId != null && savedId.isNotEmpty) {
-      matched = _options.firstWhere(
-        (opt) => opt.id == savedId,
-        orElse: () => _options.first,
-      );
-    } else if (savedPhrase.isNotEmpty) {
-      matched = _options.firstWhere(
-        (opt) => opt.dhikrText == savedPhrase || opt.label == savedPhrase,
-        orElse: () => _options.first,
-      );
-    }
-
-    if (!loadedMap.containsKey(matched.id) && savedTotal > 0) {
-      loadedMap[matched.id] = savedTotal;
-    }
-
+    final total = await AzkariHubService.getTasbihCount();
+    final phrase = await AzkariHubService.getTasbihPhrase();
     if (!mounted) return;
-    final currentCount = loadedMap[matched.id] ?? 0;
+    final int safeTotal = total is int ? total : 0;
+    final int phraseIdx = phrase is String ? _phrases.indexOf(phrase) : -1;
     setState(() {
-      _optionCounts = loadedMap;
-      _selectedOption = matched;
-      _beadRotation = (currentCount % 33) * (2 * math.pi / 33);
-      _reached33Banner = currentCount > 0 && currentCount % 33 == 0;
-    });
-  }
-
-  void _playLightClickFeedback({required bool isMilestone33}) {
-    if (_lightHapticEnabled) {
-      if (isMilestone33) {
-        HapticFeedback.heavyImpact();
-      } else {
-        HapticFeedback.selectionClick();
+      _totalCount = safeTotal;
+      _cycleCount = _targetCount > 0 ? safeTotal % _targetCount : safeTotal;
+      if (phraseIdx >= 0) {
+        _selectedPhraseIndex = phraseIdx;
       }
-    }
-
-    if (_clickSoundEnabled) {
-      SystemSound.play(
-        isMilestone33 ? SystemSoundType.alert : SystemSoundType.click,
-      );
-    }
+    });
   }
 
-  Future<void> _onBeadTap() async {
-    final nextOptionCount = _currentOptionCount + 1;
-    final updatedMap = Map<String, int>.from(_optionCounts)
-      ..[_selectedOption.id] = nextOptionCount;
+  Future<void> _onTapTasbih() async {
+    if (_vibrateEnabled) {
+      HapticFeedback.lightImpact();
+    }
+    if (_soundEnabled) {
+      SystemSound.play(SystemSoundType.click);
+    }
 
-    await AzkariHubService.setTasbihPhrase(_selectedOption.dhikrText);
-    final totalCount = await AzkariHubService.incrementTasbih(
-      phrase: _selectedOption.dhikrText,
+    final currentPhrase = _phrases[_selectedPhraseIndex];
+    final nextTotal = await AzkariHubService.incrementTasbih(
+      phrase: currentPhrase,
     );
-
-    final isNow33 = nextOptionCount > 0 && nextOptionCount % 33 == 0;
-    _playLightClickFeedback(isMilestone33: isNow33);
-    _beadAnimController.forward(from: 0.0);
+    final int safeTotal = nextTotal is int ? nextTotal : _totalCount + 1;
 
     if (!mounted) return;
     setState(() {
-      _optionCounts = updatedMap;
-      _beadRotation += (2 * math.pi / 33);
-      _reached33Banner = isNow33;
+      _totalCount = safeTotal;
+      _cycleCount = _targetCount > 0 ? safeTotal % _targetCount : safeTotal;
     });
-    await _persistOptionCounts();
-    widget.onTasbihUpdated(totalCount);
+
+    widget.onTasbihUpdated?.call(safeTotal);
   }
 
-  Future<void> _resetCounter() async {
-    if (_lightHapticEnabled) {
-      HapticFeedback.mediumImpact();
-    }
-    final updatedMap = Map<String, int>.from(_optionCounts)
-      ..[_selectedOption.id] = 0;
+  Future<void> _onResetCycle() async {
+    if (!mounted) return;
+    setState(() {
+      _cycleCount = 0;
+    });
+  }
 
+  Future<void> _onResetAll() async {
     await AzkariHubService.resetTasbih();
     if (!mounted) return;
     setState(() {
-      _optionCounts = updatedMap;
-      _beadRotation = 0.0;
-      _reached33Banner = false;
+      _cycleCount = 0;
+      _totalCount = 0;
     });
-    await _persistOptionCounts();
-    widget.onTasbihUpdated(0);
-  }
-
-  Future<void> _onOptionSelected(TasbihPresetOption nextOption) async {
-    final nextCount = _optionCounts[nextOption.id] ?? 0;
-    setState(() {
-      _selectedOption = nextOption;
-      _beadRotation = (nextCount % 33) * (2 * math.pi / 33);
-      _reached33Banner = nextCount > 0 && nextCount % 33 == 0;
-    });
-    await AzkariHubService.setTasbihPhrase(nextOption.dhikrText);
-    await _persistOptionCounts();
+    widget.onTasbihUpdated?.call(0);
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = Theme.of(context).colorScheme.primary;
-    final gold = isDark ? AppColors.darkGold : AppColors.warmGold;
-    final cardColor = Theme.of(context).cardColor;
-    final textColor = isDark ? AppColors.darkText : AppColors.lightText;
-    final subColor = isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final lightAccent = Color.lerp(primary, Colors.white, 0.28) ?? primary;
+    final darkAccent = Color.lerp(primary, Colors.black, 0.18) ?? primary;
+    final scale = widget.appFontScale.clamp(0.85, 1.35);
 
-    final count = _currentOptionCount;
-    final currentInCycle =
-        count == 0 ? 0 : (count % _target == 0 ? _target : count % _target);
-    final progress = (count % _target) / _target;
-    final completed33Sets = count ~/ 33;
+    const int beadsCount = 33;
+    final int activeBeads = _targetCount > 0
+        ? (((_cycleCount % _targetCount) / _targetCount) * beadsCount)
+            .floor()
+            .clamp(0, beadsCount)
+        : 0;
+    final int progressPercent = _targetCount > 0
+        ? (((_cycleCount / _targetCount) * 100).round()).clamp(0, 100)
+        : 0;
 
-    final completedBeadColor =
-        Color.lerp(primary, Colors.black, isDark ? 0.25 : 0.35) ?? primary;
-    final remainingBeadColor = isDark
-        ? Colors.white.withOpacity(0.18)
-        : primary.withOpacity(0.18);
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-      children: [
-        Card(
-          color: cardColor,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                DropdownButtonFormField<TasbihPresetOption>(
-                  value: _selectedOption,
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF141E30) : Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: primary.withOpacity(0.25)),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<int>(
+                  value: _selectedPhraseIndex,
                   isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: 'اختر ما تريد (تسبيح / استغفار / ذكر)',
-                    labelStyle: TextStyle(fontFamily: _activeFont),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  items: _options
-                      .map(
-                        (opt) => DropdownMenuItem<TasbihPresetOption>(
-                          value: opt,
-                          child: Text(
-                            opt.label,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: _activeFont,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13.5 * widget.appFontScale,
-                            ),
-                          ),
+                  icon: Icon(Icons.keyboard_arrow_down_rounded, color: primary),
+                  items: List.generate(_phrases.length, (i) {
+                    return DropdownMenuItem<int>(
+                      value: i,
+                      child: Text(
+                        _phrases[i],
+                        style: TextStyle(
+                          fontFamily: widget.fontFamily,
+                          fontSize: 14.5 * scale,
+                          fontWeight: FontWeight.w600,
                         ),
-                      )
-                      .toList(),
-                  onChanged: (val) {
+                      ),
+                    );
+                  }),
+                  onChanged: (val) async {
                     if (val == null) return;
-                    _onOptionSelected(val);
+                    setState(() => _selectedPhraseIndex = val);
+                    await AzkariHubService.setTasbihPhrase(_phrases[val]);
                   },
                 ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: primary.withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    _selectedOption.dhikrText,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: _activeFont,
-                      fontSize: 20 * widget.appFontScale,
-                      height: 1.65,
-                      color: textColor,
-                    ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _SmallToggleChip(
+                    label: 'طقة خفيفة',
+                    icon: Icons.volume_up_rounded,
+                    active: _soundEnabled,
+                    primary: primary,
+                    isDark: isDark,
+                    fontFamily: widget.fontFamily,
+                    scale: scale,
+                    onTap: () => setState(() => _soundEnabled = !_soundEnabled),
                   ),
                 ),
-                const SizedBox(height: 10),
-                Row(
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _SmallToggleChip(
+                    label: 'اهتزاز خفيف',
+                    icon: Icons.vibration_rounded,
+                    active: _vibrateEnabled,
+                    primary: primary,
+                    isDark: isDark,
+                    fontFamily: widget.fontFamily,
+                    scale: scale,
+                    onTap: () =>
+                        setState(() => _vibrateEnabled = !_vibrateEnabled),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: _targets.map((t) {
+                final selected = _targetCount == t;
+                return ChoiceChip(
+                  label: Text(
+                    'الهدف: $t',
+                    style: TextStyle(
+                      fontFamily: widget.fontFamily,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12.5 * scale,
+                      color: selected ? Colors.white : null,
+                    ),
+                  ),
+                  selected: selected,
+                  selectedColor: primary,
+                  onSelected: (_) {
+                    setState(() {
+                      _targetCount = t;
+                      _cycleCount = _totalCount % t;
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 22),
+            GestureDetector(
+              onTap: _onTapTasbih,
+              child: SizedBox(
+                width: 292,
+                height: 292,
+                child: Stack(
+                  alignment: Alignment.center,
                   children: [
-                    Expanded(
-                      child: FilterChip(
-                        avatar: const Icon(Icons.volume_up_rounded, size: 18),
-                        label: Text(
-                          'طقة خفيفة',
-                          style: TextStyle(fontFamily: _activeFont),
-                        ),
-                        selected: _clickSoundEnabled,
-                        onSelected: (v) =>
-                            setState(() => _clickSoundEnabled = v),
+                    CustomPaint(
+                      size: const Size(292, 292),
+                      painter: _HeroRosaryPainter(
+                        beadsCount: beadsCount,
+                        activeBeads: activeBeads,
+                        activeColor: primary,
+                        highlightColor: lightAccent,
+                        inactiveColor: isDark
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFCBD5E1),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilterChip(
-                        avatar: const Icon(Icons.vibration_rounded, size: 18),
-                        label: Text(
-                          'هز خفيف',
-                          style: TextStyle(fontFamily: _activeFont),
+                    Container(
+                      width: 156,
+                      height: 156,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            lightAccent,
+                            darkAccent,
+                          ],
                         ),
-                        selected: _lightHapticEnabled,
-                        onSelected: (v) =>
-                            setState(() => _lightHapticEnabled = v),
+                        boxShadow: [
+                          BoxShadow(
+                            color: primary.withOpacity(0.35),
+                            blurRadius: 24,
+                            spreadRadius: 4,
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '$_cycleCount',
+                            style: TextStyle(
+                              fontFamily: widget.fontFamily,
+                              fontSize: 40 * scale,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                              height: 1.05,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.22),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '$_targetCount /',
+                              style: TextStyle(
+                                fontFamily: widget.fontFamily,
+                                fontSize: 13 * scale,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: _targetChoices
-                      .map(
-                        (t) => ChoiceChip(
-                          label: Text(
-                            'الهدف: $t',
-                            style: TextStyle(fontFamily: _activeFont),
-                          ),
-                          selected: _target == t,
-                          onSelected: (_) => setState(() => _target = t),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (_reached33Banner || completed33Sets > 0)
-          Card(
-            color: gold.withOpacity(0.14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(color: gold, width: 1.5),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.auto_awesome_rounded, color: gold),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _reached33Banner
-                              ? 'أتممت 33 — يقال بعد الـ 33:'
-                              : 'مجموع دورات الـ 33 المنجزة: $completed33Sets • ذكر بعد الـ 33:',
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13 * widget.appFontScale,
-                            color: gold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _selectedOption.after33Dhikr,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: _activeFont,
-                      fontSize: 18 * widget.appFontScale,
-                      height: 1.65,
-                      color: textColor,
-                    ),
-                  ),
-                ],
               ),
             ),
-          ),
-        const SizedBox(height: 16),
-        Center(
-          child: GestureDetector(
-            onTap: _onBeadTap,
-            child: SizedBox(
-              width: 268,
-              height: 268,
-              child: Stack(
-                alignment: Alignment.center,
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF141E30) : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: primary.withOpacity(0.18),
+                ),
+              ),
+              child: Row(
                 children: [
-                  SizedBox(
-                    width: 260,
-                    height: 260,
-                    child: CircularProgressIndicator(
-                      value: progress == 0 && count > 0 ? 1.0 : progress,
-                      strokeWidth: 7,
-                      color: gold,
-                      backgroundColor: primary.withOpacity(0.15),
-                    ),
-                  ),
-                  CustomPaint(
-                    size: const Size(236, 236),
-                    painter: _RealisticBeadRingPainter(
-                      rotationAngle: _beadRotation,
-                      completedCountInCycle: currentInCycle,
-                      cycleTarget: _target,
-                      completedBeadColor: completedBeadColor,
-                      remainingBeadColor: remainingBeadColor,
-                      activeMarkerColor: gold,
-                      trackColor: isDark
-                          ? Colors.white.withOpacity(0.10)
-                          : Colors.black.withOpacity(0.08),
+                  Expanded(
+                    child: _BottomMetricItem(
+                      icon: Icons.flag_rounded,
+                      value: '$_targetCount',
+                      label: 'الهدف',
+                      accentColor: primary,
+                      fontFamily: widget.fontFamily,
+                      scale: scale,
                     ),
                   ),
                   Container(
-                    width: 174,
-                    height: 174,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: cardColor,
-                      border: Border.all(
-                        color: primary.withOpacity(0.35),
-                        width: 2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: primary.withOpacity(0.14),
-                          blurRadius: 14,
-                          offset: const Offset(0, 5),
-                        ),
-                      ],
+                    width: 1,
+                    height: 44,
+                    color: Colors.grey.withOpacity(0.25),
+                  ),
+                  Expanded(
+                    child: _BottomMetricItem(
+                      icon: Icons.show_chart_rounded,
+                      value: '$progressPercent%',
+                      label: 'التقدم',
+                      accentColor: primary,
+                      fontFamily: widget.fontFamily,
+                      scale: scale,
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '$count',
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontSize: 42 * widget.appFontScale,
-                            fontWeight: FontWeight.bold,
-                            color: primary,
-                          ),
-                        ),
-                        Text(
-                          '$currentInCycle من $_target',
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontSize: 12.5 * widget.appFontScale,
-                            fontWeight: FontWeight.w600,
-                            color: subColor,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'اضغط للتسبيح',
-                          style: TextStyle(
-                            fontFamily: _activeFont,
-                            fontSize: 11 * widget.appFontScale,
-                            color: gold,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
+                  ),
+                  Container(
+                    width: 1,
+                    height: 44,
+                    color: Colors.grey.withOpacity(0.25),
+                  ),
+                  Expanded(
+                    child: _BottomMetricItem(
+                      icon: Icons.sync_rounded,
+                      value: '$_totalCount',
+                      label: 'الإجمالي',
+                      accentColor: primary,
+                      fontFamily: widget.fontFamily,
+                      scale: scale,
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-        ),
-        const SizedBox(height: 20),
-        SizedBox(
-          height: 50,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              elevation: 3,
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _onResetCycle,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(
+                      'تصفير الدورة',
+                      style: TextStyle(
+                        fontFamily: widget.fontFamily,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12.5 * scale,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _onResetAll,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primary,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.restart_alt_rounded),
+                    label: Text(
+                      'إعادة ضبط الكل',
+                      style: TextStyle(
+                        fontFamily: widget.fontFamily,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12.5 * scale,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            onPressed: _resetCounter,
-            icon: const Icon(Icons.restart_alt_rounded, size: 22),
-            label: Text(
-              'ابدأ من جديد',
-              style: TextStyle(
-                fontFamily: _activeFont,
-                fontWeight: FontWeight.bold,
-                fontSize: 15 * widget.appFontScale,
-              ),
-            ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
 
-class _RealisticBeadRingPainter extends CustomPainter {
-  final double rotationAngle;
-  final int completedCountInCycle;
-  final int cycleTarget;
-  final Color completedBeadColor;
-  final Color remainingBeadColor;
-  final Color activeMarkerColor;
-  final Color trackColor;
+class _HeroRosaryPainter extends CustomPainter {
+  final int beadsCount;
+  final int activeBeads;
+  final Color activeColor;
+  final Color highlightColor;
+  final Color inactiveColor;
 
-  const _RealisticBeadRingPainter({
-    required this.rotationAngle,
-    required this.completedCountInCycle,
-    required this.cycleTarget,
-    required this.completedBeadColor,
-    required this.remainingBeadColor,
-    required this.activeMarkerColor,
-    required this.trackColor,
+  _HeroRosaryPainter({
+    required this.beadsCount,
+    required this.activeBeads,
+    required this.activeColor,
+    required this.highlightColor,
+    required this.inactiveColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = (math.min(size.width, size.height) / 2) - 8;
+    final center = Offset(size.width / 2, size.height / 2 + 6);
+    final radius = math.min(size.width, size.height) / 2 - 22;
 
-    final ringPaint = Paint()
-      ..color = trackColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
-    canvas.drawCircle(center, radius, ringPaint);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = inactiveColor.withOpacity(0.75)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4,
+    );
 
-    const int visibleBeads = 24;
-    final safeTarget = cycleTarget <= 0 ? 33 : cycleTarget;
-    final ratio = (completedCountInCycle / safeTarget).clamp(0.0, 1.0);
-    final int darkBeadsCount =
-        completedCountInCycle == 0 ? 0 : (ratio * visibleBeads).round().clamp(1, visibleBeads);
+    final topBead = Offset(center.dx, center.dy - radius - 2);
+    final imamHead = Offset(center.dx, center.dy - radius - 14);
+    canvas.drawLine(
+      topBead,
+      imamHead,
+      Paint()
+        ..color = activeColor
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: imamHead, width: 14, height: 18),
+        const Radius.circular(6),
+      ),
+      Paint()..color = activeColor,
+    );
 
-    for (int i = 0; i < visibleBeads; i++) {
-      final theta = -math.pi / 2 + (2 * math.pi * i / visibleBeads);
-      final bx = center.dx + radius * math.cos(theta);
-      final by = center.dy + radius * math.sin(theta);
+    for (int i = 0; i < beadsCount; i++) {
+      final angle = -math.pi / 2 + (2 * math.pi * i / beadsCount);
+      final beadCenter = Offset(
+        center.dx + radius * math.cos(angle),
+        center.dy + radius * math.sin(angle),
+      );
 
-      final bool isDone = completedCountInCycle > 0 && i < darkBeadsCount;
-      final bool isCurrentBead =
-          completedCountInCycle > 0 && i == (darkBeadsCount - 1);
+      final bool isCurrent = activeBeads > 0 && i == (activeBeads - 1);
+      final bool isDone = i < activeBeads;
 
-      final beadPaint = Paint()
-        ..color = isCurrentBead
-            ? activeMarkerColor
-            : (isDone ? completedBeadColor : remainingBeadColor)
-        ..style = PaintingStyle.fill;
+      final linkAngle = angle - (math.pi / beadsCount);
+      final linkCenter = Offset(
+        center.dx + radius * math.cos(linkAngle),
+        center.dy + radius * math.sin(linkAngle),
+      );
+      canvas.drawCircle(
+        linkCenter,
+        2.1,
+        Paint()..color = isDone ? activeColor.withOpacity(0.7) : inactiveColor,
+      );
+
+      final beadRadius = isCurrent ? 8.8 : 7.6;
+      final paint = Paint()
+        ..color = isCurrent
+            ? highlightColor
+            : (isDone ? activeColor : inactiveColor);
+      canvas.drawCircle(beadCenter, beadRadius, paint);
 
       canvas.drawCircle(
-        Offset(bx, by),
-        isCurrentBead ? 7.2 : 5.6,
-        beadPaint,
+        Offset(beadCenter.dx - 2.2, beadCenter.dy - 2.2),
+        2.0,
+        Paint()..color = Colors.white.withOpacity(0.45),
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _RealisticBeadRingPainter oldDelegate) {
-    return oldDelegate.rotationAngle != rotationAngle ||
-        oldDelegate.completedCountInCycle != completedCountInCycle ||
-        oldDelegate.cycleTarget != cycleTarget ||
-        oldDelegate.completedBeadColor != completedBeadColor ||
-        oldDelegate.remainingBeadColor != remainingBeadColor ||
-        oldDelegate.activeMarkerColor != activeMarkerColor ||
-        oldDelegate.trackColor != trackColor;
+  bool shouldRepaint(covariant _HeroRosaryPainter oldDelegate) {
+    return oldDelegate.beadsCount != beadsCount ||
+        oldDelegate.activeBeads != activeBeads ||
+        oldDelegate.activeColor != activeColor ||
+        oldDelegate.highlightColor != highlightColor ||
+        oldDelegate.inactiveColor != inactiveColor;
+  }
+}
+
+class _SmallToggleChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool active;
+  final Color primary;
+  final bool isDark;
+  final String fontFamily;
+  final double scale;
+  final VoidCallback onTap;
+
+  const _SmallToggleChip({
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.primary,
+    required this.isDark,
+    required this.fontFamily,
+    required this.scale,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: active
+              ? primary.withOpacity(0.14)
+              : (isDark ? const Color(0xFF141E30) : Colors.white),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: active ? primary : Colors.grey.withOpacity(0.3),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 17,
+              color: active ? primary : Colors.grey,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: fontFamily,
+                fontSize: 12 * scale,
+                fontWeight: FontWeight.w600,
+                color: active ? primary : null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomMetricItem extends StatelessWidget {
+  final IconData icon;
+  final String value;
+  final String label;
+  final Color accentColor;
+  final String fontFamily;
+  final double scale;
+
+  const _BottomMetricItem({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.accentColor,
+    required this.fontFamily,
+    required this.scale,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Icon(
+          icon,
+          size: 18,
+          color: accentColor,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 17 * scale,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 12 * scale,
+            color: Colors.grey,
+          ),
+        ),
+      ],
+    );
   }
 }
