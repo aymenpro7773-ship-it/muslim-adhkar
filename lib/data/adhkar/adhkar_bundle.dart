@@ -52,7 +52,7 @@ class DhikrRecord {
       };
 
   factory DhikrRecord.fromJson(Map<String, dynamic> map, int index) {
-    final String cat = (map['category'] ?? 'أدعية مأثورة').toString();
+    final String cat = (map['category'] ?? 'أذكاري').toString();
     final String parsedId =
         (map['id'] ?? 'dhikr_${index}_${cat.hashCode}').toString();
     return DhikrRecord(
@@ -71,21 +71,38 @@ class AdhkarBundleRepository {
   static const String _storageKey = 'custom_adhkar_bundle_v1';
   static const String _initializedKey = 'custom_adhkar_bundle_initialized_v1';
 
+  // الترتيب الجديد للتبويبات:
+  // 1: أذكاري | 2: أذكار الصباح | 3: أذكار المساء | 4: أذكار بعد الصلاة
+  // 5: الرقية الشرعية | 6: الكهف والجمعة | 7: الاستخارة | 8: دعاء السفر | 9: أدعية مأثورة
   static const List<String> categories = [
+    'أذكاري',
     'أذكار الصباح',
     'أذكار المساء',
     'أذكار بعد الصلاة',
     'الرقية الشرعية',
     'الكهف والجمعة',
-    'أدعية مأثورة',
     'الاستخارة',
     'دعاء السفر',
-    'أذكاري',
+    'أدعية مأثورة',
   ];
 
   static List<DhikrRecord> buildDefaultBundle() {
     final List<DhikrRecord> all = [];
 
+    // 1. أذكاري
+    for (final item in notif_data.myNotificationAdhkarList) {
+      all.add(DhikrRecord(
+        id: item.id,
+        category: 'أذكاري',
+        text: item.text,
+        count: 1,
+        reward: item.reward,
+        audioUrl: item.audioUrl,
+        isCustom: item.isCustom,
+      ));
+    }
+
+    // 2. أذكار الصباح
     for (final item in morning_data.morningAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -98,6 +115,7 @@ class AdhkarBundleRepository {
       ));
     }
 
+    // 3. أذكار المساء
     for (final item in evening_data.eveningAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -110,6 +128,7 @@ class AdhkarBundleRepository {
       ));
     }
 
+    // 4. أذكار بعد الصلاة
     for (final item in after_prayer_data.afterPrayerAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -122,6 +141,7 @@ class AdhkarBundleRepository {
       ));
     }
 
+    // 5. الرقية الشرعية
     for (final item in ruqyah_data.ruqyahAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -134,6 +154,7 @@ class AdhkarBundleRepository {
       ));
     }
 
+    // 6. الكهف والجمعة
     for (final item in kahf_data.kahfFridayAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -146,18 +167,7 @@ class AdhkarBundleRepository {
       ));
     }
 
-    for (final item in maathura_data.maathuraSupplicationsList) {
-      all.add(DhikrRecord(
-        id: item.id,
-        category: 'أدعية مأثورة',
-        text: item.text,
-        count: item.count,
-        reward: item.reward,
-        audioUrl: item.audioUrl,
-        isCustom: item.isCustom,
-      ));
-    }
-
+    // 7. الاستخارة
     for (final item in istikhara_data.istikharaAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -170,6 +180,7 @@ class AdhkarBundleRepository {
       ));
     }
 
+    // 8. دعاء السفر
     for (final item in travel_data.travelAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -182,12 +193,13 @@ class AdhkarBundleRepository {
       ));
     }
 
-    for (final item in notif_data.myNotificationAdhkarList) {
+    // 9. أدعية مأثورة
+    for (final item in maathura_data.maathuraSupplicationsList) {
       all.add(DhikrRecord(
         id: item.id,
-        category: 'أذكاري',
+        category: 'أدعية مأثورة',
         text: item.text,
-        count:1,
+        count: item.count,
         reward: item.reward,
         audioUrl: item.audioUrl,
         isCustom: item.isCustom,
