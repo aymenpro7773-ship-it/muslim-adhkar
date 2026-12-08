@@ -385,46 +385,21 @@ class AdhanNotificationController with WidgetsBindingObserver {
     }
 
     await _pushAdhanAboveApps(payload);
-
-    if (audioAllowed) {
-      await playAdhanAudio(prayerName: prayerName);
-    }
+    // منع تشغيل AudioPlayer مكرر هنا لأن AdhanPlaybackService هو المشغل الوحيد لصوت الأذان
   }
 
   static Future<bool> playAdhanAudio({String prayerName = 'الأذان'}) async {
     try {
       await _player.stop();
-      await _player.setReleaseMode(ReleaseMode.stop);
-      await _player.setAudioContext(
-        AudioContext(
-          android: const AudioContextAndroid(
-            isSpeakerphoneOn: true,
-            stayAwake: true,
-            contentType: AndroidContentType.music,
-            usageType: AndroidUsageType.alarm,
-            audioFocus: AndroidAudioFocus.gain,
-          ),
-          iOS: AudioContextIOS(
-            category: AVAudioSessionCategory.playback,
-            options: const {
-              AVAudioSessionOptions.defaultToSpeaker,
-              AVAudioSessionOptions.mixWithOthers,
-            },
-          ),
-        ),
-      );
-      await _player.play(AssetSource(AdhanAudioRegistry.adhanPlayerSourcePath));
+    } catch (_) {}
+    try {
+      await _adhanChannel.invokeMethod<void>('playAdhan', {
+        'prayerName': prayerName,
+        'prayerTime': '',
+      });
       return true;
     } catch (_) {
-      try {
-        await _platformChannel.invokeMethod('playAdhanAudio', {
-          'prayerName': prayerName,
-          'assetPath': AdhanAudioRegistry.adhanAssetPath,
-        });
-        return true;
-      } catch (_) {
-        return false;
-      }
+      return false;
     }
   }
 
@@ -433,10 +408,10 @@ class AdhanNotificationController with WidgetsBindingObserver {
       await _player.stop();
     } catch (_) {}
     try {
-      await _platformChannel.invokeMethod('stopAdhanAudio');
+      await _adhanChannel.invokeMethod<void>('stopAdhan');
     } catch (_) {}
     try {
-      await _adhanChannel.invokeMethod('stopAdhanAudio');
+      await _platformChannel.invokeMethod<void>('stopAdhanAudio');
     } catch (_) {}
   }
 
