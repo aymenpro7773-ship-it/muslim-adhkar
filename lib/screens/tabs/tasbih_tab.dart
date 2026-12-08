@@ -1,17 +1,21 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/azkari_hub_service.dart';
 import '../../theme/app_theme.dart';
 
 class TasbihPresetOption {
+  final String id;
   final String label;
   final String dhikrText;
   final String after33Dhikr;
 
   const TasbihPresetOption({
+    required this.id,
     required this.label,
     required this.dhikrText,
     required this.after33Dhikr,
@@ -39,66 +43,85 @@ class _TasbihTabState extends State<TasbihTab>
   static const String _defaultAfter33 =
       'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير';
 
+  static const String _perOptionCountsKey = 'tasbih_per_option_counts_v1';
+  static const String _selectedOptionIdKey = 'tasbih_selected_option_id_v1';
+
   static const List<TasbihPresetOption> _options = [
     TasbihPresetOption(
+      id: 'tasbih_subhan_bihamdihi',
       label: 'تسبيح (سبحان الله وبحمده)',
       dhikrText: 'سبحان الله وبحمده، سبحان الله العظيم',
       after33Dhikr: _defaultAfter33,
     ),
     TasbihPresetOption(
+      id: 'istighfar_azim',
       label: 'استغفار (أستغفر الله العظيم)',
       dhikrText:
           'أستغفر الله العظيم الذي لا إله إلا هو الحي القيوم وأتوب إليه',
       after33Dhikr: 'رب اغفر لي وتب علي إنك أنت التواب الغفور',
     ),
     TasbihPresetOption(
+      id: 'tahmid_lillah',
       label: 'حمد (الحمد لله رب العالمين)',
       dhikrText: 'الحمد لله رب العالمين حمدا كثيرا طيبا مباركا فيه',
       after33Dhikr: _defaultAfter33,
     ),
     TasbihPresetOption(
+      id: 'takbir_kabira',
       label: 'تكبير (الله أكبر كبيرا)',
       dhikrText: 'الله أكبر كبيرا والحمد لله كثيرا',
-      after33Dhikr: _defaultAfter33,
+      after33Dhikr:
+          'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',
     ),
     TasbihPresetOption(
+      id: 'salawat_nabi',
       label: 'صلاة على النبي ﷺ',
       dhikrText:
           'اللهم صل وسلم وبارك على نبينا محمد وعلى آله وصحبه أجمعين',
       after33Dhikr: 'صلى الله عليه وسلم تسليما كثيرا',
     ),
     TasbihPresetOption(
+      id: 'hawqalah',
       label: 'حوقلة (لا حول ولا قوة إلا بالله)',
       dhikrText: 'لا حول ولا قوة إلا بالله',
       after33Dhikr: _defaultAfter33,
     ),
     TasbihPresetOption(
+      id: 'tawakkul_hasbi',
       label: 'توكل (حسبي الله ونعم الوكيل)',
       dhikrText: 'حسبي الله ونعم الوكيل',
-      after33Dhikr: 'حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم',
+      after33Dhikr:
+          'حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم',
     ),
     TasbihPresetOption(
+      id: 'istighfar_tawbah',
       label: 'استغفار وتوبة (أستغفر الله العظيم وأتوب إليه)',
       dhikrText: 'أستغفر الله العظيم وأتوب إليه',
       after33Dhikr: 'رب اغفر لي وتب علي إنك أنت التواب الرحيم',
     ),
     TasbihPresetOption(
+      id: 'tahlil_la_ilaha',
       label: 'تهليل (لا إله إلا الله وحده لا شريك له)',
-      dhikrText: 'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',
-      after33Dhikr: 'سبحان الله وبحمده، عدد خلقه، ورضا نفسه، وزنة عرشه، ومداد كلماته',
+      dhikrText:
+          'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',
+      after33Dhikr:
+          'سبحان الله وبحمده، عدد خلقه، ورضا نفسه، وزنة عرشه، ومداد كلماته',
     ),
     TasbihPresetOption(
+      id: 'baqiyat_salihat',
       label: 'الباقيات الصالحات',
       dhikrText: 'سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر',
       after33Dhikr: _defaultAfter33,
     ),
     TasbihPresetOption(
+      id: 'tasbih_adada_khalqihi',
       label: 'تسبيح وتنزيه (سبحان الله وبحمده عدد خلقه)',
       dhikrText:
           'سبحان الله وبحمده، عدد خلقه، ورضا نفسه، وزنة عرشه، ومداد كلماته',
       after33Dhikr: _defaultAfter33,
     ),
     TasbihPresetOption(
+      id: 'istighfar_afu',
       label: 'استغفار وسؤال عفو (اللهم إنك عفو تحب العفو فاعف عني)',
       dhikrText: 'اللهم إنك عفو تحب العفو فاعف عني',
       after33Dhikr: 'رب اغفر لي ولوالدي وللمؤمنين يوم يقوم الحساب',
@@ -109,14 +132,16 @@ class _TasbihTabState extends State<TasbihTab>
 
   late final AnimationController _beadAnimController;
   TasbihPresetOption _selectedOption = _options.first;
+  Map<String, int> _optionCounts = <String, int>{};
   int _target = 33;
-  int _count = 0;
   bool _clickSoundEnabled = true;
   bool _lightHapticEnabled = true;
   bool _reached33Banner = false;
   double _beadRotation = 0.0;
 
   String get _activeFont => 'Arial';
+
+  int get _currentOptionCount => _optionCounts[_selectedOption.id] ?? 0;
 
   @override
   void initState() {
@@ -134,24 +159,59 @@ class _TasbihTabState extends State<TasbihTab>
     super.dispose();
   }
 
-  Future<void> _loadInitialState() async {
-    final savedCount = await AzkariHubService.getTasbihCount();
-    final savedPhrase = await AzkariHubService.getTasbihPhrase();
-    if (!mounted) return;
+  Future<void> _persistOptionCounts() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_perOptionCountsKey, json.encode(_optionCounts));
+    await prefs.setString(_selectedOptionIdKey, _selectedOption.id);
+  }
 
-    TasbihPresetOption matched = _options.first;
-    for (final opt in _options) {
-      if (opt.dhikrText == savedPhrase || opt.label == savedPhrase) {
-        matched = opt;
-        break;
-      }
+  Future<void> _loadInitialState() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedPhrase = await AzkariHubService.getTasbihPhrase();
+    final savedTotal = await AzkariHubService.getTasbihCount();
+
+    final Map<String, int> loadedMap = <String, int>{};
+    final rawMap = prefs.getString(_perOptionCountsKey);
+    if (rawMap != null && rawMap.isNotEmpty) {
+      try {
+        final decoded = json.decode(rawMap);
+        if (decoded is Map) {
+          decoded.forEach((key, value) {
+            final parsed =
+                value is int ? value : int.tryParse(value?.toString() ?? '') ?? 0;
+            if (parsed >= 0) {
+              loadedMap[key.toString()] = parsed;
+            }
+          });
+        }
+      } catch (_) {}
     }
 
+    TasbihPresetOption matched = _options.first;
+    final savedId = prefs.getString(_selectedOptionIdKey);
+    if (savedId != null && savedId.isNotEmpty) {
+      matched = _options.firstWhere(
+        (opt) => opt.id == savedId,
+        orElse: () => _options.first,
+      );
+    } else if (savedPhrase.isNotEmpty) {
+      matched = _options.firstWhere(
+        (opt) => opt.dhikrText == savedPhrase || opt.label == savedPhrase,
+        orElse: () => _options.first,
+      );
+    }
+
+    if (!loadedMap.containsKey(matched.id) && savedTotal > 0) {
+      loadedMap[matched.id] = savedTotal;
+    }
+
+    if (!mounted) return;
+    final currentCount = loadedMap[matched.id] ?? 0;
     setState(() {
-      _count = savedCount;
+      _optionCounts = loadedMap;
       _selectedOption = matched;
-      _beadRotation = (savedCount % 33) * (2 * math.pi / 33);
-      _reached33Banner = savedCount > 0 && savedCount % 33 == 0;
+      _beadRotation = (currentCount % 33) * (2 * math.pi / 33);
+      _reached33Banner = currentCount > 0 && currentCount % 33 == 0;
     });
   }
 
@@ -172,35 +232,56 @@ class _TasbihTabState extends State<TasbihTab>
   }
 
   Future<void> _onBeadTap() async {
-    final nextCount = await AzkariHubService.incrementTasbih(
+    final nextOptionCount = _currentOptionCount + 1;
+    final updatedMap = Map<String, int>.from(_optionCounts)
+      ..[_selectedOption.id] = nextOptionCount;
+
+    await AzkariHubService.setTasbihPhrase(_selectedOption.dhikrText);
+    final totalCount = await AzkariHubService.incrementTasbih(
       phrase: _selectedOption.dhikrText,
     );
-    final isNow33 = nextCount > 0 && nextCount % 33 == 0;
 
+    final isNow33 = nextOptionCount > 0 && nextOptionCount % 33 == 0;
     _playLightClickFeedback(isMilestone33: isNow33);
     _beadAnimController.forward(from: 0.0);
 
     if (!mounted) return;
     setState(() {
-      _count = nextCount;
+      _optionCounts = updatedMap;
       _beadRotation += (2 * math.pi / 33);
       _reached33Banner = isNow33;
     });
-    widget.onTasbihUpdated(nextCount);
+    await _persistOptionCounts();
+    widget.onTasbihUpdated(totalCount);
   }
 
   Future<void> _resetCounter() async {
     if (_lightHapticEnabled) {
       HapticFeedback.mediumImpact();
     }
+    final updatedMap = Map<String, int>.from(_optionCounts)
+      ..[_selectedOption.id] = 0;
+
     await AzkariHubService.resetTasbih();
     if (!mounted) return;
     setState(() {
-      _count = 0;
+      _optionCounts = updatedMap;
       _beadRotation = 0.0;
       _reached33Banner = false;
     });
+    await _persistOptionCounts();
     widget.onTasbihUpdated(0);
+  }
+
+  Future<void> _onOptionSelected(TasbihPresetOption nextOption) async {
+    final nextCount = _optionCounts[nextOption.id] ?? 0;
+    setState(() {
+      _selectedOption = nextOption;
+      _beadRotation = (nextCount % 33) * (2 * math.pi / 33);
+      _reached33Banner = nextCount > 0 && nextCount % 33 == 0;
+    });
+    await AzkariHubService.setTasbihPhrase(nextOption.dhikrText);
+    await _persistOptionCounts();
   }
 
   @override
@@ -212,10 +293,17 @@ class _TasbihTabState extends State<TasbihTab>
     final textColor = isDark ? AppColors.darkText : AppColors.lightText;
     final subColor = isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
+    final count = _currentOptionCount;
     final currentInCycle =
-        _count == 0 ? 0 : (_count % _target == 0 ? _target : _count % _target);
-    final progress = (_count % _target) / _target;
-    final completed33Sets = _count ~/ 33;
+        count == 0 ? 0 : (count % _target == 0 ? _target : count % _target);
+    final progress = (count % _target) / _target;
+    final completed33Sets = count ~/ 33;
+
+    final completedBeadColor =
+        Color.lerp(primary, Colors.black, isDark ? 0.25 : 0.35) ?? primary;
+    final remainingBeadColor = isDark
+        ? Colors.white.withOpacity(0.18)
+        : primary.withOpacity(0.18);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
@@ -254,10 +342,9 @@ class _TasbihTabState extends State<TasbihTab>
                         ),
                       )
                       .toList(),
-                  onChanged: (val) async {
+                  onChanged: (val) {
                     if (val == null) return;
-                    setState(() => _selectedOption = val);
-                    await AzkariHubService.setTasbihPhrase(val.dhikrText);
+                    _onOptionSelected(val);
                   },
                 ),
                 const SizedBox(height: 10),
@@ -380,29 +467,32 @@ class _TasbihTabState extends State<TasbihTab>
           child: GestureDetector(
             onTap: _onBeadTap,
             child: SizedBox(
-              width: 264,
-              height: 264,
+              width: 268,
+              height: 268,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   SizedBox(
-                    width: 256,
-                    height: 256,
+                    width: 260,
+                    height: 260,
                     child: CircularProgressIndicator(
-                      value: progress == 0 && _count > 0 ? 1.0 : progress,
+                      value: progress == 0 && count > 0 ? 1.0 : progress,
                       strokeWidth: 7,
                       color: gold,
                       backgroundColor: primary.withOpacity(0.15),
                     ),
                   ),
                   CustomPaint(
-                    size: const Size(232, 232),
+                    size: const Size(236, 236),
                     painter: _RealisticBeadRingPainter(
                       rotationAngle: _beadRotation,
-                      activeColor: primary,
-                      beadColor: gold,
+                      completedCountInCycle: currentInCycle,
+                      cycleTarget: _target,
+                      completedBeadColor: completedBeadColor,
+                      remainingBeadColor: remainingBeadColor,
+                      activeMarkerColor: gold,
                       trackColor: isDark
-                          ? Colors.white.withOpacity(0.12)
+                          ? Colors.white.withOpacity(0.10)
                           : Colors.black.withOpacity(0.08),
                     ),
                   ),
@@ -428,7 +518,7 @@ class _TasbihTabState extends State<TasbihTab>
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          '$_count',
+                          '$count',
                           style: TextStyle(
                             fontFamily: _activeFont,
                             fontSize: 42 * widget.appFontScale,
@@ -494,14 +584,20 @@ class _TasbihTabState extends State<TasbihTab>
 
 class _RealisticBeadRingPainter extends CustomPainter {
   final double rotationAngle;
-  final Color activeColor;
-  final Color beadColor;
+  final int completedCountInCycle;
+  final int cycleTarget;
+  final Color completedBeadColor;
+  final Color remainingBeadColor;
+  final Color activeMarkerColor;
   final Color trackColor;
 
   const _RealisticBeadRingPainter({
     required this.rotationAngle,
-    required this.activeColor,
-    required this.beadColor,
+    required this.completedCountInCycle,
+    required this.cycleTarget,
+    required this.completedBeadColor,
+    required this.remainingBeadColor,
+    required this.activeMarkerColor,
     required this.trackColor,
   });
 
@@ -516,20 +612,30 @@ class _RealisticBeadRingPainter extends CustomPainter {
       ..strokeWidth = 2.0;
     canvas.drawCircle(center, radius, ringPaint);
 
-    const int visibleBeads = 16;
+    const int visibleBeads = 24;
+    final safeTarget = cycleTarget <= 0 ? 33 : cycleTarget;
+    final ratio = (completedCountInCycle / safeTarget).clamp(0.0, 1.0);
+    final int darkBeadsCount =
+        completedCountInCycle == 0 ? 0 : (ratio * visibleBeads).round().clamp(1, visibleBeads);
+
     for (int i = 0; i < visibleBeads; i++) {
-      final theta = rotationAngle + (2 * math.pi * i / visibleBeads);
+      final theta = -math.pi / 2 + (2 * math.pi * i / visibleBeads);
       final bx = center.dx + radius * math.cos(theta);
       final by = center.dy + radius * math.sin(theta);
-      final isMarker = i == 0;
+
+      final bool isDone = completedCountInCycle > 0 && i < darkBeadsCount;
+      final bool isCurrentBead =
+          completedCountInCycle > 0 && i == (darkBeadsCount - 1);
 
       final beadPaint = Paint()
-        ..color = isMarker ? beadColor : activeColor.withOpacity(0.85)
+        ..color = isCurrentBead
+            ? activeMarkerColor
+            : (isDone ? completedBeadColor : remainingBeadColor)
         ..style = PaintingStyle.fill;
 
       canvas.drawCircle(
         Offset(bx, by),
-        isMarker ? 7.5 : 5.5,
+        isCurrentBead ? 7.2 : 5.6,
         beadPaint,
       );
     }
@@ -538,8 +644,11 @@ class _RealisticBeadRingPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _RealisticBeadRingPainter oldDelegate) {
     return oldDelegate.rotationAngle != rotationAngle ||
-        oldDelegate.activeColor != activeColor ||
-        oldDelegate.beadColor != beadColor ||
+        oldDelegate.completedCountInCycle != completedCountInCycle ||
+        oldDelegate.cycleTarget != cycleTarget ||
+        oldDelegate.completedBeadColor != completedBeadColor ||
+        oldDelegate.remainingBeadColor != remainingBeadColor ||
+        oldDelegate.activeMarkerColor != activeMarkerColor ||
         oldDelegate.trackColor != trackColor;
   }
 }
