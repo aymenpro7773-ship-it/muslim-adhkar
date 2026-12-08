@@ -13,11 +13,13 @@ import '../../theme/app_theme.dart';
 class QiblaTab extends StatefulWidget {
   final String fontFamily;
   final double appFontScale;
+  final bool isActive;
 
   const QiblaTab({
     super.key,
     required this.fontFamily,
     required this.appFontScale,
+    this.isActive = true,
   });
 
   @override
@@ -33,29 +35,77 @@ class _QiblaTabState extends State<QiblaTab> {
   static const double _kaabaLng = 39.826206;
 
   static const List<(String city, double lat, double lng)> _quickCities = [
-    ('إب - الظهار', 13.9667, 44.1833),
+    ('اب - الظهار', 13.9667, 44.1833),
     ('صنعاء', 15.3694, 44.1910),
     ('عدن', 12.7855, 45.0187),
     ('مكة المكرمة', 21.4225, 39.8262),
     ('المدينة المنورة', 24.5247, 39.5692),
     ('الرياض', 24.7136, 46.6753),
     ('القاهرة', 30.0444, 31.2357),
-    ('عمّان', 31.9454, 35.9284),
-    ('إسطنبول', 41.0082, 28.9784),
+    ('عمان', 31.9454, 35.9284),
+    ('اسطنبول', 41.0082, 28.9784),
   ];
 
   double? _lat;
   double? _lng;
   double? _qiblaBearing;
   double? _distanceKm;
+  double? _heading;
   String _locationTitle = 'جاري تحديد الموقع...';
   bool _refreshingGps = false;
   bool _alignedHapticFired = false;
+  StreamSubscription<CompassEvent>? _compassSub;
+
+  String get _activeFont => 'Arial';
 
   @override
   void initState() {
     super.initState();
     _loadSavedThenLocateFast();
+    _syncCompassSubscription();
+  }
+
+  @override
+  void didUpdateWidget(covariant QiblaTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive) {
+      _syncCompassSubscription();
+    }
+  }
+
+  @override
+  void dispose() {
+    _compassSub?.cancel();
+    _compassSub = null;
+    super.dispose();
+  }
+
+  void _syncCompassSubscription() {
+    if (!widget.isActive) {
+      _compassSub?.cancel();
+      _compassSub = null;
+      _alignedHapticFired = false;
+      return;
+    }
+
+    if (_compassSub != null) return;
+    _compassSub = FlutterCompass.events?.listen((event) {
+      if (!mounted || !widget.isActive) return;
+      final heading = event.heading;
+      final bearing = _qiblaBearing;
+
+      if (heading != null && bearing != null) {
+        final isAligned = _shortestAngularDiffDeg(bearing, heading) <= 5.0;
+        if (isAligned && !_alignedHapticFired) {
+          _alignedHapticFired = true;
+          HapticFeedback.mediumImpact();
+        } else if (!isAligned && _alignedHapticFired) {
+          _alignedHapticFired = false;
+        }
+      }
+
+      setState(() => _heading = heading);
+    });
   }
 
   Future<void> _loadSavedThenLocateFast() async {
@@ -117,7 +167,7 @@ class _QiblaTabState extends State<QiblaTab> {
           setState(() {
             _refreshingGps = false;
             if (_qiblaBearing == null) {
-              _locationTitle = 'الموقع متوقف — اختر مدينتك أو فعّل GPS';
+              _locationTitle = 'الموقع متوقف — اختر مدينتك او فعل GPS';
             }
           });
         }
@@ -134,7 +184,7 @@ class _QiblaTabState extends State<QiblaTab> {
           setState(() {
             _refreshingGps = false;
             if (_qiblaBearing == null) {
-              _locationTitle = 'إذن الموقع غير مفعّل — اختر موقعك أدناه';
+              _locationTitle = 'اذن الموقع غير مفعل — اختر موقعك ادناه';
             }
           });
         }
@@ -164,7 +214,7 @@ class _QiblaTabState extends State<QiblaTab> {
     } catch (_) {
       if (!silent && mounted && _qiblaBearing == null) {
         setState(() {
-          _locationTitle = 'تعذر جلب GPS فوراً — اختر موقعك أدناه';
+          _locationTitle = 'تعذر جلب GPS فورا — اختر موقعك ادناه';
         });
       }
     } finally {
@@ -227,7 +277,7 @@ class _QiblaTabState extends State<QiblaTab> {
               Text(
                 'تحديد الموقع السريع للقبلة (بدون نت)',
                 style: TextStyle(
-                  fontFamily: widget.fontFamily,
+                  fontFamily: _activeFont,
                   fontWeight: FontWeight.bold,
                   fontSize: 15.5 * widget.appFontScale,
                   color: primary,
@@ -242,7 +292,7 @@ class _QiblaTabState extends State<QiblaTab> {
                     avatar: const Icon(Icons.location_on_outlined, size: 17),
                     label: Text(
                       c.$1,
-                      style: TextStyle(fontFamily: widget.fontFamily),
+                      style: TextStyle(fontFamily: _activeFont),
                     ),
                     onPressed: () async {
                       Navigator.pop(ctx);
@@ -273,10 +323,12 @@ class _QiblaTabState extends State<QiblaTab> {
     final textColor = isDark ? AppColors.darkText : AppColors.lightText;
     final subColor = isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
+    final heading = widget.isActive ? _heading : null;
+    final bearing = _qiblaBearing;
+
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        // بطاقة الموقع والتحكم السريع
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -304,16 +356,16 @@ class _QiblaTabState extends State<QiblaTab> {
                           Text(
                             _locationTitle,
                             style: TextStyle(
-                              fontFamily: widget.fontFamily,
+                              fontFamily: _activeFont,
                               fontWeight: FontWeight.bold,
                               fontSize: 13.5 * widget.appFontScale,
                               color: textColor,
                             ),
                           ),
                           Text(
-                            'يعمل أوفلاين (بدون إنترنت) بحساب فلكي فوري',
+                            'يعمل اوفلاين (بدون انترنت) بحساب فلكي فوري',
                             style: TextStyle(
-                              fontFamily: widget.fontFamily,
+                              fontFamily: _activeFont,
                               fontSize: 11.5 * widget.appFontScale,
                               color: subColor,
                             ),
@@ -341,7 +393,10 @@ class _QiblaTabState extends State<QiblaTab> {
                       child: OutlinedButton.icon(
                         onPressed: () => _openCitySelectorSheet(context, primary),
                         icon: const Icon(Icons.place_rounded, size: 18),
-                        label: const Text('اختيار / تغيير الموقع'),
+                        label: Text(
+                          'اختيار / تغيير الموقع',
+                          style: TextStyle(fontFamily: _activeFont),
+                        ),
                       ),
                     ),
                     if (_distanceKm != null) ...[
@@ -351,7 +406,7 @@ class _QiblaTabState extends State<QiblaTab> {
                         label: Text(
                           '${_distanceKm!.round()} كم',
                           style: TextStyle(
-                            fontFamily: widget.fontFamily,
+                            fontFamily: _activeFont,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -364,280 +419,257 @@ class _QiblaTabState extends State<QiblaTab> {
           ),
         ),
         const SizedBox(height: 18),
-
-        // البوصلة المبهرة
-        StreamBuilder<CompassEvent>(
-          stream: FlutterCompass.events,
-          builder: (_, snap) {
-            final heading = snap.data?.heading;
-            final bearing = _qiblaBearing;
-
-            if (bearing == null) {
-              return Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(22),
-                ),
-                child: Column(
-                  children: [
-                    Icon(Icons.explore_off_rounded, size: 48, color: gold),
-                    const SizedBox(height: 10),
-                    Text(
-                      'اختر موقعك أو فعّل GPS لعرض اتجاه القبلة فوراً',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        color: textColor,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }
-
-            final double effectiveHeading = heading ?? 0.0;
-            final double deltaDeg =
-                ((bearing - effectiveHeading) % 360.0 + 360.0) % 360.0;
-            final double angleRad = deltaDeg * (math.pi / 180.0);
-            final bool isAligned =
-                heading != null && _shortestAngularDiffDeg(bearing, heading) <= 5.0;
-
-            if (isAligned && !_alignedHapticFired) {
-              _alignedHapticFired = true;
-              HapticFeedback.mediumImpact();
-            } else if (!isAligned && _alignedHapticFired) {
-              _alignedHapticFired = false;
-            }
-
-            final activeGlowColor = isAligned ? const Color(0xFF10B981) : gold;
-
-            return Column(
+        if (bearing == null)
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: cardColor,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Column(
               children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 260),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: activeGlowColor.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: activeGlowColor, width: 1.4),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        isAligned
-                            ? Icons.check_circle_rounded
-                            : Icons.navigation_rounded,
-                        color: activeGlowColor,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        heading == null
-                            ? 'زاوية القبلة الثابتة: ${bearing.toStringAsFixed(1)}°'
-                            : isAligned
-                                ? 'أنت الآن في اتجاه القبلة بدقة'
-                                : 'حرّك الهاتف نحو السهم الذهبي للقبلة',
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12.5 * widget.appFontScale,
-                          color: activeGlowColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-
-                Center(
-                  child: SizedBox(
-                    width: 292,
-                    height: 292,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // هالة ضوئية خارجية
-                        Container(
-                          width: 288,
-                          height: 288,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              colors: [
-                                activeGlowColor.withOpacity(0.18),
-                                primary.withOpacity(0.05),
-                                Colors.transparent,
-                              ],
-                              stops: const [0.45, 0.82, 1.0],
-                            ),
-                          ),
-                        ),
-                        // تدريجات البوصلة الدائرية
-                        CustomPaint(
-                          size: const Size(268, 268),
-                          painter: _QiblaDialPainter(
-                            ringColor: primary.withOpacity(0.35),
-                            tickColor: subColor.withOpacity(0.35),
-                            accentColor: activeGlowColor,
-                          ),
-                        ),
-                        // السهم والمؤشر الدوار نحو القبلة
-                        Transform.rotate(
-                          angle: angleRad,
-                          child: SizedBox(
-                            width: 244,
-                            height: 244,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.start,
-                              children: [
-                                Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: activeGlowColor,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: activeGlowColor.withOpacity(0.5),
-                                        blurRadius: 12,
-                                      ),
-                                    ],
-                                  ),
-                                  child: const Icon(
-                                    Icons.mosque_rounded,
-                                    color: Colors.white,
-                                    size: 24,
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.arrow_drop_up_rounded,
-                                  size: 38,
-                                  color: activeGlowColor,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        // القرص الداخلي للمعلومات
-                        Container(
-                          width: 146,
-                          height: 146,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: cardColor,
-                            border: Border.all(
-                              color: activeGlowColor.withOpacity(0.65),
-                              width: 2.2,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.14),
-                                blurRadius: 14,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'القبلة',
-                                style: TextStyle(
-                                  fontFamily: widget.fontFamily,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13 * widget.appFontScale,
-                                  color: subColor,
-                                ),
-                              ),
-                              Text(
-                                '${bearing.toStringAsFixed(1)}°',
-                                style: TextStyle(
-                                  fontFamily: widget.fontFamily,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 28 * widget.appFontScale,
-                                  color: primary,
-                                ),
-                              ),
-                              if (_lat != null && _lng != null)
-                                Text(
-                                  '${_lat!.toStringAsFixed(1)}°، ${_lng!.toStringAsFixed(1)}°',
-                                  style: TextStyle(
-                                    fontSize: 10.5 * widget.appFontScale,
-                                    color: subColor,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-
-                // بطاقة قياسات البوصلة
-                Card(
-                  color: cardColor,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _metricColumn(
-                          label: 'زاوية القبلة',
-                          value: '${bearing.toStringAsFixed(1)}°',
-                          color: gold,
-                          textColor: textColor,
-                          subColor: subColor,
-                        ),
-                        Container(
-                          width: 1,
-                          height: 36,
-                          color: subColor.withOpacity(0.25),
-                        ),
-                        _metricColumn(
-                          label: 'اتجاه الجهاز',
-                          value: heading == null
-                              ? 'غير متوفر'
-                              : '${heading.toStringAsFixed(1)}°',
-                          color: primary,
-                          textColor: textColor,
-                          subColor: subColor,
-                        ),
-                        Container(
-                          width: 1,
-                          height: 36,
-                          color: subColor.withOpacity(0.25),
-                        ),
-                        _metricColumn(
-                          label: 'الفارق للقبلة',
-                          value: heading == null
-                              ? '—'
-                              : '${_shortestAngularDiffDeg(bearing, heading).toStringAsFixed(1)}°',
-                          color: activeGlowColor,
-                          textColor: textColor,
-                          subColor: subColor,
-                        ),
-                      ],
-                    ),
+                Icon(Icons.explore_off_rounded, size: 48, color: gold),
+                const SizedBox(height: 10),
+                Text(
+                  'اختر موقعك او فعل GPS لعرض اتجاه القبلة فورا',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: _activeFont,
+                    fontWeight: FontWeight.bold,
+                    color: textColor,
                   ),
                 ),
               ],
-            );
-          },
-        ),
+            ),
+          )
+        else ...[
+          Builder(
+            builder: (_) {
+              final double effectiveHeading = heading ?? 0.0;
+              final double deltaDeg =
+                  ((bearing - effectiveHeading) % 360.0 + 360.0) % 360.0;
+              final double angleRad = deltaDeg * (math.pi / 180.0);
+              final bool isAligned = heading != null &&
+                  _shortestAngularDiffDeg(bearing, heading) <= 5.0;
+              final activeGlowColor = isAligned ? const Color(0xFF10B981) : gold;
+
+              return Column(
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 260),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: activeGlowColor.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(30),
+                      border: Border.all(color: activeGlowColor, width: 1.4),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isAligned
+                              ? Icons.check_circle_rounded
+                              : Icons.navigation_rounded,
+                          color: activeGlowColor,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          heading == null
+                              ? 'زاوية القبلة الثابتة: ${bearing.toStringAsFixed(1)}°'
+                              : isAligned
+                                  ? 'انت الان في اتجاه القبلة بدقة'
+                                  : 'حرك الهاتف نحو السهم الذهبي للقبلة',
+                          style: TextStyle(
+                            fontFamily: _activeFont,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12.5 * widget.appFontScale,
+                            color: activeGlowColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Center(
+                    child: SizedBox(
+                      width: 292,
+                      height: 292,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Container(
+                            width: 288,
+                            height: 288,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [
+                                  activeGlowColor.withOpacity(0.18),
+                                  primary.withOpacity(0.05),
+                                  Colors.transparent,
+                                ],
+                                stops: const [0.45, 0.82, 1.0],
+                              ),
+                            ),
+                          ),
+                          CustomPaint(
+                            size: const Size(268, 268),
+                            painter: _QiblaDialPainter(
+                              ringColor: primary.withOpacity(0.35),
+                              tickColor: subColor.withOpacity(0.35),
+                              accentColor: activeGlowColor,
+                            ),
+                          ),
+                          Transform.rotate(
+                            angle: angleRad,
+                            child: SizedBox(
+                              width: 244,
+                              height: 244,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: activeGlowColor,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: activeGlowColor.withOpacity(0.5),
+                                          blurRadius: 12,
+                                        ),
+                                      ],
+                                    ),
+                                    child: const Icon(
+                                      Icons.mosque_rounded,
+                                      color: Colors.white,
+                                      size: 24,
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.arrow_drop_up_rounded,
+                                    size: 38,
+                                    color: activeGlowColor,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Container(
+                            width: 146,
+                            height: 146,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: cardColor,
+                              border: Border.all(
+                                color: activeGlowColor.withOpacity(0.65),
+                                width: 2.2,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.14),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'القبلة',
+                                  style: TextStyle(
+                                    fontFamily: _activeFont,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13 * widget.appFontScale,
+                                    color: subColor,
+                                  ),
+                                ),
+                                Text(
+                                  '${bearing.toStringAsFixed(1)}°',
+                                  style: TextStyle(
+                                    fontFamily: _activeFont,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 28 * widget.appFontScale,
+                                    color: primary,
+                                  ),
+                                ),
+                                if (_lat != null && _lng != null)
+                                  Text(
+                                    '${_lat!.toStringAsFixed(1)}°، ${_lng!.toStringAsFixed(1)}°',
+                                    style: TextStyle(
+                                      fontFamily: _activeFont,
+                                      fontSize: 10.5 * widget.appFontScale,
+                                      color: subColor,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Card(
+                    color: cardColor,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          _metricColumn(
+                            label: 'زاوية القبلة',
+                            value: '${bearing.toStringAsFixed(1)}°',
+                            color: gold,
+                            subColor: subColor,
+                          ),
+                          Container(
+                            width: 1,
+                            height: 36,
+                            color: subColor.withOpacity(0.25),
+                          ),
+                          _metricColumn(
+                            label: 'اتجاه الجهاز',
+                            value: heading == null
+                                ? 'غير متوفر'
+                                : '${heading.toStringAsFixed(1)}°',
+                            color: primary,
+                            subColor: subColor,
+                          ),
+                          Container(
+                            width: 1,
+                            height: 36,
+                            color: subColor.withOpacity(0.25),
+                          ),
+                          _metricColumn(
+                            label: 'الفارق للقبلة',
+                            value: heading == null
+                                ? '—'
+                                : '${_shortestAngularDiffDeg(bearing, heading).toStringAsFixed(1)}°',
+                            color: activeGlowColor,
+                            subColor: subColor,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
       ],
     );
   }
@@ -646,7 +678,6 @@ class _QiblaTabState extends State<QiblaTab> {
     required String label,
     required String value,
     required Color color,
-    required Color textColor,
     required Color subColor,
   }) {
     return Column(
@@ -655,7 +686,7 @@ class _QiblaTabState extends State<QiblaTab> {
         Text(
           label,
           style: TextStyle(
-            fontFamily: widget.fontFamily,
+            fontFamily: _activeFont,
             fontSize: 11.5 * widget.appFontScale,
             color: subColor,
           ),
@@ -664,10 +695,10 @@ class _QiblaTabState extends State<QiblaTab> {
         Text(
           value,
           style: TextStyle(
-            fontFamily: widget.fontFamily,
+            fontFamily: _activeFont,
             fontWeight: FontWeight.bold,
             fontSize: 15 * widget.appFontScale,
-            color: color == Colors.transparent ? textColor : color,
+            color: color,
           ),
         ),
       ],
@@ -702,7 +733,8 @@ class _QiblaDialPainter extends CustomPainter {
       final rad = deg * (math.pi / 180.0);
       final isMajor = deg % 90 == 0;
       final isMid = deg % 45 == 0;
-      final startR = isMajor ? innerRadius - 6 : (isMid ? innerRadius - 3 : innerRadius);
+      final startR =
+          isMajor ? innerRadius - 6 : (isMid ? innerRadius - 3 : innerRadius);
 
       final p1 = Offset(
         center.dx + startR * math.sin(rad),
