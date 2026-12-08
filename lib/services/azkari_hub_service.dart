@@ -310,6 +310,7 @@ class AzkariHubService {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_tasbihCountKey, 0);
   }
+
   static Future<List<DailyActivityRecord>> loadHistory() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final String? raw = prefs.getString(_historyKey);
