@@ -18,6 +18,8 @@ object AdhanScheduler {
     private const val PREFS = "adhan_schedule"
     private const val KEY_PRAYERS = "prayers"
     private const val REQUEST_CODE_BASE = 8500
+    private const val FLUTTER_PREFS = "FlutterSharedPreferences"
+    private const val VOLUMES_PREF_PREFIX = "flutter.azkari_adhan_volumes_v1_"
 
     fun scheduleAll(context: Context, prayers: List<Prayer>) {
         if (prayers.size != 5) return
@@ -27,6 +29,15 @@ object AdhanScheduler {
         prayers.forEachIndexed { index, prayer ->
             schedulePrayer(context, index, prayer)
         }
+    }
+
+    fun restoreSavedPrayers(context: Context): Boolean {
+        val saved = loadSavedPrayers(context)
+        if (saved.size != 5) return false
+        saved.forEachIndexed { index, prayer ->
+            schedulePrayer(context, index, prayer)
+        }
+        return true
     }
 
     private fun schedulePrayer(
@@ -95,11 +106,29 @@ object AdhanScheduler {
         )
     }
 
+    private fun resolveSavedVolume(context: Context, prayerName: String): Double {
+        return try {
+            val prefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+            val raw = prefs.all["$VOLUMES_PREF_PREFIX$prayerName"]
+            val value = when (raw) {
+                is Double -> raw
+                is Float -> raw.toDouble()
+                is Number -> raw.toDouble()
+                is String -> raw.toDoubleOrNull()
+                else -> 0.85
+            }
+            (value ?: 0.85).coerceIn(0.0, 1.0)
+        } catch (_: Exception) {
+            0.85
+        }
+    }
+
     private fun createPendingIntent(
         context: Context,
         index: Int,
         prayer: Prayer
     ): PendingIntent {
+        val volume = resolveSavedVolume(context, prayer.name)
         val intent = Intent(
             context,
             AdhanAlarmReceiver::class.java
@@ -110,6 +139,7 @@ object AdhanScheduler {
                 String.format("%02d:%02d", prayer.hour, prayer.minute)
             )
             putExtra("prayer_index", index)
+            putExtra("volume", volume)
         }
 
         return PendingIntent.getBroadcast(
