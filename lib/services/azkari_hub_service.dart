@@ -768,7 +768,7 @@ class AzkariHubService {
   static Future<bool> scheduleNativeAdhan(
     Map<String, TimeOfDay> times,
   ) async {
-    final prayers = >[];
+    final prayers = [];
 
     for (final String name in _fivePrayerNames) {
       final TimeOfDay? time = times[name];
