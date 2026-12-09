@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.AssetFileDescriptor
@@ -27,10 +28,12 @@ class AdhanPlaybackService : Service() {
 
         const val EXTRA_PRAYER_NAME = "prayer_name"
         const val EXTRA_PRAYER_TIME = "prayer_time"
+        const val EXTRA_VOLUME = "volume"
 
         private const val CHANNEL_ID = "adhan_playback_channel"
         private const val NOTIFICATION_ID = 7301
         private const val DUPLICATE_GUARD_MS = 3000L
+        private const val VOLUMES_PREF_PREFIX = "flutter.azkari_adhan_volumes_v1_"
     }
 
     private var mediaPlayer: MediaPlayer? = null
@@ -56,10 +59,39 @@ class AdhanPlaybackService : Service() {
                     intent.getStringExtra(EXTRA_PRAYER_NAME) ?: "الصلاة"
                 val prayerTime =
                     intent.getStringExtra(EXTRA_PRAYER_TIME) ?: ""
-                startAdhan(prayerName, prayerTime)
+                val extraVol = if (intent.hasExtra(EXTRA_VOLUME)) {
+                    intent.getDoubleExtra(EXTRA_VOLUME, -1.0)
+                } else {
+                    -1.0
+                }
+                val resolvedVolume = resolveAdhanVolume(prayerName, extraVol)
+                startAdhan(prayerName, prayerTime, resolvedVolume)
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun resolveAdhanVolume(prayerName: String, extraVol: Double): Float {
+        if (extraVol in 0.0..1.0) {
+            return extraVol.toFloat()
+        }
+        try {
+            val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            val key = "$VOLUMES_PREF_PREFIX$prayerName"
+            val raw = prefs.all[key]
+            val saved = when (raw) {
+                is Double -> raw
+                is Float -> raw.toDouble()
+                is Number -> raw.toDouble()
+                is String -> raw.toDoubleOrNull()
+                else -> null
+            }
+            if (saved != null && saved in 0.0..1.0) {
+                return saved.toFloat()
+            }
+        } catch (_: Exception) {
+        }
+        return 0.85f
     }
 
     private fun openAdhanAssetDescriptor(): AssetFileDescriptor? {
@@ -80,7 +112,8 @@ class AdhanPlaybackService : Service() {
 
     private fun startAdhan(
         prayerName: String,
-        prayerTime: String
+        prayerTime: String,
+        volume: Float
     ) {
         val nowElapsed = SystemClock.elapsedRealtime()
         if (
@@ -125,6 +158,8 @@ class AdhanPlaybackService : Service() {
             return
         }
 
+        val safeVol = volume.coerceIn(0.0f, 1.0f)
+
         try {
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(
@@ -138,6 +173,7 @@ class AdhanPlaybackService : Service() {
                     descriptor.startOffset,
                     descriptor.length
                 )
+                setVolume(safeVol, safeVol)
                 setOnCompletionListener {
                     stopAdhan()
                 }
@@ -146,7 +182,12 @@ class AdhanPlaybackService : Service() {
                     true
                 }
                 prepare()
-                start()
+                setVolume(safeVol, safeVol)
+                if (safeVol > 0.0f) {
+                    start()
+                } else {
+                    stopAdhan()
+                }
             }
         } catch (_: Exception) {
             stopAdhan()
