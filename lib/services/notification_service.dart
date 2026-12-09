@@ -1857,14 +1857,38 @@ class NotificationService {
     bool updateActiveAlert = true,
   }) async {
     final WirdCountdownState current = await ensureWirdCountdownInitialized();
-    final int nextRemaining =
-        current.remainingCount > 0 ? current.remainingCount - 1 : 0;
+    WirdCountdownState updated;
 
-    final WirdCountdownState updated = current.copyWith(
-      title: 'ورد اليوم',
-      remainingCount: nextRemaining,
-      updatedAt: DateTime.now(),
-    );
+    if (current.remainingCount > 1) {
+      updated = current.copyWith(
+        title: 'ورد اليوم',
+        remainingCount: current.remainingCount - 1,
+        updatedAt: DateTime.now(),
+      );
+    } else {
+      final List<WirdItem> items = await _loadCombinedWirdList();
+      if (items.isNotEmpty) {
+        final int currentIdx = items.indexWhere((w) => w.id == current.itemId);
+        final int nextIdx =
+            currentIdx >= 0 ? (currentIdx + 1) % items.length : 0;
+        final WirdItem nextItem = items[nextIdx];
+        final int nextTarget = _safeInt(nextItem.targetCount, 100, 1, 10000);
+        updated = WirdCountdownState(
+          itemId: nextItem.id,
+          title: 'ورد اليوم',
+          text: nextItem.text,
+          remainingCount: nextTarget,
+          targetCount: nextTarget,
+          updatedAt: DateTime.now(),
+        );
+      } else {
+        updated = current.copyWith(
+          title: 'ورد اليوم',
+          remainingCount: 0,
+          updatedAt: DateTime.now(),
+        );
+      }
+    }
 
     await _persistAndPublishWirdState(updated, showCountdownNotif: false);
 
@@ -1954,6 +1978,10 @@ class NotificationService {
     _reappearTimer = Timer(Duration(minutes: minutes), () {
       unawaited(triggerWirdReminderAlert());
     });
+  }
+
+  static Future<void> laterWirdReminder({int minutes = 15}) async {
+    await snoozeWirdReminder(minutes: minutes);
   }
 
   static Future<void> showPeriodicDhikrAlertNow({
