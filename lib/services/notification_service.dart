@@ -943,7 +943,8 @@ class NotificationService {
             walk(element);
           }
         } else if (node is Map) {
-          for (final key in const ['text', 'dhikr', 'content', 'arabic', 'title']) {
+          for (final key
+              in const ['text', 'dhikr', 'content', 'arabic', 'title']) {
             if (node[key] is String) {
               addItem(node[key]);
             }
@@ -1820,7 +1821,7 @@ class NotificationService {
 
   static Future<void> _persistAndPublishWirdState(
     WirdCountdownState state, {
-    bool showCountdownNotif = true,
+    bool showCountdownNotif = false,
   }) async {
     final safeState = state.copyWith(title: 'ورد اليوم');
     final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -1985,7 +1986,7 @@ class NotificationService {
   }
 
   static Future<void> showPeriodicDhikrAlertNow({
-    bool showSystemNotif = true,
+    bool showSystemNotif = false,
   }) async {
     if (!_initialized) await init();
     await triggerPeriodicDhikrAlert();
@@ -2010,7 +2011,7 @@ class NotificationService {
     }
   }
 
-  static Future<void> showWirdAlertNow({bool showSystemNotif = true}) async {
+  static Future<void> showWirdAlertNow({bool showSystemNotif = false}) async {
     if (!_initialized) await init();
     final WirdCountdownState state = await ensureWirdCountdownInitialized();
     await triggerWirdReminderAlert(
@@ -2037,7 +2038,7 @@ class NotificationService {
   }
 
   static Future<void> showMorningAdhkarCircleAlertNow({
-    bool showSystemNotif = true,
+    bool showSystemNotif = false,
   }) async {
     if (!_initialized) await init();
     final String rotatedDhikr = await getNextMyNotificationDhikr();
@@ -2081,7 +2082,7 @@ class NotificationService {
   }
 
   static Future<void> showEveningAdhkarCircleAlertNow({
-    bool showSystemNotif = true,
+    bool showSystemNotif = false,
   }) async {
     if (!_initialized) await init();
     final String rotatedDhikr = await getNextMyNotificationDhikr();
@@ -2125,13 +2126,13 @@ class NotificationService {
   }
 
   static Future<void> showMorningAdhkarAlertNow({
-    bool showSystemNotif = true,
+    bool showSystemNotif = false,
   }) async {
     await showMorningAdhkarCircleAlertNow(showSystemNotif: showSystemNotif);
   }
 
   static Future<void> showEveningAdhkarAlertNow({
-    bool showSystemNotif = true,
+    bool showSystemNotif = false,
   }) async {
     await showEveningAdhkarCircleAlertNow(showSystemNotif: showSystemNotif);
   }
@@ -2144,24 +2145,6 @@ class NotificationService {
   }) async {
     if (!_initialized) await init();
     await triggerPeriodicDhikrAlert();
-
-    final String rotatedDhikr = await getNextMyNotificationDhikr();
-    const AndroidNotificationDetails details = AndroidNotificationDetails(
-      _periodicChannelId,
-      'الاشعارات',
-      channelDescription: 'اشعارات الاذكار',
-      importance: Importance.high,
-      priority: Priority.high,
-      autoCancel: true,
-    );
-
-    await _plugin.show(
-      id,
-      rotatedDhikr,
-      '',
-      const NotificationDetails(android: details),
-      payload: 'dismiss_route:$routeTarget',
-    );
   }
 
   static Future<void> showImmediateTestNotification({
