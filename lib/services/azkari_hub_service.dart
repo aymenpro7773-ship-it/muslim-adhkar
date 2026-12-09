@@ -540,7 +540,7 @@ class AzkariHubService {
   // إحصائيات اليوم
   // ==========================================
 
-  static Future> getTodayStats() async {
+  static Future getTodayStats() async {
     final DailyActivityRecord rec = await getTodayRecord();
 
     return <String, int>{
