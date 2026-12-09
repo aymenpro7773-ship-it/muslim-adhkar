@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/adhan_service.dart';
 import '../../services/azkari_hub_service.dart';
@@ -70,8 +71,11 @@ class TodayTab extends StatefulWidget {
 }
 
 class _TodayTabState extends State<TodayTab> {
+  static const String _hijriOffsetPrefKey = 'azkari_hijri_day_offset_v1';
+
   String _locationLabel = 'إب • توقيت اليوم';
   bool _isRefreshingPrayers = false;
+  int _hijriDayOffset = -1;
   Map<String, int> _liveStats = <String, int>{};
   StreamSubscription<dynamic>? _historySub;
 
@@ -184,6 +188,7 @@ class _TodayTabState extends State<TodayTab> {
   void initState() {
     super.initState();
     _liveStats = Map<String, int>.from(widget.stats);
+    _loadHijriOffset();
     _loadLiveStats();
     _historySub = AzkariHubService.historyStream.listen((_) {
       _loadLiveStats();
@@ -206,6 +211,36 @@ class _TodayTabState extends State<TodayTab> {
   void dispose() {
     _historySub?.cancel();
     super.dispose();
+  }
+
+  Future<void> _loadHijriOffset() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getInt(_hijriOffsetPrefKey);
+      if (saved != null && mounted) {
+        setState(() => _hijriDayOffset = saved.clamp(-2, 2));
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _cycleHijriOffset() async {
+    int nextOffset;
+    if (_hijriDayOffset == -1) {
+      nextOffset = 0;
+    } else if (_hijriDayOffset == 0) {
+      nextOffset = 1;
+    } else {
+      nextOffset = -1;
+    }
+
+    if (mounted) {
+      setState(() => _hijriDayOffset = nextOffset);
+    }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_hijriOffsetPrefKey, nextOffset);
+    } catch (_) {}
   }
 
   Future<void> _loadLiveStats() async {
@@ -252,7 +287,8 @@ class _TodayTabState extends State<TodayTab> {
     String prayerName,
     StateSetter setSheetState,
   ) async {
-    final current = _prayerTimes[prayerName] ?? const TimeOfDay(hour: 12, minute: 0);
+    final current =
+        _prayerTimes[prayerName] ?? const TimeOfDay(hour: 12, minute: 0);
     final picked = await showTimePicker(
       context: context,
       initialTime: current,
@@ -314,8 +350,9 @@ class _TodayTabState extends State<TodayTab> {
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
-                            fontSize:
-                                16.5 * widget.appFontScale * widget.largeTextScale,
+                            fontSize: 16.5 *
+                                widget.appFontScale *
+                                widget.largeTextScale,
                             color: textColor,
                           ),
                         ),
@@ -342,7 +379,8 @@ class _TodayTabState extends State<TodayTab> {
                       ),
                       child: ListTile(
                         dense: true,
-                        onTap: () => _pickSinglePrayerTime(entry.key, setSheetState),
+                        onTap: () =>
+                            _pickSinglePrayerTime(entry.key, setSheetState),
                         title: Text(
                           entry.key,
                           style: TextStyle(
@@ -973,7 +1011,7 @@ class _TodayTabState extends State<TodayTab> {
     final textColor = isDark ? AppColors.darkText : AppColors.lightText;
     final subColor = isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
-    final hijri = _toHijri(now);
+    final hijri = _toHijri(now.add(Duration(days: _hijriDayOffset)));
     final hijriFormatted = '${hijri.$3} ${hijri.$4} ${hijri.$1} هـ';
     final hijriEvent = _eventForHijriDay(hijri.$2, hijri.$3, hijri.$4);
 
@@ -1177,6 +1215,16 @@ class _TodayTabState extends State<TodayTab> {
                           color: textColor,
                         ),
                       ),
+                    ),
+                    IconButton(
+                      tooltip:
+                          'ضبط التاريخ الهجري (${_hijriDayOffset >= 0 ? '+$_hijriDayOffset' : '$_hijriDayOffset'} يوم)',
+                      icon: Icon(
+                        Icons.tune_rounded,
+                        color: gold,
+                        size: 20,
+                      ),
+                      onPressed: _cycleHijriOffset,
                     ),
                   ],
                 ),
@@ -1449,55 +1497,4 @@ class _TodayTabState extends State<TodayTab> {
                       primary,
                       cardColor,
                     ),
-                    icon: const Icon(Icons.menu_book_rounded),
-                    label: const Text('قراءة القصة كاملة'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildMiniStatCard({
-    required String label,
-    required int count,
-    required Color color,
-    required IconData icon,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.24)),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(height: 4),
-          Text(
-            '$count',
-            style: TextStyle(
-              fontFamily: widget.fontFamily,
-              fontWeight: FontWeight.bold,
-              fontSize: 15 * widget.appFontScale,
-              color: color,
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: widget.fontFamily,
-              fontWeight: FontWeight.w600,
-              fontSize: 11.5 * widget.appFontScale,
-              color: color.withOpacity(0.9),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+    
