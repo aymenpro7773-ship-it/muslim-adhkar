@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -71,9 +72,10 @@ class TodayTab extends StatefulWidget {
 class _TodayTabState extends State<TodayTab> {
   String _locationLabel = 'إب • توقيت اليوم';
   bool _isRefreshingPrayers = false;
+  Map<String, int> _liveStats = <String, int>{};
+  StreamSubscription<dynamic>? _historySub;
 
-  Map<String, TimeOfDay> _prayerTimes =
-      Map<String, TimeOfDay>.from(
+  Map<String, TimeOfDay> _prayerTimes = Map<String, TimeOfDay>.from(
     AzkariHubService.defaultPrayerTimesForToday(),
   );
 
@@ -181,7 +183,49 @@ class _TodayTabState extends State<TodayTab> {
   @override
   void initState() {
     super.initState();
+    _liveStats = Map<String, int>.from(widget.stats);
+    _loadLiveStats();
+    _historySub = AzkariHubService.historyStream.listen((_) {
+      _loadLiveStats();
+    });
     _loadPrayersAndLocation();
+  }
+
+  @override
+  void didUpdateWidget(covariant TodayTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.stats != oldWidget.stats) {
+      _liveStats = {
+        ..._liveStats,
+        ...widget.stats,
+      };
+    }
+  }
+
+  @override
+  void dispose() {
+    _historySub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadLiveStats() async {
+    try {
+      final fetched = await AzkariHubService.getStatsSummary();
+      final tasbihTotal = await AzkariHubService.getTasbihCount();
+      if (!mounted) return;
+      setState(() {
+        _liveStats = {
+          ..._liveStats,
+          ...widget.stats,
+          ...fetched,
+          'tasbihCount': tasbihTotal > (fetched['tasbihCount'] ?? 0)
+              ? tasbihTotal
+              : (fetched['tasbihCount'] ?? tasbihTotal),
+        };
+      });
+    } catch (_) {
+      // نبقي على الإحصائيات المتاحة في حال تعذر القراءة المباشرة
+    }
   }
 
   Future<void> _syncAdhanWithMap(Map<String, TimeOfDay> times) async {
@@ -189,6 +233,189 @@ class _TodayTabState extends State<TodayTab> {
         .map((e) => PrayerSlot(e.key, e.value))
         .toList(growable: false);
     await AdhanNotificationController.syncAndCheckPrayers(slots: slots);
+  }
+
+  Future<void> _applyManualPrayerTimes(
+    Map<String, TimeOfDay> updatedMap, {
+    String label = 'إب • تعديل يدوي',
+  }) async {
+    if (!mounted) return;
+    setState(() {
+      _prayerTimes = Map<String, TimeOfDay>.from(updatedMap);
+      _locationLabel = label;
+    });
+    await AzkariHubService.syncPrayerReminders(customTimes: updatedMap);
+    await _syncAdhanWithMap(updatedMap);
+  }
+
+  Future<void> _pickSinglePrayerTime(
+    String prayerName,
+    StateSetter setSheetState,
+  ) async {
+    final current = _prayerTimes[prayerName] ?? const TimeOfDay(hour: 12, minute: 0);
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: current,
+      helpText: 'تعديل وقت $prayerName',
+    );
+    if (picked == null) return;
+
+    final updated = Map<String, TimeOfDay>.from(_prayerTimes);
+    updated[prayerName] = picked;
+
+    setSheetState(() {
+      _prayerTimes = updated;
+    });
+    await _applyManualPrayerTimes(updated, label: 'إب • تعديل يدوي');
+  }
+
+  void _openManualPrayersSheet(
+    Color primary,
+    Color cardColor,
+    Color textColor,
+    Color subColor,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: cardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final entries = _prayerTimes.entries.toList();
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.withOpacity(0.35),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Icon(Icons.edit_calendar_rounded, color: primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'تعديل مواقيت الأذان يدوياً',
+                          style: TextStyle(
+                            fontFamily: widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize:
+                                16.5 * widget.appFontScale * widget.largeTextScale,
+                            color: textColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'اضغط على أي صلاة لتغيير وقتها يدوياً وحفظه مع جدولة الأذان.',
+                    style: TextStyle(
+                      fontFamily: widget.fontFamily,
+                      fontSize: 12.5 * widget.appFontScale,
+                      color: subColor,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  ...entries.map((entry) {
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      decoration: BoxDecoration(
+                        color: primary.withOpacity(0.07),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: primary.withOpacity(0.2)),
+                      ),
+                      child: ListTile(
+                        dense: true,
+                        onTap: () => _pickSinglePrayerTime(entry.key, setSheetState),
+                        title: Text(
+                          entry.key,
+                          style: TextStyle(
+                            fontFamily: widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14 * widget.appFontScale,
+                            color: textColor,
+                          ),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _formatTime(entry.value),
+                              style: TextStyle(
+                                fontFamily: widget.fontFamily,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13.5 * widget.appFontScale,
+                                color: primary,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(Icons.edit_rounded, size: 18, color: primary),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            Navigator.pop(ctx);
+                            await _loadPrayersAndLocation();
+                          },
+                          icon: const Icon(Icons.my_location_rounded, size: 18),
+                          label: Text(
+                            'حساب تلقائي',
+                            style: TextStyle(
+                              fontFamily: widget.fontFamily,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primary,
+                            foregroundColor: Colors.white,
+                          ),
+                          child: Text(
+                            'تم',
+                            style: TextStyle(
+                              fontFamily: widget.fontFamily,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _loadPrayersAndLocation() async {
@@ -200,12 +427,20 @@ class _TodayTabState extends State<TodayTab> {
     try {
       final saved = await AzkariHubService.loadPrayerTimes();
       if (mounted) {
-        setState(() => _prayerTimes = saved);
+        setState(() {
+          _prayerTimes = saved;
+          _locationLabel = 'إب • المواقيت المحفوظة';
+        });
       }
       await _syncAdhanWithMap(saved);
 
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) return;
+      if (!serviceEnabled) {
+        if (mounted) {
+          setState(() => _locationLabel = 'إب • GPS متوقف');
+        }
+        return;
+      }
 
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
@@ -214,6 +449,9 @@ class _TodayTabState extends State<TodayTab> {
 
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
+        if (mounted) {
+          setState(() => _locationLabel = 'إب • إذن الموقع غير مفعل');
+        }
         return;
       }
 
@@ -253,7 +491,6 @@ class _TodayTabState extends State<TodayTab> {
 
   double _degToRad(double deg) => deg * math.pi / 180.0;
   double _radToDeg(double rad) => rad * 180.0 / math.pi;
-  double _normalizeDeg(double deg) => ((deg % 360.0) + 360.0) % 360.0;
 
   TimeOfDay _hoursToTimeOfDay(double hours) {
     final norm = ((hours % 24.0) + 24.0) % 24.0;
@@ -287,11 +524,9 @@ class _TodayTabState extends State<TodayTab> {
     if (offsetMins != 0) {
       return offsetMins / 60.0;
     }
-    // إذا كان الجهاز مضبوطاً على UTC، نستخدم التوقيت الفلكي الأقرب لخط الطول
     return (lng / 15.0).roundToDouble();
   }
 
-  // حساب مواقيت الصلاة الفلكية بدقة خط العرض والطول والمنطقة الزمنية
   Map<String, TimeOfDay> _computePrayers(
     double lat,
     double lng, {
@@ -301,32 +536,26 @@ class _TodayTabState extends State<TodayTab> {
     final doy =
         targetDate.difference(DateTime(targetDate.year, 1, 1)).inDays + 1;
 
-    // زاوية السنة ومعادلة الزمن (Equation of Time)
     final b = _degToRad((360.0 / 365.0) * (doy - 81));
     final eqTimeMinutes = 9.87 * math.sin(2 * b) -
         7.53 * math.cos(b) -
         1.5 * math.sin(b);
 
-    // الميل الشمسي بالراديان
     final declDeg = 23.44 * math.sin(_degToRad((360.0 / 365.0) * (doy - 81)));
     final declRad = _degToRad(declDeg);
     final latRad = _degToRad(lat);
 
     final tzHours = _resolveTimezoneOffsetHours(targetDate, lng);
 
-    // الزوال الحقيقي (الظهر) بالساعات المحلية
     final dhuhr = 12.0 + tzHours - (lng / 15.0) - (eqTimeMinutes / 60.0);
 
-    // الشروق والغروب عند ارتفاع -0.833 درجة
     final haSunrise = _hourAngleForAltitude(latRad, declRad, -0.833);
     final sunrise = dhuhr - haSunrise;
     final sunset = dhuhr + haSunrise;
 
-    // الفجر عند زاوية -18.0 درجة
     final haFajr = _hourAngleForAltitude(latRad, declRad, -18.0);
     final fajr = dhuhr - haFajr;
 
-    // العصر (مذهب الجمهور: ظل الشيء = مثله + ظل الزوال)
     final zenithDistRad = (latRad - declRad).abs();
     final asrAltitudeRad = math.atan(1.0 / (1.0 + math.tan(zenithDistRad)));
     final haAsr = _hourAngleForAltitude(
@@ -336,7 +565,6 @@ class _TodayTabState extends State<TodayTab> {
     );
     final asr = dhuhr + haAsr;
 
-    // المغرب بعد الغروب بـ 2 دقيقة احتياطاً، والعشاء عند زاوية -17.0 درجة
     final maghrib = sunset + (2.0 / 60.0);
     final haIsha = _hourAngleForAltitude(latRad, declRad, -17.0);
     final isha = dhuhr + haIsha;
@@ -403,8 +631,7 @@ class _TodayTabState extends State<TodayTab> {
       'ذو الحجة',
     ];
 
-    final mName =
-        (hMonth >= 1 && hMonth <= 12) ? months[hMonth - 1] : '';
+    final mName = (hMonth >= 1 && hMonth <= 12) ? months[hMonth - 1] : '';
 
     return (hYear, hMonth, hDay, mName);
   }
@@ -451,23 +678,32 @@ class _TodayTabState extends State<TodayTab> {
 
   int _statValue(List<String> keys, {int fallback = 0}) {
     for (final k in keys) {
-      final val = widget.stats[k];
+      final val = _liveStats[k] ?? widget.stats[k];
       if (val != null && val > 0) return val;
     }
     for (final k in keys) {
-      final val = widget.stats[k];
+      final val = _liveStats[k] ?? widget.stats[k];
       if (val != null) return val;
     }
     return fallback;
   }
 
-  void _openStatsSheet(Color primary, Color gold, Color cardColor, Color textColor, Color subColor) {
-    final dhikrCount = _statValue(['adhkar', 'dhikr', 'totalAdhkar', 'total']);
-    final tasbihCount = _statValue(['tasbih', 'subhanallah']);
-    final istighfarCount = _statValue(['istighfar', 'astaghfirullah']);
-    final storiesCount = _statValue(['stories', 'storyRead']);
-    final wirdCount = _statValue(['wird', 'wirdCount']);
-    final totalAll = dhikrCount + tasbihCount + istighfarCount + wirdCount;
+  void _openStatsSheet(
+    Color primary,
+    Color gold,
+    Color cardColor,
+    Color textColor,
+    Color subColor,
+  ) {
+    _loadLiveStats();
+
+    final dhikrCount =
+        _statValue(['adhkarCompleted', 'adhkar', 'dhikr', 'totalAdhkar']);
+    final tasbihCount = _statValue(['tasbihCount', 'tasbih', 'subhanallah']);
+    final storiesCount = _statValue(['storiesRead', 'stories', 'storyRead']);
+    final wirdCount = _statValue(['wirdCompleted', 'wird', 'wirdCount']);
+    final activeDays = _statValue(['activeDays'], fallback: 1);
+    final totalAll = dhikrCount + tasbihCount + storiesCount + wirdCount;
 
     showModalBottomSheet<void>(
       context: context,
@@ -515,12 +751,13 @@ class _TodayTabState extends State<TodayTab> {
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
-                            fontSize: 17 * widget.appFontScale * widget.largeTextScale,
+                            fontSize:
+                                17 * widget.appFontScale * widget.largeTextScale,
                             color: textColor,
                           ),
                         ),
                         Text(
-                          'مجموع التفاعل اليومي: $totalAll',
+                          'مجموع التفاعل: $totalAll • أيام النشاط: $activeDays',
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontSize: 12.5 * widget.appFontScale,
@@ -536,7 +773,7 @@ class _TodayTabState extends State<TodayTab> {
               _buildStatRowTile(
                 icon: Icons.auto_awesome_rounded,
                 color: primary,
-                label: 'عدد الأذكار',
+                label: 'عدد الأذكار المكتملة',
                 value: dhikrCount,
                 textColor: textColor,
               ),
@@ -550,15 +787,15 @@ class _TodayTabState extends State<TodayTab> {
               _buildStatRowTile(
                 icon: Icons.spa_rounded,
                 color: const Color(0xFF0D9488),
-                label: 'الاستغفار',
-                value: istighfarCount,
+                label: 'الورد المكتمل',
+                value: wirdCount,
                 textColor: textColor,
               ),
               _buildStatRowTile(
                 icon: Icons.menu_book_rounded,
                 color: const Color(0xFF6366F1),
-                label: 'الورد والقصص المقروءة',
-                value: wirdCount + storiesCount,
+                label: 'القصص المقروءة',
+                value: storiesCount,
                 textColor: textColor,
               ),
               const SizedBox(height: 14),
@@ -648,6 +885,7 @@ class _TodayTabState extends State<TodayTab> {
     Color cardColor,
   ) async {
     await widget.onStoryRead();
+    await _loadLiveStats();
     if (!mounted) return;
 
     showModalBottomSheet<void>(
@@ -743,9 +981,12 @@ class _TodayTabState extends State<TodayTab> {
         const Duration(days: 1).inMilliseconds;
     final todayStory = _stories[dayIndex % _stories.length];
 
-    final dhikrCount = _statValue(['adhkar', 'dhikr', 'totalAdhkar', 'total']);
-    final tasbihCount = _statValue(['tasbih', 'subhanallah']);
-    final istighfarCount = _statValue(['istighfar', 'astaghfirullah']);
+    final dhikrCount =
+        _statValue(['adhkarCompleted', 'adhkar', 'dhikr', 'totalAdhkar']);
+    final tasbihCount = _statValue(['tasbihCount', 'tasbih', 'subhanallah']);
+    final wirdAndStoriesCount =
+        _statValue(['wirdCompleted', 'wird', 'wirdCount']) +
+            _statValue(['storiesRead', 'stories', 'storyRead']);
 
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -823,10 +1064,7 @@ class _TodayTabState extends State<TodayTab> {
             ],
           ),
         ),
-
         const SizedBox(height: 12),
-
-        // نافذة إحصائيات الذكر والتسبيح والاستغفار
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -879,7 +1117,7 @@ class _TodayTabState extends State<TodayTab> {
                   children: [
                     Expanded(
                       child: _buildMiniStatCard(
-                        label: 'الذكر',
+                        label: 'الأذكار',
                         count: dhikrCount,
                         color: primary,
                         icon: Icons.auto_awesome_rounded,
@@ -897,10 +1135,10 @@ class _TodayTabState extends State<TodayTab> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: _buildMiniStatCard(
-                        label: 'استغفار',
-                        count: istighfarCount,
+                        label: 'ورد وقصص',
+                        count: wirdAndStoriesCount,
                         color: const Color(0xFF0D9488),
-                        icon: Icons.spa_rounded,
+                        icon: Icons.menu_book_rounded,
                       ),
                     ),
                   ],
@@ -909,9 +1147,7 @@ class _TodayTabState extends State<TodayTab> {
             ),
           ),
         ),
-
         const SizedBox(height: 12),
-
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -978,9 +1214,7 @@ class _TodayTabState extends State<TodayTab> {
             ),
           ),
         ),
-
         const SizedBox(height: 12),
-
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -1004,11 +1238,25 @@ class _TodayTabState extends State<TodayTab> {
                         style: TextStyle(
                           fontFamily: widget.fontFamily,
                           fontWeight: FontWeight.bold,
-                          fontSize: 14.5 *
+                          fontSize: 14 *
                               widget.appFontScale *
                               widget.largeTextScale,
                           color: textColor,
                         ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'تعديل يدوي',
+                      icon: Icon(
+                        Icons.edit_rounded,
+                        color: gold,
+                        size: 20,
+                      ),
+                      onPressed: () => _openManualPrayersSheet(
+                        primary,
+                        cardColor,
+                        textColor,
+                        subColor,
                       ),
                     ),
                     IconButton(
@@ -1026,7 +1274,8 @@ class _TodayTabState extends State<TodayTab> {
                               Icons.refresh_rounded,
                               color: primary,
                             ),
-                      onPressed: _isRefreshingPrayers ? null : _loadPrayersAndLocation,
+                      onPressed:
+                          _isRefreshingPrayers ? null : _loadPrayersAndLocation,
                     ),
                   ],
                 ),
@@ -1035,40 +1284,49 @@ class _TodayTabState extends State<TodayTab> {
                   spacing: 8,
                   runSpacing: 8,
                   children: _prayerTimes.entries.map((entry) {
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => _openManualPrayersSheet(
+                        primary,
+                        cardColor,
+                        textColor,
+                        subColor,
                       ),
-                      decoration: BoxDecoration(
-                        color: primary.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: primary.withOpacity(0.22),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
                         ),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            entry.key,
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12.5 * widget.appFontScale,
-                              color: primary,
-                            ),
+                        decoration: BoxDecoration(
+                          color: primary.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: primary.withOpacity(0.22),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _formatTime(entry.value),
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
-                              fontSize: 12.5 * widget.appFontScale,
-                              color: textColor,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              entry.key,
+                              style: TextStyle(
+                                fontFamily: widget.fontFamily,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12.5 * widget.appFontScale,
+                                color: primary,
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 2),
+                            Text(
+                              _formatTime(entry.value),
+                              style: TextStyle(
+                                fontFamily: widget.fontFamily,
+                                fontSize: 12.5 * widget.appFontScale,
+                                color: textColor,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   }).toList(),
@@ -1077,9 +1335,7 @@ class _TodayTabState extends State<TodayTab> {
             ),
           ),
         ),
-
         const SizedBox(height: 12),
-
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
@@ -1102,7 +1358,8 @@ class _TodayTabState extends State<TodayTab> {
                       style: TextStyle(
                         fontFamily: widget.fontFamily,
                         fontWeight: FontWeight.bold,
-                        fontSize: 15 * widget.appFontScale * widget.largeTextScale,
+                        fontSize:
+                            15 * widget.appFontScale * widget.largeTextScale,
                         color: textColor,
                       ),
                     ),
@@ -1133,9 +1390,7 @@ class _TodayTabState extends State<TodayTab> {
             ),
           ),
         ),
-
         const SizedBox(height: 12),
-
         Card(
           color: cardColor,
           shape: RoundedRectangleBorder(
