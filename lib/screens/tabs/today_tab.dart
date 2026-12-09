@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/adhan_service.dart';
 import '../../services/azkari_hub_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/hijri_date_helper.dart';
 
 class TodayHijriEvent {
   final int hijriMonth;
@@ -71,7 +72,6 @@ class TodayTab extends StatefulWidget {
 }
 
 class _TodayTabState extends State<TodayTab> {
-  static const String _hijriOffsetPrefKey = 'azkari_hijri_day_offset_v1';
   static const String _adhanVolumesPrefKey = 'azkari_adhan_volumes_v1';
 
   static const List<String> _adhanPrayers = [
@@ -84,7 +84,7 @@ class _TodayTabState extends State<TodayTab> {
 
   String _locationLabel = 'إب • توقيت اليوم';
   bool _isRefreshingPrayers = false;
-  int _hijriDayOffset = -1;
+  int _hijriDayOffset = 0;
   Map<String, int> _liveStats = <String, int>{};
   StreamSubscription<dynamic>? _historySub;
 
@@ -236,7 +236,8 @@ class _TodayTabState extends State<TodayTab> {
       final rawTotal = await AzkariHubService.getTasbihCount();
       final int tasbihTotal = rawTotal is int ? rawTotal : 0;
       if (!mounted) return;
-      final current = _liveStats['tasbihCount'] ?? widget.stats['tasbihCount'] ?? 0;
+      final current =
+          _liveStats['tasbihCount'] ?? widget.stats['tasbihCount'] ?? 0;
       setState(() {
         _liveStats = {
           ..._liveStats,
@@ -296,33 +297,26 @@ class _TodayTabState extends State<TodayTab> {
   }
 
   Future<void> _loadHijriOffset() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getInt(_hijriOffsetPrefKey);
-      if (saved != null && mounted) {
-        setState(() => _hijriDayOffset = saved.clamp(-2, 2));
-      }
-    } catch (_) {}
+    final saved = await HijriDateHelper.loadSavedOffset();
+    if (mounted) {
+      setState(() => _hijriDayOffset = saved);
+    }
   }
 
   Future<void> _cycleHijriOffset() async {
     int nextOffset;
-    if (_hijriDayOffset == -1) {
-      nextOffset = 0;
-    } else if (_hijriDayOffset == 0) {
+    if (_hijriDayOffset == 0) {
       nextOffset = 1;
-    } else {
+    } else if (_hijriDayOffset == 1) {
       nextOffset = -1;
+    } else {
+      nextOffset = 0;
     }
 
+    final saved = await HijriDateHelper.saveOffset(nextOffset);
     if (mounted) {
-      setState(() => _hijriDayOffset = nextOffset);
+      setState(() => _hijriDayOffset = saved);
     }
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(_hijriOffsetPrefKey, nextOffset);
-    } catch (_) {}
   }
 
   Future<void> _syncAdhanWithMap(Map<String, TimeOfDay> times) async {
@@ -736,63 +730,6 @@ class _TodayTabState extends State<TodayTab> {
     };
   }
 
-  (int year, int month, int day, String monthName) _toHijri(
-    DateTime date,
-  ) {
-    final d = DateUtils.dateOnly(date);
-
-    final a = ((14 - d.month) / 12).floor();
-    final y = d.year + 4800 - a;
-    final m = d.month + 12 * a - 3;
-
-    final jd = d.day +
-        ((153 * m + 2) / 5).floor() +
-        365 * y +
-        (y / 4).floor() -
-        (y / 100).floor() +
-        (y / 400).floor() -
-        32045;
-
-    final l = jd - 1948440 + 10632;
-    final n = ((l - 1) / 10631).floor();
-    final remL = l - 10631 * n + 354;
-
-    final j = (((10985 - remL) / 5316).floor()) *
-            (((50 * remL) / 17719).floor()) +
-        ((remL / 5670).floor()) *
-            (((43 * remL) / 15238).floor());
-
-    final nextL = remL -
-        (((30 - j) / 15).floor()) *
-            (((17719 * j) / 50).floor()) -
-        ((j / 16).floor()) *
-            (((15238 * j) / 43).floor()) +
-        29;
-
-    final hMonth = ((24 * nextL) / 709).floor();
-    final hDay = nextL - ((709 * hMonth) / 24).floor();
-    final hYear = 30 * n + j - 30;
-
-    const months = [
-      'محرم',
-      'صفر',
-      'ربيع الأول',
-      'ربيع الآخر',
-      'جمادى الأولى',
-      'جمادى الآخرة',
-      'رجب',
-      'شعبان',
-      'رمضان',
-      'شوال',
-      'ذو القعدة',
-      'ذو الحجة',
-    ];
-
-    final mName = (hMonth >= 1 && hMonth <= 12) ? months[hMonth - 1] : '';
-
-    return (hYear, hMonth, hDay, mName);
-  }
-
   TodayHijriEvent _eventForHijriDay(
     int month,
     int day,
@@ -1130,9 +1067,16 @@ class _TodayTabState extends State<TodayTab> {
     final textColor = isDark ? AppColors.darkText : AppColors.lightText;
     final subColor = isDark ? AppColors.darkSubtext : AppColors.lightSubtext;
 
-    final hijri = _toHijri(now.add(Duration(days: _hijriDayOffset)));
-    final hijriFormatted = '${hijri.$3} ${hijri.$4} ${hijri.$1} هـ';
-    final hijriEvent = _eventForHijriDay(hijri.$2, hijri.$3, hijri.$4);
+    final hijriInfo = HijriDateHelper.computeForDate(
+      gregorianDate: now,
+      dayOffset: _hijriDayOffset,
+    );
+    final hijriFormatted = hijriInfo.fullArabic;
+    final hijriEvent = _eventForHijriDay(
+      hijriInfo.month,
+      hijriInfo.day,
+      hijriInfo.monthName,
+    );
 
     final dayIndex = DateUtils.dateOnly(now).millisecondsSinceEpoch ~/
         const Duration(days: 1).inMilliseconds;
@@ -1349,7 +1293,7 @@ class _TodayTabState extends State<TodayTab> {
                 ),
                 const Divider(height: 18),
                 Text(
-                  'في مثل هذا التاريخ الهجري (${hijri.$3} ${hijri.$4}):',
+                  'في مثل هذا التاريخ الهجري (${hijriInfo.day} ${hijriInfo.monthName}):',
                   style: TextStyle(
                     fontFamily: widget.fontFamily,
                     fontWeight: FontWeight.bold,
