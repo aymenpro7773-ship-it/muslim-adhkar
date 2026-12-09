@@ -44,12 +44,40 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             !Settings.canDrawOverlays(context)
         ) return
 
-        val body = (intent.getStringExtra("body") ?: "").trim()
+        // إيقاف أي بطاقة كبيرة قديمة من DhikrOverlayService قبل عرض الإشعار الصغير
+        try {
+            val stopServiceIntent = Intent(context, DhikrOverlayService::class.java).apply {
+                action = DhikrOverlayService.ACTION_HIDE
+            }
+            context.startService(stopServiceIntent)
+        } catch (_: Exception) {
+        }
+
+        val rawBody = (intent.getStringExtra("body") ?: "").trim()
+        val rawTitle = (intent.getStringExtra("title") ?: "").trim()
+        val body = if (rawBody.isNotEmpty()) rawBody else rawTitle
         if (body.isEmpty()) return
 
-        val rawScale = intent.getFloatExtra("sizeScale", 1.0f)
+        val extras = intent.extras
+        val rawScale = when {
+            extras == null -> 1.0f
+            extras.containsKey("sizeScale") -> when (val v = extras.get("sizeScale")) {
+                is Float -> v
+                is Double -> v.toFloat()
+                is Int -> v.toFloat()
+                else -> 1.0f
+            }
+            extras.containsKey("scale") -> when (val v = extras.get("scale")) {
+                is Double -> v.toFloat()
+                is Float -> v
+                is Int -> v.toFloat()
+                else -> 1.0f
+            }
+            else -> 1.0f
+        }
+
         val normalizedScale = if (rawScale > 3.0f) rawScale / 100f else rawScale
-        val sizeScale = normalizedScale.coerceIn(0.65f, 1.5f)
+        val sizeScale = normalizedScale.coerceIn(0.65f, 1.35f)
 
         val shapeIndex = intent.getIntExtra("shapeIndex", 0)
         val placement = intent.getStringExtra("placement") ?: "أعلى الشاشة"
@@ -162,10 +190,10 @@ class DhikrOverlayReceiver : BroadcastReceiver() {
             body.length <= 140 -> 0.88f
             else -> 0.78f
         }
-        val dynamicTextSize = (15.5f * sizeScale * lengthFactor).coerceIn(12.5f, 24f)
+        val dynamicTextSize = (15.0f * sizeScale * lengthFactor).coerceIn(12.0f, 22f)
 
-        val padH = ((18f + (body.length.coerceAtMost(120) / 120f) * 10f) * sizeScale * density).toInt()
-        val padV = ((10f + (body.length.coerceAtMost(120) / 120f) * 6f) * sizeScale * density).toInt()
+        val padH = ((16f + (body.length.coerceAtMost(120) / 120f) * 8f) * sizeScale * density).toInt()
+        val padV = ((9f + (body.length.coerceAtMost(120) / 120f) * 5f) * sizeScale * density).toInt()
         val maxCardWidth = (screenWidthPx * 0.88f).toInt()
 
         val card = LinearLayout(appContext).apply {
