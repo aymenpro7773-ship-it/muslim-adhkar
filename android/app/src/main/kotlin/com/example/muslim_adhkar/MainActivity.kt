@@ -33,6 +33,8 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "showCompactNotification",
+                "showSmallNotification",
                 "showPrimaryNotification",
                 "showFloatingDhikr",
                 "showAdhanOverlay",
@@ -48,12 +50,24 @@ class MainActivity : FlutterActivity() {
                         return@setMethodCallHandler
                     }
 
+                    val enrichedArgs = if (
+                        call.method == "showCompactNotification" ||
+                        call.method == "showSmallNotification"
+                    ) {
+                        args.toMutableMap().apply {
+                            putIfAbsent("isCompact", true)
+                            putIfAbsent("style", "compact")
+                        }
+                    } else {
+                        args
+                    }
+
                     if (!hasOverlayPermission()) {
-                        pendingOverlay = args
+                        pendingOverlay = enrichedArgs
                         requestDrawOverlayPermission()
                         result.success(false)
                     } else {
-                        showFloatingService(args)
+                        dispatchOverlay(enrichedArgs)
                         result.success(true)
                     }
                 }
@@ -64,6 +78,7 @@ class MainActivity : FlutterActivity() {
                 "hideAdhanOverlay",
                 "hideFloatingAdhan" -> {
                     hideFloatingService()
+                    DhikrOverlayReceiver.hideOverlay()
                     pendingOverlay = null
                     result.success(true)
                 }
@@ -82,6 +97,8 @@ class MainActivity : FlutterActivity() {
                         call.argument<String>("prayerName") ?: "الصلاة"
                     val prayerTime =
                         call.argument<String>("prayerTime") ?: ""
+                    val volume = (call.argument<Number>("volume")?.toDouble() ?: 0.85)
+                        .coerceIn(0.0, 1.0)
 
                     val intent = Intent(
                         this,
@@ -90,6 +107,7 @@ class MainActivity : FlutterActivity() {
                         action = AdhanPlaybackService.ACTION_PLAY
                         putExtra(AdhanPlaybackService.EXTRA_PRAYER_NAME, prayerName)
                         putExtra(AdhanPlaybackService.EXTRA_PRAYER_TIME, prayerTime)
+                        putExtra("volume", volume)
                     }
 
                     try {
@@ -209,6 +227,70 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun isCompactRequest(args: Map<*, *>): Boolean {
+        if (args["isCompact"] == true ||
+            args["compact"] == true ||
+            args["smallNotification"] == true
+        ) {
+            return true
+        }
+        val style = args["style"]?.toString()?.lowercase()
+            ?: args["mode"]?.toString()?.lowercase()
+            ?: args["notificationStyle"]?.toString()?.lowercase()
+            ?: ""
+        return style == "compact" || style == "small" || style == "صغير"
+    }
+
+    private fun dispatchOverlay(args: Map<*, *>) {
+        if (isCompactRequest(args)) {
+            showCompactReceiver(args)
+        } else {
+            showFloatingService(args)
+        }
+    }
+
+    private fun showCompactReceiver(args: Map<*, *>) {
+        val colorName = args["colorName"]?.toString() ?: "فيروزي"
+        val palette = resolveColorsFromName(colorName)
+        val rawScale = (args["sizeScale"] as? Number)?.toFloat()
+            ?: (args["scale"] as? Number)?.toFloat()
+            ?: 1.0f
+
+        val intent = Intent(this, DhikrOverlayReceiver::class.java).apply {
+            putExtra("title", args["title"]?.toString() ?: "ذكر الله")
+            putExtra("body", args["body"]?.toString() ?: "")
+            putExtra("shapeIndex", (args["shapeIndex"] as? Number)?.toInt() ?: 0)
+            putExtra("placement", args["placement"]?.toString() ?: "أعلى الشاشة")
+            putExtra("colorName", colorName)
+            putExtra("sizeScale", rawScale)
+            putExtra("scale", rawScale.toDouble())
+            putExtra(
+                "decoration",
+                (args["decoration"] as? Boolean)
+                    ?: (args["showOrnaments"] as? Boolean)
+                    ?: true
+            )
+            putExtra(
+                "durationSeconds",
+                (args["durationSeconds"] as? Number)?.toInt() ?: 12
+            )
+            putExtra(
+                "surfaceColor",
+                (args["surfaceColor"] as? Number)?.toInt() ?: palette[1]
+            )
+            putExtra(
+                "borderColor",
+                (args["borderColor"] as? Number)?.toInt() ?: palette[2]
+            )
+            putExtra(
+                "textColor",
+                (args["textColor"] as? Number)?.toInt() ?: palette[3]
+            )
+        }
+
+        sendBroadcast(intent)
+    }
+
     private fun showFloatingService(args: Map<*, *>) {
         val colorName = args["colorName"]?.toString() ?: "ذهبي"
         val palette = resolveColorsFromName(colorName)
@@ -270,7 +352,7 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         if (hasOverlayPermission()) {
             pendingOverlay?.let {
-                showFloatingService(it)
+                dispatchOverlay(it)
                 pendingOverlay = null
             }
         }
