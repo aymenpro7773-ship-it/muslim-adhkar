@@ -122,7 +122,6 @@ class AdhkarBundleRepository {
   static List<DhikrRecord> buildDefaultBundle() {
     final List<DhikrRecord> all = [];
 
-    // 1. أذكاري
     for (final item in notif_data.myNotificationAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -135,7 +134,6 @@ class AdhkarBundleRepository {
       ));
     }
 
-    // 2. أذكار الصباح
     for (final item in morning_data.morningAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -148,7 +146,6 @@ class AdhkarBundleRepository {
       ));
     }
 
-    // 3. أذكار المساء
     for (final item in evening_data.eveningAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -161,7 +158,6 @@ class AdhkarBundleRepository {
       ));
     }
 
-    // 4. أذكار بعد الصلاة
     for (final item in after_prayer_data.afterPrayerAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -174,7 +170,6 @@ class AdhkarBundleRepository {
       ));
     }
 
-    // 5. الرقية الشرعية
     for (final item in ruqyah_data.ruqyahAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -187,7 +182,6 @@ class AdhkarBundleRepository {
       ));
     }
 
-    // 6. الكهف والجمعة
     for (final item in kahf_data.kahfFridayAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -200,7 +194,6 @@ class AdhkarBundleRepository {
       ));
     }
 
-    // 7. الاستخارة
     for (final item in istikhara_data.istikharaAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -213,7 +206,6 @@ class AdhkarBundleRepository {
       ));
     }
 
-    // 8. دعاء السفر
     for (final item in travel_data.travelAdhkarList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -226,7 +218,6 @@ class AdhkarBundleRepository {
       ));
     }
 
-    // 9. أدعية مأثورة
     for (final item in maathura_data.maathuraSupplicationsList) {
       all.add(DhikrRecord(
         id: item.id,
@@ -239,7 +230,6 @@ class AdhkarBundleRepository {
       ));
     }
 
-    // 10. الورد
     for (final seed in _defaultWirdSeeds) {
       all.add(DhikrRecord(
         id: seed['id'] as String,
