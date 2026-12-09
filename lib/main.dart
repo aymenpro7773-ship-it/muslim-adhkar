@@ -115,13 +115,6 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
                 alert: alert,
                 config: _config,
                 onDismiss: NotificationService.dismissCurrentAlert,
-                onLater: alert.allowLater
-                    ? () async {
-                        await NotificationService.snoozeWirdReminder(
-                          minutes: 15,
-                        );
-                      }
-                    : null,
                 onTapDecrementWird: alert.remainingWird != null
                     ? () async {
                         await NotificationService.decrementWirdOnTap(
@@ -130,16 +123,6 @@ class _MuslimAdhkarAppState extends State<MuslimAdhkarApp> {
                         );
                       }
                     : null,
-                onOpenTarget: () {
-                  final target = alert.routeTarget;
-                  NotificationService.dismissCurrentAlert();
-                  if (target == '/settings') {
-                    appNavigatorKey.currentState?.pushNamed('/settings');
-                  } else {
-                    appNavigatorKey.currentState
-                        ?.pushNamedAndRemoveUntil('/', (route) => false);
-                  }
-                },
               ),
           ],
         );
@@ -152,18 +135,14 @@ class StyledDhikrOverlayBanner extends StatelessWidget {
   final ActiveDhikrAlert alert;
   final AzkariSettingsConfig config;
   final VoidCallback onDismiss;
-  final Future<void> Function()? onLater;
   final Future<void> Function()? onTapDecrementWird;
-  final VoidCallback onOpenTarget;
 
   const StyledDhikrOverlayBanner({
     super.key,
     required this.alert,
     required this.config,
     required this.onDismiss,
-    this.onLater,
     this.onTapDecrementWird,
-    required this.onOpenTarget,
   });
 
   Alignment _resolveAlignment() {
@@ -212,27 +191,29 @@ class StyledDhikrOverlayBanner extends StatelessWidget {
     final palette = NotificationPalette.fromConfig(config);
     final scale = config.effectiveScale;
 
-    double maxWidth = 420;
-    double padding = 14;
+    double maxWidth = 380;
+    double padding = 12;
     if (config.cardSize == OverlayCardSize.compact) {
-      maxWidth = 340;
-      padding = 11;
+      maxWidth = 300;
+      padding = 9;
     } else if (config.cardSize == OverlayCardSize.large) {
-      maxWidth = 480;
-      padding = 18;
+      maxWidth = 440;
+      padding = 15;
     }
+
+    final bool hasHeaderTitle = alert.title.trim().isNotEmpty;
 
     return SafeArea(
       child: Align(
         alignment: _resolveAlignment(),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(10),
           child: Directionality(
             textDirection: TextDirection.rtl,
             child: Material(
-              elevation: 10,
+              elevation: 8,
               color: Colors.transparent,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(18),
               child: Container(
                 constraints: BoxConstraints(maxWidth: maxWidth * scale),
                 padding: EdgeInsets.all(padding * scale),
@@ -242,16 +223,16 @@ class StyledDhikrOverlayBanner extends StatelessWidget {
                     begin: Alignment.topRight,
                     end: Alignment.bottomLeft,
                   ),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(18),
                   border: Border.all(
                     color: palette.borderColor,
-                    width: config.showOrnaments ? 2.0 : 1.2,
+                    width: config.showOrnaments ? 1.8 : 1.2,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: palette.primaryColor.withOpacity(0.18),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
+                      color: palette.primaryColor.withOpacity(0.16),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
                     ),
                   ],
                 ),
@@ -262,8 +243,8 @@ class StyledDhikrOverlayBanner extends StatelessWidget {
                     Row(
                       children: [
                         Container(
-                          width: 34 * scale,
-                          height: 34 * scale,
+                          width: 28 * scale,
+                          height: 28 * scale,
                           decoration: BoxDecoration(
                             color: palette.badgeBg,
                             shape: BoxShape.circle,
@@ -271,38 +252,57 @@ class StyledDhikrOverlayBanner extends StatelessWidget {
                           child: Icon(
                             _resolveIcon(),
                             color: palette.primaryColor,
-                            size: 18 * scale,
+                            size: 16 * scale,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            alert.title,
-                            style: TextStyle(
-                              fontFamily: config.fontFamily,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13.5 * scale * config.appFontScale,
-                              color: palette.primaryColor,
-                            ),
-                          ),
-                        ),
-                        if (config.showOrnaments)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                        if (hasHeaderTitle) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
                             child: Text(
-                              palette.ornamentGlyph,
+                              alert.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: palette.secondaryColor,
-                                fontSize: 11 * scale,
+                                fontFamily: config.fontFamily,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12.5 * scale * config.appFontScale,
+                                color: palette.primaryColor,
                               ),
                             ),
                           ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          onPressed: onDismiss,
-                          icon: Icon(
-                            Icons.close_rounded,
-                            color: palette.mutedTextColor,
+                        ] else
+                          const Spacer(),
+                        if (alert.remainingWird != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.badgeBg,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${alert.remainingWird}',
+                              style: TextStyle(
+                                fontFamily: config.fontFamily,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12 * scale,
+                                color: palette.badgeText,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 4),
+                        InkWell(
+                          onTap: onDismiss,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 17 * scale,
+                              color: palette.mutedTextColor,
+                            ),
                           ),
                         ),
                       ],
@@ -317,51 +317,12 @@ class StyledDhikrOverlayBanner extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: config.fontFamily,
-                          fontSize: 16 * scale * config.appFontScale,
-                          height: 1.55,
+                          fontSize: 15 * scale * config.appFontScale,
+                          height: 1.5,
                           fontWeight: FontWeight.w600,
                           color: palette.textColor,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      alignment: WrapAlignment.end,
-                      children: [
-                        if (onTapDecrementWird != null)
-                          OutlinedButton.icon(
-                            onPressed: () => onTapDecrementWird!(),
-                            icon: const Icon(Icons.exposure_minus_1_rounded,
-                                size: 17),
-                            label: Text(
-                              'تسبيح (${alert.remainingWird ?? 0})',
-                              style: TextStyle(fontFamily: config.fontFamily),
-                            ),
-                          ),
-                        if (onLater != null)
-                          TextButton.icon(
-                            onPressed: () => onLater!(),
-                            icon: const Icon(Icons.snooze_rounded, size: 17),
-                            label: Text(
-                              'لاحقاً',
-                              style: TextStyle(fontFamily: config.fontFamily),
-                            ),
-                          ),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: palette.primaryColor,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: onOpenTarget,
-                          icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                          label: Text(
-                            'فتح',
-                            style: TextStyle(fontFamily: config.fontFamily),
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ),
