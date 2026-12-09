@@ -73,6 +73,7 @@ class TodayTab extends StatefulWidget {
 
 class _TodayTabState extends State<TodayTab> {
   static const String _adhanVolumesPrefKey = 'azkari_adhan_volumes_v1';
+  static const String _manualPrayersModeKey = 'azkari_manual_prayers_mode_v1';
 
   static const List<String> _adhanPrayers = [
     'الفجر',
@@ -84,6 +85,7 @@ class _TodayTabState extends State<TodayTab> {
 
   String _locationLabel = 'إب • توقيت اليوم';
   bool _isRefreshingPrayers = false;
+  bool _isManualPrayerMode = false;
   int _hijriDayOffset = 0;
   Map<String, int> _liveStats = <String, int>{};
   StreamSubscription<dynamic>? _historySub;
@@ -211,7 +213,7 @@ class _TodayTabState extends State<TodayTab> {
     _historySub = AzkariHubService.historyStream.listen((_) {
       _refreshTasbihFromHub();
     });
-    _loadPrayersAndLocation();
+    _loadPrayersAndLocation(forceAutoCompute: false);
   }
 
   @override
@@ -319,6 +321,16 @@ class _TodayTabState extends State<TodayTab> {
     }
   }
 
+  Future<void> _setManualPrayerMode(bool manual) async {
+    if (mounted) {
+      setState(() => _isManualPrayerMode = manual);
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_manualPrayersModeKey, manual);
+    } catch (_) {}
+  }
+
   Future<void> _syncAdhanWithMap(Map<String, TimeOfDay> times) async {
     final slots = times.entries
         .map((e) => PrayerSlot(e.key, e.value))
@@ -330,6 +342,7 @@ class _TodayTabState extends State<TodayTab> {
     Map<String, TimeOfDay> updatedMap, {
     String label = 'إب • تعديل يدوي',
   }) async {
+    await _setManualPrayerMode(true);
     if (!mounted) return;
     setState(() {
       _prayerTimes = Map<String, TimeOfDay>.from(updatedMap);
@@ -527,7 +540,9 @@ class _TodayTabState extends State<TodayTab> {
                           child: OutlinedButton.icon(
                             onPressed: () async {
                               Navigator.pop(ctx);
-                              await _loadPrayersAndLocation();
+                              await _loadPrayersAndLocation(
+                                forceAutoCompute: true,
+                              );
                             },
                             icon:
                                 const Icon(Icons.my_location_rounded, size: 18),
@@ -569,21 +584,31 @@ class _TodayTabState extends State<TodayTab> {
     );
   }
 
-  Future<void> _loadPrayersAndLocation() async {
+  Future<void> _loadPrayersAndLocation({bool forceAutoCompute = true}) async {
     if (_isRefreshingPrayers) return;
     if (mounted) {
       setState(() => _isRefreshingPrayers = true);
     }
 
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final bool wasManual =
+          prefs.getBool(_manualPrayersModeKey) ?? _isManualPrayerMode;
+
       final saved = await AzkariHubService.loadPrayerTimes();
       if (mounted) {
         setState(() {
           _prayerTimes = saved;
-          _locationLabel = 'إب • المواقيت المحفوظة';
+          _isManualPrayerMode = wasManual;
+          _locationLabel =
+              wasManual ? 'إب • تعديل يدوي' : 'إب • المواقيت المحفوظة';
         });
       }
       await _syncAdhanWithMap(saved);
+
+      if (wasManual && !forceAutoCompute) {
+        return;
+      }
 
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
@@ -620,6 +645,7 @@ class _TodayTabState extends State<TodayTab> {
         pos.longitude,
       );
 
+      await _setManualPrayerMode(false);
       await AzkariHubService.syncPrayerReminders(
         customTimes: computed,
       );
@@ -1385,8 +1411,11 @@ class _TodayTabState extends State<TodayTab> {
                               Icons.refresh_rounded,
                               color: primary,
                             ),
-                      onPressed:
-                          _isRefreshingPrayers ? null : _loadPrayersAndLocation,
+                      onPressed: _isRefreshingPrayers
+                          ? null
+                          : () => _loadPrayersAndLocation(
+                                forceAutoCompute: true,
+                              ),
                     ),
                   ],
                 ),
