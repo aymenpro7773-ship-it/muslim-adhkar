@@ -72,12 +72,29 @@ class TodayTab extends StatefulWidget {
 
 class _TodayTabState extends State<TodayTab> {
   static const String _hijriOffsetPrefKey = 'azkari_hijri_day_offset_v1';
+  static const String _adhanVolumesPrefKey = 'azkari_adhan_volumes_v1';
+
+  static const List<String> _adhanPrayers = [
+    'الفجر',
+    'الظهر',
+    'العصر',
+    'المغرب',
+    'العشاء',
+  ];
 
   String _locationLabel = 'إب • توقيت اليوم';
   bool _isRefreshingPrayers = false;
   int _hijriDayOffset = -1;
   Map<String, int> _liveStats = <String, int>{};
   StreamSubscription<dynamic>? _historySub;
+
+  Map<String, double> _adhanVolumes = {
+    'الفجر': 0.75,
+    'الظهر': 0.85,
+    'العصر': 0.85,
+    'المغرب': 0.90,
+    'العشاء': 0.85,
+  };
 
   Map<String, TimeOfDay> _prayerTimes = Map<String, TimeOfDay>.from(
     AzkariHubService.defaultPrayerTimesForToday(),
@@ -189,9 +206,10 @@ class _TodayTabState extends State<TodayTab> {
     super.initState();
     _liveStats = Map<String, int>.from(widget.stats);
     _loadHijriOffset();
-    _loadLiveStats();
+    _loadAdhanVolumes();
+    _refreshTasbihFromHub();
     _historySub = AzkariHubService.historyStream.listen((_) {
-      _loadLiveStats();
+      _refreshTasbihFromHub();
     });
     _loadPrayersAndLocation();
   }
@@ -211,6 +229,70 @@ class _TodayTabState extends State<TodayTab> {
   void dispose() {
     _historySub?.cancel();
     super.dispose();
+  }
+
+  Future<void> _refreshTasbihFromHub() async {
+    try {
+      final rawTotal = await AzkariHubService.getTasbihCount();
+      final int tasbihTotal = rawTotal is int ? rawTotal : 0;
+      if (!mounted) return;
+      final current = _liveStats['tasbihCount'] ?? widget.stats['tasbihCount'] ?? 0;
+      setState(() {
+        _liveStats = {
+          ..._liveStats,
+          ...widget.stats,
+          'tasbihCount': tasbihTotal > current ? tasbihTotal : current,
+        };
+      });
+    } catch (_) {}
+  }
+
+  String _volumeLevelLabel(double value) {
+    final pct = (value * 100).round();
+    if (pct <= 0) return 'صامت (0%)';
+    if (pct < 35) return 'منخفض ($pct%)';
+    if (pct < 75) return 'متوسط ($pct%)';
+    return 'مرتفع ($pct%)';
+  }
+
+  IconData _volumeIcon(double value) {
+    final pct = (value * 100).round();
+    if (pct <= 0) return Icons.volume_off_rounded;
+    if (pct < 40) return Icons.volume_down_rounded;
+    return Icons.volume_up_rounded;
+  }
+
+  Future<void> _loadAdhanVolumes() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final updated = Map<String, double>.from(_adhanVolumes);
+      for (final p in _adhanPrayers) {
+        final v = prefs.getDouble('${_adhanVolumesPrefKey}_$p');
+        if (v != null) {
+          updated[p] = v.clamp(0.0, 1.0);
+        }
+      }
+      if (mounted) {
+        setState(() => _adhanVolumes = updated);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _setAdhanVolume(String prayerName, double value) async {
+    final clamped = value.clamp(0.0, 1.0);
+    if (mounted) {
+      setState(() {
+        _adhanVolumes = {
+          ..._adhanVolumes,
+          prayerName: clamped,
+        };
+      });
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble('${_adhanVolumesPrefKey}_$prayerName', clamped);
+    } catch (_) {}
+    await _syncAdhanWithMap(_prayerTimes);
   }
 
   Future<void> _loadHijriOffset() async {
@@ -241,26 +323,6 @@ class _TodayTabState extends State<TodayTab> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_hijriOffsetPrefKey, nextOffset);
     } catch (_) {}
-  }
-
-  Future<void> _loadLiveStats() async {
-    try {
-      final fetched = await AzkariHubService.getStatsSummary();
-      final tasbihTotal = await AzkariHubService.getTasbihCount();
-      if (!mounted) return;
-      setState(() {
-        _liveStats = {
-          ..._liveStats,
-          ...widget.stats,
-          ...fetched,
-          'tasbihCount': tasbihTotal > (fetched['tasbihCount'] ?? 0)
-              ? tasbihTotal
-              : (fetched['tasbihCount'] ?? tasbihTotal),
-        };
-      });
-    } catch (_) {
-      // نبقي على الإحصائيات المتاحة في حال تعذر القراءة المباشرة
-    }
   }
 
   Future<void> _syncAdhanWithMap(Map<String, TimeOfDay> times) async {
@@ -325,129 +387,186 @@ class _TodayTabState extends State<TodayTab> {
             textDirection: TextDirection.rtl,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.grey.withOpacity(0.35),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Icon(Icons.edit_calendar_rounded, color: primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'تعديل مواقيت الأذان يدوياً',
-                          style: TextStyle(
-                            fontFamily: widget.fontFamily,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16.5 *
-                                widget.appFontScale *
-                                widget.largeTextScale,
-                            color: textColor,
-                          ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.withOpacity(0.35),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'اضغط على أي صلاة لتغيير وقتها يدوياً وحفظه مع جدولة الأذان.',
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
-                      fontSize: 12.5 * widget.appFontScale,
-                      color: subColor,
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  ...entries.map((entry) {
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      decoration: BoxDecoration(
-                        color: primary.withOpacity(0.07),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: primary.withOpacity(0.2)),
-                      ),
-                      child: ListTile(
-                        dense: true,
-                        onTap: () =>
-                            _pickSinglePrayerTime(entry.key, setSheetState),
-                        title: Text(
-                          entry.key,
-                          style: TextStyle(
-                            fontFamily: widget.fontFamily,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14 * widget.appFontScale,
-                            color: textColor,
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Icon(Icons.edit_calendar_rounded, color: primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'تعديل الأذان ومستوى الصوت لكل صلاة',
+                            style: TextStyle(
+                              fontFamily: widget.fontFamily,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16 *
+                                  widget.appFontScale *
+                                  widget.largeTextScale,
+                              color: textColor,
+                            ),
                           ),
                         ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'اضغط على الوقت لتعديله، واسحب المقياس لتحديد مستوى صوت كل أذان.',
+                      style: TextStyle(
+                        fontFamily: widget.fontFamily,
+                        fontSize: 12 * widget.appFontScale,
+                        color: subColor,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ...entries.map((entry) {
+                      final hasVolume = _adhanVolumes.containsKey(entry.key);
+                      final vol = _adhanVolumes[entry.key] ?? 0.85;
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: primary.withOpacity(0.07),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: primary.withOpacity(0.2)),
+                        ),
+                        child: Column(
                           children: [
-                            Text(
-                              _formatTime(entry.value),
+                            InkWell(
+                              onTap: () =>
+                                  _pickSinglePrayerTime(entry.key, setSheetState),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      entry.key,
+                                      style: TextStyle(
+                                        fontFamily: widget.fontFamily,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14 * widget.appFontScale,
+                                        color: textColor,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    _formatTime(entry.value),
+                                    style: TextStyle(
+                                      fontFamily: widget.fontFamily,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13.5 * widget.appFontScale,
+                                      color: primary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(
+                                    Icons.edit_rounded,
+                                    size: 18,
+                                    color: primary,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (hasVolume) ...[
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Icon(
+                                    _volumeIcon(vol),
+                                    size: 18,
+                                    color: primary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Slider(
+                                      value: vol,
+                                      min: 0.0,
+                                      max: 1.0,
+                                      divisions: 20,
+                                      activeColor: primary,
+                                      onChanged: (v) async {
+                                        setSheetState(() {
+                                          _adhanVolumes = {
+                                            ..._adhanVolumes,
+                                            entry.key: v,
+                                          };
+                                        });
+                                        await _setAdhanVolume(entry.key, v);
+                                      },
+                                    ),
+                                  ),
+                                  Text(
+                                    _volumeLevelLabel(vol),
+                                    style: TextStyle(
+                                      fontFamily: widget.fontFamily,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 11.5 * widget.appFontScale,
+                                      color: primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              Navigator.pop(ctx);
+                              await _loadPrayersAndLocation();
+                            },
+                            icon:
+                                const Icon(Icons.my_location_rounded, size: 18),
+                            label: Text(
+                              'حساب تلقائي',
                               style: TextStyle(
                                 fontFamily: widget.fontFamily,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 13.5 * widget.appFontScale,
-                                color: primary,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Icon(Icons.edit_rounded, size: 18, color: primary),
-                          ],
+                          ),
                         ),
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            Navigator.pop(ctx);
-                            await _loadPrayersAndLocation();
-                          },
-                          icon: const Icon(Icons.my_location_rounded, size: 18),
-                          label: Text(
-                            'حساب تلقائي',
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
-                              fontWeight: FontWeight.bold,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: primary,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: Text(
+                              'تم',
+                              style: TextStyle(
+                                fontFamily: widget.fontFamily,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: primary,
-                            foregroundColor: Colors.white,
-                          ),
-                          child: Text(
-                            'تم',
-                            style: TextStyle(
-                              fontFamily: widget.fontFamily,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -733,7 +852,7 @@ class _TodayTabState extends State<TodayTab> {
     Color textColor,
     Color subColor,
   ) {
-    _loadLiveStats();
+    _refreshTasbihFromHub();
 
     final dhikrCount =
         _statValue(['adhkarCompleted', 'adhkar', 'dhikr', 'totalAdhkar']);
@@ -923,7 +1042,7 @@ class _TodayTabState extends State<TodayTab> {
     Color cardColor,
   ) async {
     await widget.onStoryRead();
-    await _loadLiveStats();
+    await _refreshTasbihFromHub();
     if (!mounted) return;
 
     showModalBottomSheet<void>(
@@ -1294,7 +1413,7 @@ class _TodayTabState extends State<TodayTab> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'تعديل يدوي',
+                      tooltip: 'تعديل يدوي ومستوى الصوت',
                       icon: Icon(
                         Icons.edit_rounded,
                         color: gold,
@@ -1332,6 +1451,7 @@ class _TodayTabState extends State<TodayTab> {
                   spacing: 8,
                   runSpacing: 8,
                   children: _prayerTimes.entries.map((entry) {
+                    final vol = _adhanVolumes[entry.key];
                     return InkWell(
                       borderRadius: BorderRadius.circular(14),
                       onTap: () => _openManualPrayersSheet(
@@ -1373,6 +1493,18 @@ class _TodayTabState extends State<TodayTab> {
                                 color: textColor,
                               ),
                             ),
+                            if (vol != null) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                _volumeLevelLabel(vol),
+                                style: TextStyle(
+                                  fontFamily: widget.fontFamily,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 10.5 * widget.appFontScale,
+                                  color: gold,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -1497,4 +1629,55 @@ class _TodayTabState extends State<TodayTab> {
                       primary,
                       cardColor,
                     ),
-    
+                    icon: const Icon(Icons.menu_book_rounded),
+                    label: const Text('قراءة القصة كاملة'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMiniStatCard({
+    required String label,
+    required int count,
+    required Color color,
+    required IconData icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(0.24)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(height: 4),
+          Text(
+            '$count',
+            style: TextStyle(
+              fontFamily: widget.fontFamily,
+              fontWeight: FontWeight.bold,
+              fontSize: 15 * widget.appFontScale,
+              color: color,
+            ),
+          ),
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: widget.fontFamily,
+              fontWeight: FontWeight.w600,
+              fontSize: 11.5 * widget.appFontScale,
+              color: color.withOpacity(0.9),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
