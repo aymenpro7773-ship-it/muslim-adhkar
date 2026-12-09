@@ -555,7 +555,7 @@ class AzkariHubService {
   // الإحصائيات الإجمالية
   // ==========================================
 
-  static Future> getTotalStats() async {
+  static Future getTotalStats() async {
     final List<DailyActivityRecord> list = await loadHistory();
 
     int totalTasbih = 0;
@@ -693,7 +693,7 @@ class AzkariHubService {
   // تحميل مواقيت الصلاة
   // ==========================================
 
-  static Future> loadPrayerTimes() async {
+  static Future loadPrayerTimes() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
 
     final String? raw = prefs.getString(_prayerTimesKey);
