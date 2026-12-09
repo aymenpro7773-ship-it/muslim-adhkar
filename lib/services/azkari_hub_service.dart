@@ -620,7 +620,8 @@ class AzkariHubService {
         0.002697 * math.cos(3.0 * g) +
         0.00148 * math.sin(3.0 * g);
 
-    final double solarNoonMin = 720.0 - 4.0 * longitude - eqTime + (tzHours * 60.0);
+    final double solarNoonMin =
+        720.0 - 4.0 * longitude - eqTime + (tzHours * 60.0);
 
     double hourAngleMinutes(double zenithDeg) {
       final double latRad = deg2rad(latitude);
@@ -644,8 +645,9 @@ class AzkariHubService {
 
     final double asrAltRad = math.atan(tanAsr);
 
-    final double cosAsrH = (math.sin(asrAltRad) - math.sin(latRad) * math.sin(decl)) /
-        (math.cos(latRad) * math.cos(decl));
+    final double cosAsrH =
+        (math.sin(asrAltRad) - math.sin(latRad) * math.sin(decl)) /
+            (math.cos(latRad) * math.cos(decl));
 
     final int asrMin = (solarNoonMin +
             rad2deg(
@@ -716,7 +718,12 @@ class AzkariHubService {
               final int? h = int.tryParse(parts[0]);
               final int? m = int.tryParse(parts[1]);
 
-              if (h != null && m != null && h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+              if (h != null &&
+                  m != null &&
+                  h >= 0 &&
+                  h <= 23 &&
+                  m >= 0 &&
+                  m <= 59) {
                 defaults[key.toString()] = TimeOfDay(hour: h, minute: m);
               }
             }
