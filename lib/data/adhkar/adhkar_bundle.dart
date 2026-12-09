@@ -84,7 +84,7 @@ class AdhkarBundleRepository {
     'الورد',
   ];
 
-  static const List> _defaultWirdSeeds = [
+  static const List _defaultWirdSeeds = [
     {
       'id': 'w_01_istighfar_1',
       'text': 'أستغفر الله وأتوب إليه.',
