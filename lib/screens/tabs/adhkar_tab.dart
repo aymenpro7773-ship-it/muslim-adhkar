@@ -113,8 +113,6 @@ class _AdhkarTabState extends State<AdhkarTab> {
   static const String _customAudiosKey = 'azkari_custom_adhkar_audios_v1';
   static const String _replacedEntriesKey = 'azkari_replaced_adhkar_entries_v1';
 
-  // 1. أذكاري | 2. أذكار الصباح | 3. أذكار المساء | 4. الرقية الشرعية
-  // 5. أدعية مأثورة | 6. الجمعة | 7. أذكار بعد الصلاة | 8. الاستخارة | 9. السفر
   static const List<AdhkarTextFileSpec> _adhkarFiles = [
     AdhkarTextFileSpec(
       key: 'my_notifications',
@@ -181,6 +179,12 @@ class _AdhkarTabState extends State<AdhkarTab> {
       title: 'السفر',
       category: 'دعاء السفر',
       fileName: 'travel_adhkar.dart',
+    ),
+    AdhkarTextFileSpec(
+      key: 'wird',
+      title: 'الورد',
+      category: 'الورد',
+      fileName: 'wird_items.dart',
     ),
   ];
 
@@ -356,7 +360,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
       for (final spec in _adhkarFiles) {
         final hiddenIds = replaced[spec.key] ?? [];
         entriesMap[spec.key]!.removeWhere(
-          (entry) => hiddenIds.contains(entry.id) && !entry.id.startsWith('custom_'),
+          (entry) =>
+              hiddenIds.contains(entry.id) && !entry.id.startsWith('custom_'),
         );
       }
 
@@ -500,7 +505,8 @@ class _AdhkarTabState extends State<AdhkarTab> {
     AdhkarEntryRecord? existing,
   }) async {
     final textCtrl = TextEditingController(text: existing?.text ?? '');
-    final countCtrl = TextEditingController(text: (existing?.count ?? 1).toString());
+    final countCtrl =
+        TextEditingController(text: (existing?.count ?? 1).toString());
     final rewardCtrl = TextEditingController(text: existing?.reward ?? '');
 
     final saved = await showDialog<bool>(
