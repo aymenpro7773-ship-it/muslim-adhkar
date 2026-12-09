@@ -71,9 +71,6 @@ class AdhkarBundleRepository {
   static const String _storageKey = 'custom_adhkar_bundle_v1';
   static const String _initializedKey = 'custom_adhkar_bundle_initialized_v1';
 
-  // الترتيب الجديد للتبويبات:
-  // 1: أذكاري | 2: أذكار الصباح | 3: أذكار المساء | 4: أذكار بعد الصلاة
-  // 5: الرقية الشرعية | 6: الكهف والجمعة | 7: الاستخارة | 8: دعاء السفر | 9: أدعية مأثورة
   static const List<String> categories = [
     'أذكاري',
     'أذكار الصباح',
@@ -84,6 +81,42 @@ class AdhkarBundleRepository {
     'الاستخارة',
     'دعاء السفر',
     'أدعية مأثورة',
+    'الورد',
+  ];
+
+  static const List> _defaultWirdSeeds = [
+    {
+      'id': 'w_01_istighfar_1',
+      'text': 'أستغفر الله وأتوب إليه.',
+      'count': 100,
+      'reward': 'الاستغفار والتوبة',
+    },
+    {
+      'id': 'w_04_subhanallah_bihamdih',
+      'text': 'سبحان الله وبحمده.',
+      'count': 100,
+      'reward': 'التسبيح والتحميد والتهليل',
+    },
+    {
+      'id': 'w_11_tahlil_100',
+      'text':
+          'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد، وهو على كل شيء قدير.',
+      'count': 100,
+      'reward': 'أذكار عظيمة الأجر',
+    },
+    {
+      'id': 'w_13_salawat',
+      'text': 'اللهم صل وسلم وبارك على نبينا محمد.',
+      'count': 100,
+      'reward': 'الصلاة على النبي ﷺ',
+    },
+    {
+      'id': 'w_14_hasbiya_allah',
+      'text':
+          'حسبي الله لا إله إلا هو، عليه توكلت، وهو رب العرش العظيم.',
+      'count': 7,
+      'reward': 'أذكار الحفظ والطمأنينة',
+    },
   ];
 
   static List<DhikrRecord> buildDefaultBundle() {
@@ -203,6 +236,19 @@ class AdhkarBundleRepository {
         reward: item.reward,
         audioUrl: item.audioUrl,
         isCustom: item.isCustom,
+      ));
+    }
+
+    // 10. الورد
+    for (final seed in _defaultWirdSeeds) {
+      all.add(DhikrRecord(
+        id: seed['id'] as String,
+        category: 'الورد',
+        text: seed['text'] as String,
+        count: seed['count'] as int,
+        reward: seed['reward'] as String,
+        audioUrl: 'audio/morning_adhkar.mp3',
+        isCustom: false,
       ));
     }
 
