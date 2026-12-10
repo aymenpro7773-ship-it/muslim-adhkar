@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/adhan_service.dart';
@@ -12,15 +13,19 @@ import '../../services/notification_service.dart';
 class NotificationConfigState {
   final bool notifEnabled;
   final int intervalMinutes; // من 5 دقائق ومضاعفاتها
-  final int shapeIndex; // 0..4 (5 أشكال)
+  final int shapeIndex; // 0: دائري | 1: أسطواني | 2: أيقونة مربعة | 3: منسدل | 4: ينزل بخيط
   final String placement; // أعلى الشاشة | وسط الشاشة | أسفل الشاشة
-  final String colorName; // ذهبي | زمردي | فيروزي | كحلي
+  final String sidePlacement; // يمين | وسط | يسار
+  final String colorName; // لون الحواف الحالي: ذهبي | زمردي | فيروزي | كحلي
+  final int templateColorValue; // لون القالب
+  final int textColorValue; // لون الخط
   final String iconShapeName; // هلال | نجمة | مسبحة | جرس | مسجد
-  final String alertFontFamily; // Cairo | Amiri | Tajawal
-  final double notifSizeScale; // من 0.85 إلى 1.15 (1.0 حجم واضح ومناسب)
+  final String alertFontFamily; // Amiri | Cairo | Tajawal | Scheherazade New
+  final double notifSizeScale; // يبدأ بمقاس مقبول (0.72) حتى 1.0
   final bool notifDecoration; // زخرفة الإشعار
+  final bool wordByWordHighlight; // تلوين الكلمات كلمة بكلمة أثناء القراءة
 
-  // إشعار الورد (بدون خيار "لاحقاً" وبإنقاص العدد مع كل نقرة)
+  // إشعار الورد (يتناقص مع كل نقرة وينتقل للتالي عند الانتهاء)
   final bool wirdAlertEnabled;
   final TimeOfDay wirdStartTime;
   final TimeOfDay wirdEndTime;
@@ -28,18 +33,23 @@ class NotificationConfigState {
   final int wirdTargetCount;
   final int wirdRemainingCount;
   final String selectedWirdText;
+  final List<String> orderedWirds;
   final List<String> customWirds;
 
   const NotificationConfigState({
     this.notifEnabled = true,
     this.intervalMinutes = 15,
-    this.shapeIndex = 0,
-    this.placement = 'وسط الشاشة',
+    this.shapeIndex = 1,
+    this.placement = 'أعلى الشاشة',
+    this.sidePlacement = 'وسط',
     this.colorName = 'ذهبي',
+    this.templateColorValue = 0xFF162136,
+    this.textColorValue = 0xFFF3F6FB,
     this.iconShapeName = 'هلال',
     this.alertFontFamily = 'Amiri',
-    this.notifSizeScale = 1.0,
+    this.notifSizeScale = 0.72,
     this.notifDecoration = true,
+    this.wordByWordHighlight = true,
     this.wirdAlertEnabled = true,
     this.wirdStartTime = const TimeOfDay(hour: 6, minute: 0),
     this.wirdEndTime = const TimeOfDay(hour: 23, minute: 0),
@@ -48,6 +58,7 @@ class NotificationConfigState {
     this.wirdRemainingCount = 50,
     this.selectedWirdText =
         'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+    this.orderedWirds = const [],
     this.customWirds = const [],
   });
 
@@ -56,11 +67,15 @@ class NotificationConfigState {
     int? intervalMinutes,
     int? shapeIndex,
     String? placement,
+    String? sidePlacement,
     String? colorName,
+    int? templateColorValue,
+    int? textColorValue,
     String? iconShapeName,
     String? alertFontFamily,
     double? notifSizeScale,
     bool? notifDecoration,
+    bool? wordByWordHighlight,
     bool? wirdAlertEnabled,
     TimeOfDay? wirdStartTime,
     TimeOfDay? wirdEndTime,
@@ -68,30 +83,37 @@ class NotificationConfigState {
     int? wirdTargetCount,
     int? wirdRemainingCount,
     String? selectedWirdText,
+    List<String>? orderedWirds,
     List<String>? customWirds,
   }) {
-    final nextTarget = (wirdTargetCount ?? this.wirdTargetCount).clamp(1, 10000);
-    final nextRem = (wirdRemainingCount ?? this.wirdRemainingCount)
-        .clamp(0, nextTarget);
+    final nextTarget =
+        (wirdTargetCount ?? this.wirdTargetCount).clamp(1, 10000);
+    final nextRem =
+        (wirdRemainingCount ?? this.wirdRemainingCount).clamp(0, nextTarget);
 
     return NotificationConfigState(
       notifEnabled: notifEnabled ?? this.notifEnabled,
-      intervalMinutes: intervalMinutes ?? this.intervalMinutes,
-      shapeIndex: shapeIndex ?? this.shapeIndex,
+      intervalMinutes: (intervalMinutes ?? this.intervalMinutes).clamp(5, 240),
+      shapeIndex: (shapeIndex ?? this.shapeIndex).clamp(0, 4),
       placement: placement ?? this.placement,
+      sidePlacement: sidePlacement ?? this.sidePlacement,
       colorName: colorName ?? this.colorName,
+      templateColorValue: templateColorValue ?? this.templateColorValue,
+      textColorValue: textColorValue ?? this.textColorValue,
       iconShapeName: iconShapeName ?? this.iconShapeName,
       alertFontFamily: alertFontFamily ?? this.alertFontFamily,
       notifSizeScale:
-          (notifSizeScale ?? this.notifSizeScale).clamp(0.85, 1.15),
+          (notifSizeScale ?? this.notifSizeScale).clamp(0.70, 1.0),
       notifDecoration: notifDecoration ?? this.notifDecoration,
+      wordByWordHighlight: wordByWordHighlight ?? this.wordByWordHighlight,
       wirdAlertEnabled: wirdAlertEnabled ?? this.wirdAlertEnabled,
       wirdStartTime: wirdStartTime ?? this.wirdStartTime,
       wirdEndTime: wirdEndTime ?? this.wirdEndTime,
-      wirdDisplaySeconds: wirdDisplaySeconds ?? this.wirdDisplaySeconds,
+      wirdDisplaySeconds: (wirdDisplaySeconds ?? this.wirdDisplaySeconds).clamp(5, 60),
       wirdTargetCount: nextTarget,
       wirdRemainingCount: nextRem,
       selectedWirdText: selectedWirdText ?? this.selectedWirdText,
+      orderedWirds: orderedWirds ?? this.orderedWirds,
       customWirds: customWirds ?? this.customWirds,
     );
   }
@@ -126,6 +148,8 @@ class NotificationTab extends StatefulWidget {
 
 class _NotificationTabState extends State<NotificationTab> {
   static const String _storageKey = 'azkari_notif_tab_state_v1';
+  static const MethodChannel _adhanChannel =
+      MethodChannel('muslim_adhkar/adhan_channel');
 
   static const List<int> _minuteMultiples = [
     5,
@@ -157,11 +181,11 @@ class _NotificationTabState extends State<NotificationTab> {
   ];
 
   static const List<String> _fiveShapes = [
-    '1. إشعار عادي واضح بحواف ناعمة',
-    '2. بطاقة مزخرفة بإطار مزدوج',
-    '3. شريط أنيق مدمج',
-    '4. نافذة جانبية مزخرفة',
-    '5. بطاقة ذكر موسّعة',
+    '1. دائري',
+    '2. أسطواني',
+    '3. أيقونة مربعة',
+    '4. إشعار منسدل',
+    '5. إشعار جميل ينزل بخيط',
   ];
 
   static const List<String> _colorOptions = [
@@ -169,6 +193,22 @@ class _NotificationTabState extends State<NotificationTab> {
     'زمردي',
     'فيروزي',
     'كحلي',
+  ];
+
+  static const List<(String label, int color)> _paletteColorChoices = [
+    ('كحلي داكن', 0xFF162136),
+    ('زمردي داكن', 0xFF0F2A22),
+    ('عنابي دافئ', 0xFF2A141D),
+    ('أبيض ناصع', 0xFFFFFFFF),
+    ('كريمي هادئ', 0xFFFAF5E6),
+  ];
+
+  static const List<(String label, int color)> _textColorChoices = [
+    ('أبيض نقي', 0xFFF3F6FB),
+    ('أحمر قانٍ', 0xFFEF4444),
+    ('ذهبي فاتح', 0xFFFACC15),
+    ('فيروزي مشرق', 0xFF2DD4BF),
+    ('داكن واضح', 0xFF102A27),
   ];
 
   static const List<String> _iconShapeOptions = [
@@ -185,17 +225,27 @@ class _NotificationTabState extends State<NotificationTab> {
     'أسفل الشاشة',
   ];
 
+  static const List<String> _sideOptions = [
+    'يمين',
+    'وسط',
+    'يسار',
+  ];
+
   static const List<String> _alertFontOptions = [
     'Amiri',
     'Cairo',
     'Tajawal',
+    'Scheherazade New',
   ];
+
+  static const String _fridaySalawatWird =
+      'اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ وَعَلَى آلِهِ وَصَحْبِهِ أَجْمَعِينَ';
 
   static const List<String> _dailyWirdChoices = [
     'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+    _fridaySalawatWird,
     'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ الَّذِي لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ وَأَتُوبُ إِلَيْهِ',
     'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
-    'اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
     'حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ',
   ];
 
@@ -209,6 +259,8 @@ class _NotificationTabState extends State<NotificationTab> {
 
   final AudioPlayer _adhanAudioPlayer = AudioPlayer();
   StreamSubscription<WirdCountdownState>? _wirdSub;
+  Timer? _wordHighlightTimer;
+  int _activeWordIndex = 0;
 
   bool _adhanEnabled = true;
   bool _adhanAudioEnabled = true;
@@ -218,10 +270,13 @@ class _NotificationTabState extends State<NotificationTab> {
   Map<String, TimeOfDay> _prayers =
       Map<String, TimeOfDay>.from(AzkariHubService.defaultPrayerTimesForToday());
 
+  bool get _isFriday => DateTime.now().weekday == DateTime.friday;
+
   @override
   void initState() {
     super.initState();
     _loadSavedStateSilently();
+    _startWordHighlightTicker();
     _adhanAudioPlayer.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playingAdhanAudio = false);
     });
@@ -238,37 +293,46 @@ class _NotificationTabState extends State<NotificationTab> {
     });
   }
 
+  void _startWordHighlightTicker() {
+    _wordHighlightTimer?.cancel();
+    _wordHighlightTimer = Timer.periodic(const Duration(milliseconds: 450), (_) {
+      if (!mounted || !widget.config.wordByWordHighlight) return;
+      setState(() {
+        _activeWordIndex = (_activeWordIndex + 1) % 50;
+      });
+    });
+  }
+
   @override
   void dispose() {
+    _wordHighlightTimer?.cancel();
     _wirdSub?.cancel();
     _adhanAudioPlayer.stop();
     _adhanAudioPlayer.dispose();
     super.dispose();
   }
 
-  double _normalizeAlertScale(double raw) {
-    // إذا كان مخزناً بقيمة قديمة مثل 0.55 نرفعه إلى مقياس مريح يبدأ من 0.85
-    if (raw < 0.85) {
-      final mapped = 0.85 + ((raw - 0.55).clamp(0.0, 0.45) / 0.45) * 0.30;
-      return mapped.clamp(0.85, 1.15);
-    }
-    return raw.clamp(0.85, 1.15);
-  }
+  List<String> _buildOrderedWirdList(NotificationConfigState cfg) {
+    final combined = <String>[];
+    final seen = <String>{};
 
-  IconData _iconForShapeName(String shapeName) {
-    switch (shapeName) {
-      case 'نجمة':
-        return Icons.auto_awesome_rounded;
-      case 'مسبحة':
-        return Icons.blur_circular_rounded;
-      case 'جرس':
-        return Icons.notifications_active_rounded;
-      case 'مسجد':
-        return Icons.mosque_rounded;
-      case 'هلال':
-      default:
-        return Icons.nights_stay_rounded;
+    void addIfUnique(String raw) {
+      final clean = raw.trim();
+      if (clean.isNotEmpty && seen.add(clean)) {
+        combined.add(clean);
+      }
     }
+
+    for (final w in cfg.orderedWirds) {
+      addIfUnique(w);
+    }
+    for (final w in _dailyWirdChoices) {
+      addIfUnique(w);
+    }
+    for (final w in cfg.customWirds) {
+      addIfUnique(w);
+    }
+    return combined;
   }
 
   OverlayAnchorPosition _mapPlacementToAnchor(String placement) {
@@ -277,10 +341,31 @@ class _NotificationTabState extends State<NotificationTab> {
     return OverlayAnchorPosition.center;
   }
 
+  OverlaySideAlignment _mapSideToAlignment(String side) {
+    if (side == 'يمين') return OverlaySideAlignment.right;
+    if (side == 'يسار') return OverlaySideAlignment.left;
+    return OverlaySideAlignment.center;
+  }
+
+  Future<void> _syncAdhanStateToNative({
+    required bool masterEnabled,
+    required bool audioEnabled,
+    required Set<String> disabledPrayers,
+  }) async {
+    try {
+      await _adhanChannel.invokeMethod<void>('syncAdhanSettings', {
+        'masterEnabled': masterEnabled,
+        'audioEnabled': audioEnabled,
+        'disabledPrayers': disabledPrayers.toList(),
+      });
+    } catch (_) {}
+  }
+
   Future<void> _pushToNotificationService(
     NotificationConfigState state,
   ) async {
     try {
+      final orderedList = _buildOrderedWirdList(state);
       final currentCfg = await NotificationService.getSettingsConfig();
       final updatedCfg = currentCfg.copyWith(
         generalNotifications: state.notifEnabled,
@@ -289,10 +374,14 @@ class _NotificationTabState extends State<NotificationTab> {
         stylePreset:
             NotificationStylePreset.values[state.shapeIndex.clamp(0, 4)],
         anchorPosition: _mapPlacementToAnchor(state.placement),
+        sideAlignment: _mapSideToAlignment(state.sidePlacement),
         colorName: state.colorName,
+        customSurfaceStartColor: state.templateColorValue,
+        customSurfaceEndColor: state.templateColorValue,
+        customTextColor: state.textColorValue,
         iconShapeName: state.iconShapeName,
         alertFontFamily: state.alertFontFamily,
-        cardScaleFactor: _normalizeAlertScale(state.notifSizeScale),
+        cardScaleFactor: state.notifSizeScale.clamp(0.70, 1.0),
         showOrnaments: state.notifDecoration,
         wirdNotifications: state.wirdAlertEnabled,
         wirdHour: state.wirdStartTime.hour,
@@ -300,6 +389,24 @@ class _NotificationTabState extends State<NotificationTab> {
         wirdTargetCount: state.wirdTargetCount.clamp(1, 10000),
       );
       await NotificationService.saveSettingsConfig(updatedCfg);
+      await NotificationService.syncWirdConfiguration(
+        wirdText: state.selectedWirdText,
+        targetCount: state.wirdTargetCount,
+        remainingCount: state.wirdRemainingCount,
+        orderedWirds: orderedList,
+        displaySeconds: state.wirdDisplaySeconds,
+        shapeIndex: state.shapeIndex,
+        placement: state.placement,
+        sidePlacement: state.sidePlacement,
+        colorName: state.colorName,
+        templateColorValue: state.templateColorValue,
+        textColorValue: state.textColorValue,
+        iconShapeName: state.iconShapeName,
+        alertFontFamily: state.alertFontFamily,
+        notifSizeScale: state.notifSizeScale,
+        notifDecoration: state.notifDecoration,
+        wordByWordHighlight: state.wordByWordHighlight,
+      );
     } catch (_) {}
   }
 
@@ -312,7 +419,7 @@ class _NotificationTabState extends State<NotificationTab> {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_storageKey);
     NotificationConfigState loaded = widget.config.copyWith(
-      notifSizeScale: _normalizeAlertScale(widget.config.notifSizeScale),
+      notifSizeScale: widget.config.notifSizeScale.clamp(0.70, 1.0),
     );
 
     if (raw != null && raw.isNotEmpty) {
@@ -326,12 +433,19 @@ class _NotificationTabState extends State<NotificationTab> {
                   .toList()
               : loaded.customWirds;
 
+          final orderedList = (decoded['orderedWirds'] is List)
+              ? (decoded['orderedWirds'] as List)
+                  .map((e) => e.toString().trim())
+                  .where((e) => e.isNotEmpty)
+                  .toList()
+              : loaded.orderedWirds;
+
           final savedTarget =
               ((decoded['wirdTargetCount'] as int?) ?? loaded.wirdTargetCount)
                   .clamp(1, 10000);
-          final savedRem = ((decoded['wirdRemainingCount'] as int?) ??
-                  savedTarget)
-              .clamp(0, savedTarget);
+          final savedRem =
+              ((decoded['wirdRemainingCount'] as int?) ?? savedTarget)
+                  .clamp(0, savedTarget);
 
           loaded = loaded.copyWith(
             notifEnabled:
@@ -341,17 +455,25 @@ class _NotificationTabState extends State<NotificationTab> {
             shapeIndex: ((decoded['shapeIndex'] as int?) ?? loaded.shapeIndex)
                 .clamp(0, 4),
             placement: (decoded['placement'] as String?) ?? loaded.placement,
+            sidePlacement:
+                (decoded['sidePlacement'] as String?) ?? loaded.sidePlacement,
             colorName: (decoded['colorName'] as String?) ?? loaded.colorName,
+            templateColorValue: (decoded['templateColorValue'] as int?) ??
+                loaded.templateColorValue,
+            textColorValue:
+                (decoded['textColorValue'] as int?) ?? loaded.textColorValue,
             iconShapeName:
                 (decoded['iconShapeName'] as String?) ?? loaded.iconShapeName,
             alertFontFamily: (decoded['alertFontFamily'] as String?) ??
                 loaded.alertFontFamily,
-            notifSizeScale: _normalizeAlertScale(
-              ((decoded['notifSizeScale'] as num?) ?? loaded.notifSizeScale)
-                  .toDouble(),
-            ),
+            notifSizeScale: (((decoded['notifSizeScale'] as num?) ??
+                        loaded.notifSizeScale)
+                    .toDouble())
+                .clamp(0.70, 1.0),
             notifDecoration: (decoded['notifDecoration'] as bool?) ??
                 loaded.notifDecoration,
+            wordByWordHighlight: (decoded['wordByWordHighlight'] as bool?) ??
+                loaded.wordByWordHighlight,
             wirdAlertEnabled: (decoded['wirdAlertEnabled'] as bool?) ??
                 loaded.wirdAlertEnabled,
             wirdStartTime: TimeOfDay(
@@ -372,6 +494,7 @@ class _NotificationTabState extends State<NotificationTab> {
             wirdRemainingCount: savedRem,
             selectedWirdText: (decoded['selectedWirdText'] as String?) ??
                 loaded.selectedWirdText,
+            orderedWirds: orderedList,
             customWirds: customList,
           );
         }
@@ -386,6 +509,11 @@ class _NotificationTabState extends State<NotificationTab> {
       _disabledPrayers = disabled;
     });
     widget.onConfigChanged(loaded);
+    await _syncAdhanStateToNative(
+      masterEnabled: masterAdhan,
+      audioEnabled: audioAdhan,
+      disabledPrayers: disabled,
+    );
     await _pushToNotificationService(loaded);
   }
 
@@ -394,7 +522,7 @@ class _NotificationTabState extends State<NotificationTab> {
     bool syncToService = true,
   }) async {
     final normalized = next.copyWith(
-      notifSizeScale: _normalizeAlertScale(next.notifSizeScale),
+      notifSizeScale: next.notifSizeScale.clamp(0.70, 1.0),
     );
     widget.onConfigChanged(normalized);
 
@@ -406,11 +534,15 @@ class _NotificationTabState extends State<NotificationTab> {
         'intervalMinutes': normalized.intervalMinutes,
         'shapeIndex': normalized.shapeIndex,
         'placement': normalized.placement,
+        'sidePlacement': normalized.sidePlacement,
         'colorName': normalized.colorName,
+        'templateColorValue': normalized.templateColorValue,
+        'textColorValue': normalized.textColorValue,
         'iconShapeName': normalized.iconShapeName,
         'alertFontFamily': normalized.alertFontFamily,
         'notifSizeScale': normalized.notifSizeScale,
         'notifDecoration': normalized.notifDecoration,
+        'wordByWordHighlight': normalized.wordByWordHighlight,
         'wirdAlertEnabled': normalized.wirdAlertEnabled,
         'wirdStartHour': normalized.wirdStartTime.hour,
         'wirdStartMinute': normalized.wirdStartTime.minute,
@@ -420,6 +552,7 @@ class _NotificationTabState extends State<NotificationTab> {
         'wirdTargetCount': normalized.wirdTargetCount,
         'wirdRemainingCount': normalized.wirdRemainingCount,
         'selectedWirdText': normalized.selectedWirdText,
+        'orderedWirds': normalized.orderedWirds,
         'customWirds': normalized.customWirds,
       }),
     );
@@ -430,13 +563,27 @@ class _NotificationTabState extends State<NotificationTab> {
   }
 
   Future<void> _onWirdTapDecrement(NotificationConfigState cfg) async {
+    final orderedWirds = _buildOrderedWirdList(cfg);
     final int currentRem = cfg.wirdRemainingCount > 0
         ? cfg.wirdRemainingCount
         : cfg.wirdTargetCount;
-    final int nextRem = currentRem > 0 ? currentRem - 1 : 0;
 
-    final nextCfg = cfg.copyWith(wirdRemainingCount: nextRem);
-    await _updateConfig(nextCfg, syncToService: false);
+    NotificationConfigState nextCfg;
+    if (currentRem > 1) {
+      nextCfg = cfg.copyWith(wirdRemainingCount: currentRem - 1);
+    } else {
+      final currentIdx = orderedWirds.indexOf(cfg.selectedWirdText);
+      final nextIdx =
+          orderedWirds.isNotEmpty ? (currentIdx + 1) % orderedWirds.length : 0;
+      final nextText =
+          orderedWirds.isNotEmpty ? orderedWirds[nextIdx] : cfg.selectedWirdText;
+      nextCfg = cfg.copyWith(
+        selectedWirdText: nextText,
+        wirdRemainingCount: cfg.wirdTargetCount,
+      );
+    }
+
+    await _updateConfig(nextCfg, syncToService: true);
 
     try {
       await NotificationService.decrementWirdOnTap(
@@ -448,7 +595,7 @@ class _NotificationTabState extends State<NotificationTab> {
 
   Future<void> _onResetWirdCount(NotificationConfigState cfg) async {
     final nextCfg = cfg.copyWith(wirdRemainingCount: cfg.wirdTargetCount);
-    await _updateConfig(nextCfg, syncToService: false);
+    await _updateConfig(nextCfg, syncToService: true);
     try {
       await NotificationService.resetWirdCountdown();
     } catch (_) {}
@@ -464,6 +611,33 @@ class _NotificationTabState extends State<NotificationTab> {
       wirdRemainingCount: clampedTarget,
     );
     await _updateConfig(nextCfg, syncToService: true);
+  }
+
+  Future<void> _scheduleWirdLater(
+    NotificationConfigState cfg, {
+    required int minutes,
+  }) async {
+    await NotificationService.snoozeWirdReminder(minutes: minutes);
+    if (!mounted) return;
+    final label = minutes == 60 ? 'ساعة' : 'نصف ساعة';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('تم تأجيل الورد ليظهر بعد $label')),
+    );
+  }
+
+  Future<void> _moveWirdInOrder(
+    NotificationConfigState cfg,
+    String wirdText, {
+    required bool moveUp,
+  }) async {
+    final list = List<String>.from(_buildOrderedWirdList(cfg));
+    final idx = list.indexOf(wirdText);
+    if (idx < 0) return;
+    final targetIdx = moveUp ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+    final item = list.removeAt(idx);
+    list.insert(targetIdx, item);
+    await _updateConfig(cfg.copyWith(orderedWirds: list), syncToService: true);
   }
 
   Future<void> _onTapDismissRegularNotification() async {
@@ -520,14 +694,20 @@ class _NotificationTabState extends State<NotificationTab> {
     final clean = ctrl.text.trim();
     if (clean.isEmpty) return;
 
-    final updatedList = List<String>.from(widget.config.customWirds);
-    if (!updatedList.contains(clean)) {
-      updatedList.add(clean);
+    final updatedCustom = List<String>.from(widget.config.customWirds);
+    if (!updatedCustom.contains(clean)) {
+      updatedCustom.add(clean);
+    }
+
+    final updatedOrdered = List<String>.from(_buildOrderedWirdList(widget.config));
+    if (!updatedOrdered.contains(clean)) {
+      updatedOrdered.add(clean);
     }
 
     await _updateConfig(
       widget.config.copyWith(
-        customWirds: updatedList,
+        customWirds: updatedCustom,
+        orderedWirds: updatedOrdered,
         selectedWirdText: clean,
       ),
     );
@@ -565,22 +745,95 @@ class _NotificationTabState extends State<NotificationTab> {
     return '${h12.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} $suffix';
   }
 
-  Future<void> _stopAdhanImmediately() async {
-    try {
-      await _adhanAudioPlayer.stop();
-    } catch (_) {}
-    try {
-      await AdhanNotificationController.stopAdhanAudio();
-    } catch (_) {}
-    if (mounted) {
-      setState(() => _playingAdhanAudio = false);
+  IconData _iconForShapeName(String name) {
+    switch (name) {
+      case 'نجمة':
+        return Icons.star_rounded;
+      case 'مسبحة':
+        return Icons.blur_circular_rounded;
+      case 'جرس':
+        return Icons.notifications_active_rounded;
+      case 'مسجد':
+        return Icons.mosque_rounded;
+      case 'هلال':
+      default:
+        return Icons.nightlight_round;
     }
+  }
+
+  Color _borderColorForName(String name) {
+    switch (name) {
+      case 'زمردي':
+        return const Color(0xFF10B981);
+      case 'فيروزي':
+        return const Color(0xFF14B8A6);
+      case 'كحلي':
+        return const Color(0xFF3B82F6);
+      case 'ذهبي':
+      default:
+        return const Color(0xFFF5B014);
+    }
+  }
+
+  Widget _buildWordByWordText({
+    required String text,
+    required NotificationConfigState cfg,
+    required double fontSize,
+  }) {
+    final baseColor = Color(cfg.textColorValue);
+    if (!cfg.wordByWordHighlight) {
+      return Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontFamily: cfg.alertFontFamily,
+          fontSize: fontSize,
+          height: 1.55,
+          color: baseColor,
+        ),
+      );
+    }
+
+    final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final currentIdx = _activeWordIndex % words.length;
+
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 5,
+      runSpacing: 4,
+      children: List.generate(words.length, (i) {
+        final isHighlighted = i == currentIdx;
+        return Text(
+          words[i],
+          style: TextStyle(
+            fontFamily: cfg.alertFontFamily,
+            fontSize: fontSize,
+            fontWeight: isHighlighted ? FontWeight.bold : FontWeight.w600,
+            height: 1.5,
+            color: isHighlighted ? const Color(0xFFEF4444) : baseColor,
+          ),
+        );
+      }),
+    );
   }
 
   Future<void> _toggleAdhanAudioFromAssets({bool simulateAlert = false}) async {
     if (_playingAdhanAudio && !simulateAlert) {
-      await _stopAdhanImmediately();
+      await _adhanAudioPlayer.stop();
+      await AdhanNotificationController.stopAdhanAudio();
+      if (mounted) setState(() => _playingAdhanAudio = false);
       return;
+    }
+
+    final nextPrayer = _nextPrayerInfo();
+    if (simulateAlert) {
+      await AdhanNotificationController.triggerAdhanAlert(
+        prayerName: nextPrayer.$1,
+        scheduledTimeLabel: _formatClock12(nextPrayer.$2),
+      );
     }
 
     if (!_adhanAudioEnabled) {
@@ -633,180 +886,119 @@ class _NotificationTabState extends State<NotificationTab> {
     const navyBg = Color(0xFF0E1626);
     const navyCard = Color(0xFF162136);
     const navyField = Color(0xFF1D2B45);
-    const textPrimary = Color(0xFFFFFFFF);
-    const textSecondary = Color(0xFFB8C7DE);
+    const textPrimary = Color(0xFFF3F6FB);
+    const textSecondary = Color(0xFF9FB0C9);
 
     final cfg = widget.config;
-    // مقياس خاص بالإشعار فقط دون تغيير حجم واجهة التطبيق
-    final alertScale = _normalizeAlertScale(cfg.notifSizeScale);
-    final uiScale = widget.appFontScale;
-    final selectedIcon = _iconForShapeName(cfg.iconShapeName);
+    final clampedScale = cfg.notifSizeScale.clamp(0.70, 1.0);
+    // يكبر الإشعار والأيقونة والخط والقالب فقط دون تكبير كامل الصفحة
+    final alertScale = clampedScale / 0.72;
+    final alertFontSize = (14.5 * alertScale).clamp(13.0, 22.0);
+    final alertIconSize = (20.0 * alertScale).clamp(18.0, 30.0);
 
-    final accent = cfg.colorName == 'زمردي'
-        ? const Color(0xFF10B981)
-        : cfg.colorName == 'فيروزي'
-            ? const Color(0xFF14B8A6)
-            : cfg.colorName == 'كحلي'
-                ? const Color(0xFF3B82F6)
-                : const Color(0xFFF5B014);
+    final borderAccent = _borderColorForName(cfg.colorName);
+    final templateBg = Color(cfg.templateColorValue);
+    final isLightTemplate = templateBg.computeLuminance() > 0.5;
+    final cardSecondaryText =
+        isLightTemplate ? const Color(0xFF475569) : textSecondary;
 
     final safeInterval = _minuteMultiples.contains(cfg.intervalMinutes)
         ? cfg.intervalMinutes
         : 15;
 
-    final allWirds = <String>[
-      ..._dailyWirdChoices,
-      ...cfg.customWirds,
-    ];
+    final allWirds = _buildOrderedWirdList(cfg);
     final safeWird = allWirds.contains(cfg.selectedWirdText)
         ? cfg.selectedWirdText
         : allWirds.first;
 
     final nextPrayer = _nextPrayerInfo();
 
+    final radiusForShape = cfg.shapeIndex == 0
+        ? BorderRadius.circular(999)
+        : cfg.shapeIndex == 1
+            ? BorderRadius.circular(28)
+            : cfg.shapeIndex == 2
+                ? BorderRadius.circular(10)
+                : cfg.shapeIndex == 3
+                    ? const BorderRadius.vertical(bottom: Radius.circular(22))
+                    : BorderRadius.circular(20);
+
     return Container(
       color: navyBg,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
         children: [
-          if (_playingAdhanAudio) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.red.shade900.withOpacity(0.9),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Colors.redAccent.withOpacity(0.7)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.volume_up_rounded, color: Colors.white),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'الأذان قيد التشغيل الآن',
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14 * uiScale,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: Colors.red.shade900,
-                    ),
-                    onPressed: _stopAdhanImmediately,
-                    icon: const Icon(Icons.stop_rounded),
-                    label: Text(
-                      'إيقاف الأذان',
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-
-          // ==================== معاينة حية متناسقة مع الأيقونة والحجم والخط ====================
+          // ==================== معاينة شكل الإشعار والورد ====================
           Container(
-            padding: EdgeInsets.all(14 * alertScale),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: navyCard,
-              borderRadius: BorderRadius.circular(20 * alertScale),
-              border: Border.all(
-                color: accent.withOpacity(0.75),
-                width: cfg.notifDecoration ? 2.0 : 1.0,
-              ),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withOpacity(0.12)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 38 * alertScale,
-                      height: 38 * alertScale,
-                      decoration: BoxDecoration(
-                        color: accent.withOpacity(0.18),
-                        borderRadius: BorderRadius.circular(12 * alertScale),
-                        border: Border.all(color: accent.withOpacity(0.5)),
-                      ),
-                      child: Icon(
-                        selectedIcon,
-                        color: accent,
-                        size: 22 * alertScale,
-                      ),
+                if (cfg.shapeIndex == 4)
+                  Center(
+                    child: Container(
+                      width: 2,
+                      height: 18,
+                      color: borderAccent,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'بطاقة الذكر (${cfg.iconShapeName}) • ${(alertScale * 100).round()}% • ${cfg.placement}',
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13 * alertScale,
-                          color: accent,
-                        ),
-                      ),
+                  ),
+                Container(
+                  padding: EdgeInsets.all(12 * alertScale.clamp(0.9, 1.35)),
+                  decoration: BoxDecoration(
+                    color: templateBg,
+                    borderRadius: radiusForShape,
+                    border: Border.all(
+                      color: borderAccent,
+                      width: cfg.notifDecoration ? 2.0 : 1.0,
                     ),
-                    InkWell(
-                      onTap: _onTapDismissRegularNotification,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(
-                          Icons.close_rounded,
-                          color: textSecondary,
-                          size: 20 * alertScale,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: 10 * alertScale),
-                InkWell(
-                  onTap: _onTapDismissRegularNotification,
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 14 * alertScale,
-                      vertical: 14 * alertScale,
-                    ),
-                    decoration: BoxDecoration(
-                      color: navyField,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Icon(
-                          selectedIcon,
-                          color: accent,
-                          size: 24 * alertScale,
-                        ),
-                        SizedBox(width: 10 * alertScale),
-                        Expanded(
-                          child: Text(
-                            safeWird,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: cfg.alertFontFamily,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16.5 * alertScale,
-                              height: 1.65,
-                              color: textPrimary,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            _iconForShapeName(cfg.iconShapeName),
+                            color: borderAccent,
+                            size: alertIconSize,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '${_fiveShapes[cfg.shapeIndex.clamp(0, 4)]} • ${cfg.placement} (${cfg.sidePlacement})',
+                              style: TextStyle(
+                                fontFamily: widget.fontFamily,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12 * widget.appFontScale,
+                                color: borderAccent,
+                              ),
                             ),
                           ),
+                          InkWell(
+                            onTap: _onTapDismissRegularNotification,
+                            child: Icon(
+                              Icons.close_rounded,
+                              color: cardSecondaryText,
+                              size: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      InkWell(
+                        onTap: _onTapDismissRegularNotification,
+                        child: _buildWordByWordText(
+                          text: safeWird,
+                          cfg: cfg,
+                          fontSize: alertFontSize,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -814,7 +1006,7 @@ class _NotificationTabState extends State<NotificationTab> {
           ),
           const SizedBox(height: 12),
 
-          // ==================== إعدادات الإشعار ====================
+          // ==================== تفعيل الإشعار وإعداداته ====================
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -827,13 +1019,13 @@ class _NotificationTabState extends State<NotificationTab> {
               children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  activeColor: accent,
+                  activeColor: borderAccent,
                   title: Text(
-                    'تفعيل الإشعار والورد',
+                    'تفعيل الإشعار',
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 15 * uiScale,
+                      fontSize: 15 * widget.appFontScale,
                       color: textPrimary,
                     ),
                   ),
@@ -847,7 +1039,7 @@ class _NotificationTabState extends State<NotificationTab> {
                   label: 'الوقت / التكرار (من 5 دقائق ومضاعفاتها)',
                   bg: navyField,
                   borderColor: Colors.white.withOpacity(0.14),
-                  fontScale: uiScale,
+                  fontScale: widget.appFontScale,
                   child: DropdownButton<int>(
                     value: safeInterval,
                     isExpanded: true,
@@ -856,7 +1048,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 14 * uiScale,
+                      fontSize: 14 * widget.appFontScale,
                       color: textPrimary,
                     ),
                     items: _minuteMultiples
@@ -877,10 +1069,10 @@ class _NotificationTabState extends State<NotificationTab> {
                 const SizedBox(height: 10),
 
                 _labeledBox(
-                  label: 'شكل الإشعار (5 أشكال)',
+                  label: 'شكل الإشعار (من ملف الأذكار)',
                   bg: navyField,
                   borderColor: Colors.white.withOpacity(0.14),
-                  fontScale: uiScale,
+                  fontScale: widget.appFontScale,
                   child: DropdownButton<int>(
                     value: cfg.shapeIndex.clamp(0, 4),
                     isExpanded: true,
@@ -889,7 +1081,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 14 * uiScale,
+                      fontSize: 14 * widget.appFontScale,
                       color: textPrimary,
                     ),
                     items: List.generate(
@@ -908,46 +1100,88 @@ class _NotificationTabState extends State<NotificationTab> {
                 ),
                 const SizedBox(height: 10),
 
-                _labeledBox(
-                  label: 'مكان ظهور الإشعار',
-                  bg: navyField,
-                  borderColor: Colors.white.withOpacity(0.14),
-                  fontScale: uiScale,
-                  child: DropdownButton<String>(
-                    value: _placementOptions.contains(cfg.placement)
-                        ? cfg.placement
-                        : _placementOptions[1],
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    dropdownColor: navyField,
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14 * uiScale,
-                      color: textPrimary,
-                    ),
-                    items: _placementOptions
-                        .map(
-                          (p) => DropdownMenuItem<String>(
-                            value: p,
-                            child: Text(p),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _labeledBox(
+                        label: 'مكان الظهور',
+                        bg: navyField,
+                        borderColor: Colors.white.withOpacity(0.14),
+                        fontScale: widget.appFontScale,
+                        child: DropdownButton<String>(
+                          value: _placementOptions.contains(cfg.placement)
+                              ? cfg.placement
+                              : _placementOptions.first,
+                          isExpanded: true,
+                          underline: const SizedBox.shrink(),
+                          dropdownColor: navyField,
+                          style: TextStyle(
+                            fontFamily: widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13.5 * widget.appFontScale,
+                            color: textPrimary,
                           ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) {
-                        _updateConfig(cfg.copyWith(placement: v));
-                      }
-                    },
-                  ),
+                          items: _placementOptions
+                              .map(
+                                (p) => DropdownMenuItem<String>(
+                                  value: p,
+                                  child: Text(p),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) {
+                              _updateConfig(cfg.copyWith(placement: v));
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _labeledBox(
+                        label: 'الجانب',
+                        bg: navyField,
+                        borderColor: Colors.white.withOpacity(0.14),
+                        fontScale: widget.appFontScale,
+                        child: DropdownButton<String>(
+                          value: _sideOptions.contains(cfg.sidePlacement)
+                              ? cfg.sidePlacement
+                              : _sideOptions[1],
+                          isExpanded: true,
+                          underline: const SizedBox.shrink(),
+                          dropdownColor: navyField,
+                          style: TextStyle(
+                            fontFamily: widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13.5 * widget.appFontScale,
+                            color: textPrimary,
+                          ),
+                          items: _sideOptions
+                              .map(
+                                (s) => DropdownMenuItem<String>(
+                                  value: s,
+                                  child: Text(s),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) {
+                              _updateConfig(cfg.copyWith(sidePlacement: v));
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
 
                 _labeledBox(
-                  label: 'لون الإشعار',
+                  label: 'لون الحواف',
                   bg: navyField,
-                  borderColor: accent.withOpacity(0.75),
-                  fontScale: uiScale,
+                  borderColor: borderAccent.withOpacity(0.75),
+                  fontScale: widget.appFontScale,
                   child: DropdownButton<String>(
                     value: _colorOptions.contains(cfg.colorName)
                         ? cfg.colorName
@@ -958,7 +1192,7 @@ class _NotificationTabState extends State<NotificationTab> {
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 14 * uiScale,
+                      fontSize: 14 * widget.appFontScale,
                       color: textPrimary,
                     ),
                     items: _colorOptions
@@ -982,10 +1216,91 @@ class _NotificationTabState extends State<NotificationTab> {
                   children: [
                     Expanded(
                       child: _labeledBox(
+                        label: 'لون القالب',
+                        bg: navyField,
+                        borderColor: Colors.white.withOpacity(0.14),
+                        fontScale: widget.appFontScale,
+                        child: DropdownButton<int>(
+                          value: _paletteColorChoices
+                                  .any((e) => e.$2 == cfg.templateColorValue)
+                              ? cfg.templateColorValue
+                              : _paletteColorChoices.first.$2,
+                          isExpanded: true,
+                          underline: const SizedBox.shrink(),
+                          dropdownColor: navyField,
+                          style: TextStyle(
+                            fontFamily: widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13 * widget.appFontScale,
+                            color: textPrimary,
+                          ),
+                          items: _paletteColorChoices
+                              .map(
+                                (item) => DropdownMenuItem<int>(
+                                  value: item.$2,
+                                  child: Text(item.$1),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) {
+                              _updateConfig(
+                                cfg.copyWith(templateColorValue: v),
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _labeledBox(
+                        label: 'لون الخط',
+                        bg: navyField,
+                        borderColor: Colors.white.withOpacity(0.14),
+                        fontScale: widget.appFontScale,
+                        child: DropdownButton<int>(
+                          value: _textColorChoices
+                                  .any((e) => e.$2 == cfg.textColorValue)
+                              ? cfg.textColorValue
+                              : _textColorChoices.first.$2,
+                          isExpanded: true,
+                          underline: const SizedBox.shrink(),
+                          dropdownColor: navyField,
+                          style: TextStyle(
+                            fontFamily: widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13 * widget.appFontScale,
+                            color: textPrimary,
+                          ),
+                          items: _textColorChoices
+                              .map(
+                                (item) => DropdownMenuItem<int>(
+                                  value: item.$2,
+                                  child: Text(item.$1),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) {
+                              _updateConfig(cfg.copyWith(textColorValue: v));
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: _labeledBox(
                         label: 'شكل الأيقونة',
                         bg: navyField,
                         borderColor: Colors.white.withOpacity(0.14),
-                        fontScale: uiScale,
+                        fontScale: widget.appFontScale,
                         child: DropdownButton<String>(
                           value: _iconShapeOptions.contains(cfg.iconShapeName)
                               ? cfg.iconShapeName
@@ -996,7 +1311,7 @@ class _NotificationTabState extends State<NotificationTab> {
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
-                            fontSize: 13 * uiScale,
+                            fontSize: 13 * widget.appFontScale,
                             color: textPrimary,
                           ),
                           items: _iconShapeOptions
@@ -1021,7 +1336,7 @@ class _NotificationTabState extends State<NotificationTab> {
                         label: 'الخط في الإشعار',
                         bg: navyField,
                         borderColor: Colors.white.withOpacity(0.14),
-                        fontScale: uiScale,
+                        fontScale: widget.appFontScale,
                         child: DropdownButton<String>(
                           value: _alertFontOptions.contains(cfg.alertFontFamily)
                               ? cfg.alertFontFamily
@@ -1032,7 +1347,7 @@ class _NotificationTabState extends State<NotificationTab> {
                           style: TextStyle(
                             fontFamily: widget.fontFamily,
                             fontWeight: FontWeight.bold,
-                            fontSize: 13 * uiScale,
+                            fontSize: 13 * widget.appFontScale,
                             color: textPrimary,
                           ),
                           items: _alertFontOptions
@@ -1057,622 +1372,14 @@ class _NotificationTabState extends State<NotificationTab> {
 
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  activeColor: accent,
+                  activeColor: borderAccent,
                   title: Text(
                     'زخرفة الإشعار',
                     style: TextStyle(
                       fontFamily: widget.fontFamily,
                       fontWeight: FontWeight.bold,
-                      fontSize: 14 * uiScale,
+                      fontSize: 14 * widget.appFontScale,
                       color: textPrimary,
                     ),
                   ),
-                  value: cfg.notifDecoration,
-                  onChanged: (v) =>
-                      _updateConfig(cfg.copyWith(notifDecoration: v)),
-                ),
-
-                Text(
-                  'حجم الإشعار والخط والأيقونة: ${(alertScale * 100).round()}% (85% مناسب - 115% كبير)',
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13.5 * uiScale,
-                    color: textPrimary,
-                  ),
-                ),
-                Slider(
-                  activeColor: accent,
-                  inactiveColor: Colors.white.withOpacity(0.16),
-                  value: alertScale,
-                  min: 0.85,
-                  max: 1.15,
-                  divisions: 6,
-                  onChanged: (v) => _updateConfig(
-                    cfg.copyWith(notifSizeScale: v.clamp(0.85, 1.15)),
-                  ),
-                ),
-
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: navyField,
-                    foregroundColor: textPrimary,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      side: BorderSide(color: accent.withOpacity(0.45)),
-                    ),
-                  ),
-                  onPressed: () => widget.onTriggerPrimarySimulation(
-                    title: 'ذكر أذكاري',
-                    body: safeWird,
-                    isWird: false,
-                    durationSeconds: cfg.wirdDisplaySeconds,
-                  ),
-                  icon: Icon(selectedIcon, color: accent),
-                  label: Text(
-                    'محاكاة ظهور الإشعار',
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14.5 * uiScale,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: textPrimary,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                    side: BorderSide(color: Colors.white.withOpacity(0.18)),
-                  ),
-                  onPressed: widget.onRequestOverlayPermission,
-                  icon: Icon(Icons.layers_rounded, color: accent),
-                  label: Text(
-                    'صلاحية الظهور فوق التطبيقات',
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14 * uiScale,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // ==================== إشعار الورد ====================
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: navyCard,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'إشعار الورد (يتنقص العدد بكل نقرة)',
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15 * uiScale,
-                    color: accent,
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: accent,
-                  title: Text(
-                    'تفعيل إشعار الورد (بدون خيار لاحقاً)',
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13.5 * uiScale,
-                      color: textPrimary,
-                    ),
-                  ),
-                  value: cfg.wirdAlertEnabled,
-                  onChanged: (v) =>
-                      _updateConfig(cfg.copyWith(wirdAlertEnabled: v)),
-                ),
-                const SizedBox(height: 6),
-
-                _labeledBox(
-                  label: 'العدد المختار للورد',
-                  bg: navyField,
-                  borderColor: Colors.white.withOpacity(0.14),
-                  fontScale: uiScale,
-                  child: DropdownButton<int>(
-                    value: _wirdCountOptions.contains(cfg.wirdTargetCount)
-                        ? cfg.wirdTargetCount
-                        : _wirdCountOptions[2],
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    dropdownColor: navyField,
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14 * uiScale,
-                      color: textPrimary,
-                    ),
-                    items: _wirdCountOptions
-                        .map(
-                          (cnt) => DropdownMenuItem<int>(
-                            value: cnt,
-                            child: Text('$cnt مرة'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) {
-                        _onChangeWirdTarget(cfg, v);
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: navyField,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: accent.withOpacity(0.45)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'المتبقي في الورد: ${cfg.wirdRemainingCount} / ${cfg.wirdTargetCount}',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15 * uiScale,
-                                color: textPrimary,
-                              ),
-                            ),
-                            Text(
-                              'انقر لإنقاص العدد بمقدار 1 فقط',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
-                                fontSize: 12 * uiScale,
-                                color: textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: accent,
-                          foregroundColor: const Color(0xFF0B1220),
-                        ),
-                        onPressed: () => _onWirdTapDecrement(cfg),
-                        child: Text(
-                          'تسبيح (-1)',
-                          style: TextStyle(
-                            fontFamily: widget.fontFamily,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      IconButton(
-                        tooltip: 'إعادة ضبط العدد',
-                        onPressed: () => _onResetWirdCount(cfg),
-                        icon: Icon(Icons.refresh_rounded, color: accent),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: textPrimary,
-                          side: BorderSide(color: Colors.white.withOpacity(0.18)),
-                        ),
-                        onPressed: () => _pickTime(
-                          initial: cfg.wirdStartTime,
-                          onPicked: (t) =>
-                              _updateConfig(cfg.copyWith(wirdStartTime: t)),
-                        ),
-                        icon: Icon(Icons.schedule_rounded, color: accent, size: 18),
-                        label: Text(
-                          'من: ${_formatClock12(cfg.wirdStartTime)}',
-                          style: TextStyle(fontFamily: widget.fontFamily),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: textPrimary,
-                          side: BorderSide(color: Colors.white.withOpacity(0.18)),
-                        ),
-                        onPressed: () => _pickTime(
-                          initial: cfg.wirdEndTime,
-                          onPicked: (t) =>
-                              _updateConfig(cfg.copyWith(wirdEndTime: t)),
-                        ),
-                        icon: Icon(Icons.schedule_rounded, color: accent, size: 18),
-                        label: Text(
-                          'إلى: ${_formatClock12(cfg.wirdEndTime)}',
-                          style: TextStyle(fontFamily: widget.fontFamily),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-
-                Text(
-                  'مهلة بقاء الورد عند ظهوره: ${cfg.wirdDisplaySeconds} ثانية',
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13 * uiScale,
-                    color: textPrimary,
-                  ),
-                ),
-                Slider(
-                  activeColor: accent,
-                  inactiveColor: Colors.white.withOpacity(0.16),
-                  value: cfg.wirdDisplaySeconds.clamp(5, 60).toDouble(),
-                  min: 5,
-                  max: 60,
-                  divisions: 11,
-                  onChanged: (v) => _updateConfig(
-                    cfg.copyWith(wirdDisplaySeconds: v.round()),
-                  ),
-                ),
-                const SizedBox(height: 4),
-
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'اختر ورد اليوم أو أضف ورداً من عندك:',
-                      style: TextStyle(
-                        fontFamily: widget.fontFamily,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12.5 * uiScale,
-                        color: textSecondary,
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: _openAddCustomWirdDialog,
-                      icon: Icon(Icons.add_circle_outline, color: accent, size: 18),
-                      label: Text(
-                        'إضافة ورد',
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
-                          color: accent,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                _labeledBox(
-                  label: 'الورد المختار',
-                  bg: navyField,
-                  borderColor: Colors.white.withOpacity(0.14),
-                  fontScale: uiScale,
-                  child: DropdownButton<String>(
-                    value: safeWird,
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    dropdownColor: navyField,
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
-                      fontSize: 13 * uiScale,
-                      color: textPrimary,
-                    ),
-                    items: allWirds
-                        .map(
-                          (w) => DropdownMenuItem<String>(
-                            value: w,
-                            child: Text(
-                              w,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) {
-                        _updateConfig(cfg.copyWith(selectedWirdText: v));
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: accent,
-                    foregroundColor: const Color(0xFF0B1220),
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  onPressed: () => widget.onTriggerPrimarySimulation(
-                    title:
-                        'الورد • متبقي ${cfg.wirdRemainingCount} من ${cfg.wirdTargetCount}',
-                    body: safeWird,
-                    isWird: true,
-                    durationSeconds: cfg.wirdDisplaySeconds,
-                  ),
-                  icon: Icon(selectedIcon),
-                  label: Text(
-                    'محاكاة إشعار الورد الآن',
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // ==================== التحكم بالأذان ====================
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: navyCard,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'الأذان ومكان الاستماع والمحاكاة',
-                  style: TextStyle(
-                    fontFamily: widget.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15 * uiScale,
-                    color: textPrimary,
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: accent,
-                  title: Text(
-                    'تفعيل الأذان',
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
-                      color: textPrimary,
-                    ),
-                  ),
-                  value: _adhanEnabled,
-                  onChanged: (v) async {
-                    await AdhanNotificationController.setMasterEnabled(v);
-                    if (mounted) setState(() => _adhanEnabled = v);
-                  },
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: accent,
-                  title: Text(
-                    'تشغيل صوت الأذان من ملف الأوديو',
-                    style: TextStyle(
-                      fontFamily: widget.fontFamily,
-                      color: textPrimary,
-                    ),
-                  ),
-                  value: _adhanAudioEnabled,
-                  onChanged: (v) async {
-                    await AdhanNotificationController.setAdhanAudioEnabled(v);
-                    if (mounted) setState(() => _adhanAudioEnabled = v);
-                  },
-                ),
-                const SizedBox(height: 6),
-
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: navyField,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: accent.withOpacity(0.45)),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: accent.withOpacity(0.18),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(Icons.mosque_rounded, color: accent),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'الموعد القادم: ${nextPrayer.$1}',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14 * uiScale,
-                                color: textPrimary,
-                              ),
-                            ),
-                            Text(
-                              'الوقت: ${_formatClock12(nextPrayer.$2)} • ${nextPrayer.$3}',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
-                                fontSize: 12 * uiScale,
-                                color: accent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: AdhanAudioRegistry.fivePrayers.map((p) {
-                    final activePrayer = !_disabledPrayers.contains(p);
-                    return FilterChip(
-                      label: Text(
-                        p,
-                        style: TextStyle(
-                          fontFamily: widget.fontFamily,
-                          color: activePrayer ? navyBg : textSecondary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      selected: activePrayer,
-                      selectedColor: accent,
-                      backgroundColor: navyField,
-                      onSelected: (sel) async {
-                        await AdhanNotificationController.setPrayerEnabled(
-                          p,
-                          sel,
-                        );
-                        final d =
-                            await AdhanNotificationController.getDisabledPrayers();
-                        if (mounted) setState(() => _disabledPrayers = d);
-                      },
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: navyField,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            _playingAdhanAudio
-                                ? Icons.graphic_eq_rounded
-                                : Icons.audiotrack_rounded,
-                            color: accent,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _playingAdhanAudio
-                                  ? 'يشتغل الآن: $_activeAdhanSourceLabel'
-                                  : 'ملف الأذان: $_activeAdhanSourceLabel',
-                              style: TextStyle(
-                                fontFamily: widget.fontFamily,
-                                fontSize: 12 * uiScale,
-                                color: textPrimary,
-                              ),
-                            ),
-                          ),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: _playingAdhanAudio
-                                  ? Colors.red.shade700
-                                  : accent,
-                              foregroundColor: _playingAdhanAudio
-                                  ? Colors.white
-                                  : const Color(0xFF0B1220),
-                            ),
-                            onPressed: () =>
-                                _toggleAdhanAudioFromAssets(simulateAlert: false),
-                            icon: Icon(
-                              _playingAdhanAudio
-                                  ? Icons.stop_rounded
-                                  : Icons.play_arrow_rounded,
-                            ),
-                            label: Text(_playingAdhanAudio ? 'إيقاف' : 'تشغيل'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: accent,
-                          side: BorderSide(color: accent.withOpacity(0.55)),
-                        ),
-                        onPressed: () =>
-                            _toggleAdhanAudioFromAssets(simulateAlert: true),
-                        icon: const Icon(Icons.notifications_active_rounded),
-                        label: Text(
-                          'محاكاة تشغيل الأذان (${nextPrayer.$1})',
-                          style: TextStyle(
-                            fontFamily: widget.fontFamily,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _labeledBox({
-    required String label,
-    required Color bg,
-    required Color borderColor,
-    required double fontScale,
-    required Widget child,
-  }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor, width: 1.2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: widget.fontFamily,
-              fontSize: 11.5 * fontScale,
-              color: const Color(0xFFB8C7DE),
-            ),
-          ),
-          child,
-        ],
-      ),
-    );
-  }
-}
+              
