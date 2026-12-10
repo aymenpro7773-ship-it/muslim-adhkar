@@ -22,20 +22,22 @@ object AdhanScheduler {
     private const val VOLUMES_PREF_PREFIX = "flutter.azkari_adhan_volumes_v1_"
 
     fun scheduleAll(context: Context, prayers: List<Prayer>) {
+        val appContext = context.applicationContext
         if (prayers.size != 5) return
 
-        savePrayers(context, prayers)
+        savePrayers(appContext, prayers)
 
         prayers.forEachIndexed { index, prayer ->
-            schedulePrayer(context, index, prayer)
+            schedulePrayer(appContext, index, prayer)
         }
     }
 
     fun restoreSavedPrayers(context: Context): Boolean {
-        val saved = loadSavedPrayers(context)
+        val appContext = context.applicationContext
+        val saved = loadSavedPrayers(appContext)
         if (saved.size != 5) return false
         saved.forEachIndexed { index, prayer ->
-            schedulePrayer(context, index, prayer)
+            schedulePrayer(appContext, index, prayer)
         }
         return true
     }
@@ -47,22 +49,25 @@ object AdhanScheduler {
     ) {
         if (prayer.hour !in 0..23 || prayer.minute !in 0..59) return
 
+        val appContext = context.applicationContext
         val alarmManager =
-            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val now = System.currentTimeMillis()
 
         val calendar = Calendar.getInstance().apply {
+            timeInMillis = now
             set(Calendar.HOUR_OF_DAY, prayer.hour)
             set(Calendar.MINUTE, prayer.minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
 
-            if (timeInMillis <= System.currentTimeMillis()) {
+            if (timeInMillis <= now) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
         }
 
         val pendingIntent = createPendingIntent(
-            context,
+            appContext,
             index,
             prayer
         )
@@ -77,24 +82,29 @@ object AdhanScheduler {
     fun scheduleNextDay(context: Context, prayerIndex: Int) {
         if (prayerIndex !in 0..4) return
 
-        val prayers = loadSavedPrayers(context)
+        val appContext = context.applicationContext
+        val prayers = loadSavedPrayers(appContext)
         if (prayers.size != 5) return
 
         val prayer = prayers[prayerIndex]
+        val now = System.currentTimeMillis()
 
         val calendar = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, 1)
+            timeInMillis = now
             set(Calendar.HOUR_OF_DAY, prayer.hour)
             set(Calendar.MINUTE, prayer.minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= now) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
         }
 
         val alarmManager =
-            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         val pendingIntent = createPendingIntent(
-            context,
+            appContext,
             prayerIndex,
             prayer
         )
@@ -133,6 +143,7 @@ object AdhanScheduler {
             context,
             AdhanAlarmReceiver::class.java
         ).apply {
+            action = "com.example.muslim_adhkar.ADHAN_ALARM_$index"
             putExtra("prayer_name", prayer.name)
             putExtra(
                 "prayer_time",
@@ -157,7 +168,21 @@ object AdhanScheduler {
         pendingIntent: PendingIntent
     ) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (alarmManager.canScheduleExactAlarms()) {
+                    alarmManager.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        time,
+                        pendingIntent
+                    )
+                } else {
+                    alarmManager.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        time,
+                        pendingIntent
+                    )
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     time,
@@ -171,34 +196,43 @@ object AdhanScheduler {
                 )
             }
         } catch (_: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                time,
-                pendingIntent
-            )
+            try {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    time,
+                    pendingIntent
+                )
+            } catch (_: Exception) {
+            }
+        } catch (_: Exception) {
         }
     }
 
     fun cancelAll(context: Context) {
+        val appContext = context.applicationContext
         val alarmManager =
-            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         for (index in 0..4) {
             val intent = Intent(
-                context,
+                appContext,
                 AdhanAlarmReceiver::class.java
-            )
+            ).apply {
+                action = "com.example.muslim_adhkar.ADHAN_ALARM_$index"
+            }
 
             val pendingIntent = PendingIntent.getBroadcast(
-                context,
+                appContext,
                 REQUEST_CODE_BASE + index,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or
                     PendingIntent.FLAG_IMMUTABLE
             )
 
-            alarmManager.cancel(pendingIntent)
-            pendingIntent.cancel()
+            try {
+                alarmManager.cancel(pendingIntent)
+            } catch (_: Exception) {
+            }
         }
     }
 
