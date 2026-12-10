@@ -11,6 +11,7 @@ class AdhanBootReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent
     ) {
+        val appContext = context.applicationContext
 
         when (intent.action) {
 
@@ -19,19 +20,28 @@ class AdhanBootReceiver : BroadcastReceiver() {
 
                 try {
                     val prayers =
-                        AdhanScheduler.loadSavedPrayers(context)
+                        AdhanScheduler.loadSavedPrayers(appContext)
 
                     if (prayers.size == 5) {
                         AdhanScheduler.scheduleAll(
-                            context,
+                            appContext,
                             prayers
                         )
                     }
-
                 } catch (e: Exception) {
                     Log.e(
                         "AdhanBootReceiver",
                         "Failed to restore prayer alarms",
+                        e
+                    )
+                }
+
+                try {
+                    DhikrOverlayScheduler.restoreAll(appContext)
+                } catch (e: Exception) {
+                    Log.e(
+                        "AdhanBootReceiver",
+                        "Failed to restore dhikr overlay schedules",
                         e
                     )
                 }
