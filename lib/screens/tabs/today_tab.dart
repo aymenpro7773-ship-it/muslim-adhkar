@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/adhan_service.dart';
 import '../../services/azkari_hub_service.dart';
+import '../../services/notification_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/hijri_date_helper.dart';
 
@@ -74,6 +75,15 @@ class TodayTab extends StatefulWidget {
 class _TodayTabState extends State<TodayTab> {
   static const String _adhanVolumesPrefKey = 'azkari_adhan_volumes_v1';
   static const String _manualPrayersModeKey = 'azkari_manual_prayers_mode_v1';
+  static const String _firstLaunchMessageShownKey =
+      'azkari_first_launch_message_shown_v1';
+
+  static const String _firstLaunchMessageText =
+      'تم انشا التطبيق\n'
+      'لسبب وحيد وهو الوضع الذي نحن فيه ولن ينتهي الا بذكر الله والاستغفار والتعلق بالله\n'
+      'وماكان الله معذبهم وهم يستغفرون\n'
+      'ولن يستطيع كائن من كان ان يرفع ضرنا ويكشف كربنا الا الله\n'
+      'والله ولي التوفيق';
 
   static const List<String> _adhanPrayers = [
     'الفجر',
@@ -86,6 +96,8 @@ class _TodayTabState extends State<TodayTab> {
   String _locationLabel = 'إب • توقيت اليوم';
   bool _isRefreshingPrayers = false;
   bool _isManualPrayerMode = false;
+  bool _showFirstLaunchMessage = false;
+  bool _showOverlayHintBanner = false;
   int _hijriDayOffset = 0;
   Map<String, int> _liveStats = <String, int>{};
   StreamSubscription<dynamic>? _historySub;
@@ -207,6 +219,7 @@ class _TodayTabState extends State<TodayTab> {
   void initState() {
     super.initState();
     _liveStats = Map<String, int>.from(widget.stats);
+    _checkFirstLaunchNotices();
     _loadHijriOffset();
     _loadAdhanVolumes();
     _refreshTasbihFromHub();
@@ -231,6 +244,21 @@ class _TodayTabState extends State<TodayTab> {
   void dispose() {
     _historySub?.cancel();
     super.dispose();
+  }
+
+  Future<void> _checkFirstLaunchNotices() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final alreadyShown = prefs.getBool(_firstLaunchMessageShownKey) ?? false;
+      if (!mounted) return;
+      setState(() {
+        _showFirstLaunchMessage = !alreadyShown;
+        _showOverlayHintBanner = !alreadyShown;
+      });
+      if (!alreadyShown) {
+        await prefs.setBool(_firstLaunchMessageShownKey, true);
+      }
+    } catch (_) {}
   }
 
   Future<void> _refreshTasbihFromHub() async {
@@ -1118,6 +1146,108 @@ class _TodayTabState extends State<TodayTab> {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
+        if (_showFirstLaunchMessage) ...[
+          Card(
+            color: cardColor,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: gold.withOpacity(0.8), width: 1.5),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.volunteer_activism_rounded, color: gold),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'رسالة تذكير',
+                          style: TextStyle(
+                            fontFamily: widget.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15 * widget.appFontScale,
+                            color: gold,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          if (mounted) {
+                            setState(() => _showFirstLaunchMessage = false);
+                          }
+                        },
+                        icon: Icon(
+                          Icons.close_rounded,
+                          color: subColor,
+                          size: 18,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _firstLaunchMessageText,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.amiri(
+                      fontSize: 17 * widget.appFontScale,
+                      fontWeight: FontWeight.bold,
+                      height: 1.75,
+                      color: textColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (_showOverlayHintBanner) ...[
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () async {
+              await NotificationService.requestOverlayPermission();
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: cardColor.withOpacity(0.45),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: textColor.withOpacity(0.14)),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.layers_rounded,
+                    color: gold.withOpacity(0.75),
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'يجب تفعيل الظهور فوق التطبيقات لكي يعمل التطبيق بالشكل الأفضل وتظهر الأذكار — انقر للانتقال إلى الإعدادات',
+                      style: TextStyle(
+                        fontFamily: widget.fontFamily,
+                        fontSize: 12.5 * widget.appFontScale,
+                        height: 1.45,
+                        color: textColor.withOpacity(0.72),
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 15,
+                    color: textColor.withOpacity(0.65),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
