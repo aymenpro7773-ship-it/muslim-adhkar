@@ -66,6 +66,7 @@ class AdhanPlaybackService : Service() {
                 }
                 val resolvedVolume = resolveAdhanVolume(prayerName, extraVol)
                 startAdhan(prayerName, prayerTime, resolvedVolume)
+                return START_STICKY
             }
         }
         return START_NOT_STICKY
@@ -96,12 +97,22 @@ class AdhanPlaybackService : Service() {
 
     private fun openAdhanAssetDescriptor(): AssetFileDescriptor? {
         val loader = FlutterInjector.instance().flutterLoader()
-        val candidates = listOf(
-            loader.getLookupKeyForAsset("assets/audio/adhan_call.mp3"),
-            "flutter_assets/assets/audio/adhan_call.mp3",
-            "assets/audio/adhan_call.mp3"
+        val rawAssets = listOf(
+            "assets/audio/adhan_call.mp3",
+            "assets/audio/adhan.mp3",
+            "assets/audio/azan.mp3"
         )
-        for (path in candidates) {
+        val candidates = buildList {
+            for (asset in rawAssets) {
+                try {
+                    add(loader.getLookupKeyForAsset(asset))
+                } catch (_: Exception) {
+                }
+                add("flutter_assets/$asset")
+                add(asset)
+            }
+        }
+        for (path in candidates.distinct()) {
             try {
                 return assets.openFd(path)
             } catch (_: Exception) {
@@ -289,6 +300,7 @@ class AdhanPlaybackService : Service() {
 
     override fun onDestroy() {
         stopPlayer()
+        mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 }
