@@ -30,12 +30,19 @@ object DhikrOverlayScheduler {
         iconShapeName: String = "هلال",
         showOrnaments: Boolean = true,
         allowLater: Boolean = false,
-        scale: Double = 1.0
+        scale: Double = 1.0,
+        durationSeconds: Int = 12,
+        overlayType: String = "compact",
+        sectionKey: String = "",
+        audioAsset: String = "",
+        dayOfWeek: Int = 0,
+        isWird: Boolean = false
     ) {
+        val appContext = context.applicationContext
         val data = JSONObject().apply {
             put("id", id)
-            put("hour", hour)
-            put("minute", minute)
+            put("hour", hour.coerceIn(0, 23))
+            put("minute", minute.coerceIn(0, 59))
             put("title", title)
             put("body", body)
             put("primaryColor", primaryColor)
@@ -45,36 +52,53 @@ object DhikrOverlayScheduler {
             put("isCompact", isCompact)
             put("style", style)
             put("placement", placement)
-            put("shapeIndex", shapeIndex)
+            put("shapeIndex", shapeIndex.coerceIn(0, 4))
             put("iconShapeName", iconShapeName)
             put("showOrnaments", showOrnaments)
             put("allowLater", allowLater)
-            put("scale", scale)
+            put("scale", scale.coerceIn(0.65, 1.4))
+            put("durationSeconds", durationSeconds.coerceIn(3, 300))
+            put("overlayType", overlayType)
+            put("sectionKey", sectionKey)
+            put("audioAsset", audioAsset)
+            put("dayOfWeek", dayOfWeek)
+            put("isWird", isWird)
         }
 
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(id.toString(), data.toString())
             .apply()
 
-        scheduleNext(context, data)
+        scheduleNext(appContext, data)
     }
 
     private fun scheduleNext(
         context: Context,
         data: JSONObject
     ) {
-        val id = data.getInt("id")
-        val hour = data.getInt("hour")
-        val minute = data.getInt("minute")
+        val appContext = context.applicationContext
+        val id = data.optInt("id", 8150)
+        val hour = data.optInt("hour", 8).coerceIn(0, 23)
+        val minute = data.optInt("minute", 0).coerceIn(0, 59)
+        val now = System.currentTimeMillis()
 
         val calendar = Calendar.getInstance().apply {
+            timeInMillis = now
             set(Calendar.HOUR_OF_DAY, hour)
             set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
 
-            if (timeInMillis <= System.currentTimeMillis()) {
+            val weeklyDay = data.optInt("dayOfWeek", 0)
+            if (weeklyDay in Calendar.SUNDAY..Calendar.SATURDAY) {
+                set(Calendar.DAY_OF_WEEK, weeklyDay)
+                var guard = 0
+                while (timeInMillis <= now && guard < 10) {
+                    add(Calendar.WEEK_OF_YEAR, 1)
+                    guard++
+                }
+            } else if (timeInMillis <= now) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
         }
@@ -87,9 +111,10 @@ object DhikrOverlayScheduler {
         )
 
         val intent = Intent(
-            context,
+            appContext,
             DhikrOverlayReceiver::class.java
         ).apply {
+            action = "com.example.muslim_adhkar.OVERLAY_ALARM_$id"
             putExtra("id", id)
             putExtra("title", data.optString("title", "ذكر الله"))
             putExtra("body", data.optString("body", ""))
@@ -109,45 +134,63 @@ object DhikrOverlayScheduler {
             putExtra("showOrnaments", data.optBoolean("showOrnaments", true))
             putExtra("allowLater", data.optBoolean("allowLater", false))
             putExtra("scale", data.optDouble("scale", 1.0))
+            putExtra("durationSeconds", data.optInt("durationSeconds", 12))
+            putExtra("overlayType", data.optString("overlayType", "compact"))
+            putExtra("sectionKey", data.optString("sectionKey", ""))
+            putExtra("audioAsset", data.optString("audioAsset", ""))
+            putExtra("dayOfWeek", data.optInt("dayOfWeek", 0))
+            putExtra("isWird", data.optBoolean("isWird", false))
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
-            context,
+            appContext,
             id,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or
                 PendingIntent.FLAG_IMMUTABLE
         )
 
-        val alarmManager = context.getSystemService(
+        val alarmManager = appContext.getSystemService(
             Context.ALARM_SERVICE
         ) as AlarmManager
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !alarmManager.canScheduleExactAlarms()
-        ) {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                calendar.timeInMillis,
-                pendingIntent
-            )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                calendar.timeInMillis,
-                pendingIntent
-            )
-        } else {
-            alarmManager.setExact(
-                AlarmManager.RTC_WAKEUP,
-                calendar.timeInMillis,
-                pendingIntent
-            )
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                !alarmManager.canScheduleExactAlarms()
+            ) {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    calendar.timeInMillis,
+                    pendingIntent
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    calendar.timeInMillis,
+                    pendingIntent
+                )
+            } else {
+                alarmManager.setExact(
+                    AlarmManager.RTC_WAKEUP,
+                    calendar.timeInMillis,
+                    pendingIntent
+                )
+            }
+        } catch (_: Exception) {
+            try {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    calendar.timeInMillis,
+                    pendingIntent
+                )
+            } catch (_: Exception) {
+            }
         }
     }
 
     fun reschedule(context: Context, id: Int) {
-        val prefs = context.getSharedPreferences(
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(
             PREFS,
             Context.MODE_PRIVATE
         )
@@ -155,39 +198,46 @@ object DhikrOverlayScheduler {
         val saved = prefs.getString(id.toString(), null) ?: return
 
         try {
-            scheduleNext(context, JSONObject(saved))
+            scheduleNext(appContext, JSONObject(saved))
         } catch (_: Exception) {
         }
     }
 
     fun cancel(context: Context, id: Int) {
+        val appContext = context.applicationContext
         val intent = Intent(
-            context,
+            appContext,
             DhikrOverlayReceiver::class.java
-        )
+        ).apply {
+            action = "com.example.muslim_adhkar.OVERLAY_ALARM_$id"
+        }
 
         val pendingIntent = PendingIntent.getBroadcast(
-            context,
+            appContext,
             id,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or
                 PendingIntent.FLAG_IMMUTABLE
         )
 
-        val alarmManager = context.getSystemService(
+        val alarmManager = appContext.getSystemService(
             Context.ALARM_SERVICE
         ) as AlarmManager
 
-        alarmManager.cancel(pendingIntent)
+        try {
+            alarmManager.cancel(pendingIntent)
+        } catch (_: Exception) {
+        }
 
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .remove(id.toString())
             .apply()
     }
 
     fun restoreAll(context: Context) {
-        val prefs = context.getSharedPreferences(
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(
             PREFS,
             Context.MODE_PRIVATE
         )
@@ -195,7 +245,7 @@ object DhikrOverlayScheduler {
         for (value in prefs.all.values) {
             try {
                 val data = JSONObject(value.toString())
-                scheduleNext(context, data)
+                scheduleNext(appContext, data)
             } catch (_: Exception) {
             }
         }
