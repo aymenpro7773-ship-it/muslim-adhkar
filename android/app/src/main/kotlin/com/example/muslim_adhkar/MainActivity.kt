@@ -13,17 +13,24 @@ class MainActivity : FlutterActivity() {
 
     private val overlayChannel = "muslim_adhkar/overlay_channel"
     private val adhanChannel = "muslim_adhkar/adhan_channel"
+    private var overlayMethodChannel: MethodChannel? = null
 
     private var pendingOverlay: Map<*, *>? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(
+        val overlayMethod = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             overlayChannel
-        ).setMethodCallHandler { call, result ->
+        )
+        overlayMethodChannel = overlayMethod
+        overlayMethod.setMethodCallHandler { call, result ->
             when (call.method) {
+                "hasOverlayPermission" -> {
+                    result.success(hasOverlayPermission())
+                }
+
                 "requestOverlayPermission" -> {
                     if (hasOverlayPermission()) {
                         result.success(true)
@@ -31,6 +38,127 @@ class MainActivity : FlutterActivity() {
                         requestDrawOverlayPermission()
                         result.success(false)
                     }
+                }
+
+                "scheduleDailyWirdOverlay" -> {
+                    val args = call.arguments as? Map<*, *>
+                    if (args == null) {
+                        result.success(false)
+                    } else {
+                        val colorName = args["colorName"]?.toString() ?: "ذهبي"
+                        val palette = resolveColorsFromName(colorName)
+                        DhikrOverlayScheduler.schedule(
+                            context = this,
+                            id = 8150,
+                            hour = (args["hour"] as? Number)?.toInt() ?: 20,
+                            minute = (args["minute"] as? Number)?.toInt() ?: 0,
+                            title = "ورد اليوم",
+                            body = args["body"]?.toString() ?: "سبحان الله",
+                            primaryColor = palette[0],
+                            surfaceColor = palette[1],
+                            borderColor = palette[2],
+                            textColor = palette[3],
+                            isCompact = true,
+                            style = "compact",
+                            placement = args["placement"]?.toString() ?: "أعلى الشاشة",
+                            shapeIndex = (args["shapeIndex"] as? Number)?.toInt() ?: 0,
+                            iconShapeName = args["iconShapeName"]?.toString() ?: "هلال",
+                            showOrnaments = args["decoration"] as? Boolean ?: false,
+                            allowLater = false,
+                            scale = (args["scale"] as? Number)?.toDouble() ?: 0.85,
+                            durationSeconds = (args["durationSeconds"] as? Number)?.toInt() ?: 12,
+                            isWird = true
+                        )
+                        result.success(true)
+                    }
+                }
+
+                "scheduleCircularOverlay" -> {
+                    val args = call.arguments as? Map<*, *>
+                    if (args == null) {
+                        result.success(false)
+                    } else {
+                        val kind = args["overlayType"]?.toString() ?: "circle"
+                        val colorName = args["colorName"]?.toString() ?: "ذهبي"
+                        val palette = resolveColorsFromName(colorName)
+                        DhikrOverlayScheduler.schedule(
+                            context = this,
+                            id = (args["id"] as? Number)?.toInt() ?: 8151,
+                            hour = (args["hour"] as? Number)?.toInt() ?: 8,
+                            minute = (args["minute"] as? Number)?.toInt() ?: 0,
+                            title = args["title"]?.toString() ?: "أذكار اليوم",
+                            body = args["body"]?.toString() ?: "",
+                            primaryColor = palette[0],
+                            surfaceColor = palette[1],
+                            borderColor = palette[2],
+                            textColor = palette[3],
+                            isCompact = false,
+                            style = kind,
+                            placement = args["placement"]?.toString() ?: "أعلى الشاشة",
+                            shapeIndex = (args["shapeIndex"] as? Number)?.toInt() ?: 0,
+                            iconShapeName = args["iconShapeName"]?.toString() ?: "هلال",
+                            showOrnaments = args["decoration"] as? Boolean ?: false,
+                            allowLater = false,
+                            scale = (args["scale"] as? Number)?.toDouble() ?: 1.0,
+                            durationSeconds = (args["durationSeconds"] as? Number)?.toInt() ?: 30,
+                            overlayType = kind,
+                            sectionKey = args["sectionKey"]?.toString() ?: "",
+                            audioAsset = args["audioAsset"]?.toString() ?: "",
+                            dayOfWeek = (args["dayOfWeek"] as? Number)?.toInt() ?: 0
+                        )
+                        result.success(true)
+                    }
+                }
+
+                "cancelCircularOverlay" -> {
+                    val id = (call.argument<Number>("id")?.toInt() ?: 8151)
+                    DhikrOverlayScheduler.cancel(this, id)
+                    result.success(true)
+                }
+
+                "cancelDailyWirdOverlay" -> {
+                    DhikrOverlayScheduler.cancel(this, 8150)
+                    result.success(true)
+                }
+
+                "playDhikrAudio" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val assetPath = args?.get("assetPath")?.toString().orEmpty()
+                    if (assetPath.isBlank()) {
+                        result.success(false)
+                    } else {
+                        val intent = Intent(this, DhikrMediaPlaybackService::class.java).apply {
+                            action = DhikrMediaPlaybackService.ACTION_PLAY
+                            putExtra("assetPath", assetPath)
+                            putExtra("title", args?.get("title")?.toString() ?: "مشغل الأذكار")
+                        }
+                        try {
+                            ContextCompat.startForegroundService(this, intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("AUDIO_START_ERROR", e.message, null)
+                        }
+                    }
+                }
+
+                "toggleDhikrAudio" -> {
+                    val intent = Intent(this, DhikrMediaPlaybackService::class.java).apply {
+                        action = DhikrMediaPlaybackService.ACTION_TOGGLE
+                    }
+                    try {
+                        ContextCompat.startForegroundService(this, intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("AUDIO_TOGGLE_ERROR", e.message, null)
+                    }
+                }
+
+                "stopDhikrAudio" -> {
+                    val intent = Intent(this, DhikrMediaPlaybackService::class.java).apply {
+                        action = DhikrMediaPlaybackService.ACTION_STOP
+                    }
+                    startService(intent)
+                    result.success(true)
                 }
 
                 "showCompactNotification",
@@ -178,6 +306,7 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        dispatchOpenSection(intent)
     }
 
     private fun hasOverlayPermission(): Boolean {
@@ -274,6 +403,10 @@ class MainActivity : FlutterActivity() {
                 "durationSeconds",
                 (args["durationSeconds"] as? Number)?.toInt() ?: 12
             )
+            putExtra("overlayType", args["overlayType"]?.toString() ?: "compact")
+            putExtra("sectionKey", args["sectionKey"]?.toString() ?: "")
+            putExtra("audioAsset", args["audioAsset"]?.toString() ?: "")
+            putExtra("isWird", args["isWird"] as? Boolean ?: false)
             putExtra(
                 "surfaceColor",
                 (args["surfaceColor"] as? Number)?.toInt() ?: palette[1]
@@ -335,7 +468,7 @@ class MainActivity : FlutterActivity() {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
+            ContextCompat.startForegroundService(this, intent)
         } else {
             startService(intent)
         }
@@ -356,5 +489,22 @@ class MainActivity : FlutterActivity() {
                 pendingOverlay = null
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        dispatchOpenSection(intent)
+    }
+
+    private fun dispatchOpenSection(source: Intent?) {
+        val categoryIndex = source?.getIntExtra("categoryIndex", -1) ?: -1
+        if (categoryIndex < 0) return
+        android.os.Handler(mainLooper).postDelayed({
+            overlayMethodChannel?.invokeMethod(
+                "openAdhkarSection",
+                mapOf("categoryIndex" to categoryIndex)
+            )
+        }, 700L)
     }
 }
