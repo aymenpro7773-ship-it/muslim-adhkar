@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 class AdhanAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        val appContext = context.applicationContext
 
         val prayerName =
             intent.getStringExtra("prayer_name") ?: "الصلاة"
@@ -21,9 +22,11 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         val prayerIndex =
             intent.getIntExtra("prayer_index", -1)
 
+        val volume = intent.getDoubleExtra("volume", 0.85).coerceIn(0.0, 1.0)
+
         try {
             val serviceIntent = Intent(
-                context,
+                appContext,
                 AdhanPlaybackService::class.java
             ).apply {
                 action = AdhanPlaybackService.ACTION_PLAY
@@ -37,16 +40,26 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     AdhanPlaybackService.EXTRA_PRAYER_TIME,
                     prayerTime
                 )
+
+                putExtra("volume", volume)
             }
 
             ContextCompat.startForegroundService(
-                context,
+                appContext,
                 serviceIntent
             )
+        } catch (e: Exception) {
+            Log.e(
+                "AdhanAlarmReceiver",
+                "Failed to start Adhan playback service",
+                e
+            )
+        }
 
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)) {
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(appContext)) {
                 val overlayIntent = Intent(
-                    context,
+                    appContext,
                     DhikrOverlayService::class.java
                 ).apply {
                     action = DhikrOverlayService.ACTION_SHOW
@@ -62,24 +75,30 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     putExtra("placement", "أعلى الشاشة")
                 }
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(overlayIntent)
-                } else {
-                    context.startService(overlayIntent)
-                }
-            }
-
-            if (prayerIndex in 0..4) {
-                AdhanScheduler.scheduleNextDay(
-                    context,
-                    prayerIndex
+                ContextCompat.startForegroundService(
+                    appContext,
+                    overlayIntent
                 )
             }
-
         } catch (e: Exception) {
             Log.e(
                 "AdhanAlarmReceiver",
-                "Failed to start Adhan",
+                "Failed to show Adhan overlay",
+                e
+            )
+        }
+
+        try {
+            if (prayerIndex in 0..4) {
+                AdhanScheduler.scheduleNextDay(
+                    appContext,
+                    prayerIndex
+                )
+            }
+        } catch (e: Exception) {
+            Log.e(
+                "AdhanAlarmReceiver",
+                "Failed to schedule next day Adhan",
                 e
             )
         }
